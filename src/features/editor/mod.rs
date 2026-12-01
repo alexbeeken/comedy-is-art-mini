@@ -1,37 +1,338 @@
-//! Script editor modal, print and export. Stub: replace the handlers, keep the routes.
+//! Script editor modal, save API, print and export (SPEC section 7, "editor").
+//!
+//! The modal ships the Fountain body to `static/js/editor.js`, which turns it into
+//! typed blocks and back. The server only stores Fountain text and reads it with
+//! `core::fountain`.
 
-use axum::response::Response;
+use askama::Template;
+use axum::extract::{Path, Query, State};
+use axum::http::header;
+use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, put};
-use axum::Router;
+use axum::{Json, Router};
+use serde::Deserialize;
+use serde_json::json;
 
 use crate::app::AppState;
+use crate::core::activity::{self, Kind};
 use crate::core::auth::Owner;
-use crate::core::error::{ApiError, PageResult};
-use crate::core::page::{not_built, not_built_fragment, Page};
+use crate::core::error::{ApiError, ApiResult, PageResult};
+use crate::core::fountain::{self, ElementKind, RenderOpts};
+use crate::core::limits;
+use crate::core::page::{asset, render};
+use crate::core::time;
 
 pub fn router() -> Router<AppState> {
     Router::new()
-        .route("/sketch/scripts/{id}/modal", get(sketch_scripts_id_modal))
-        .route("/sketch/scripts/{id}/print", get(sketch_scripts_id_print))
-        .route(
-            "/sketch/scripts/{id}/export.fountain",
-            get(sketch_scripts_id_export_fountain),
-        )
-        .route("/api/scripts/{id}", put(put_api_scripts_id))
+        .route("/sketch/scripts/{id}/modal", get(modal))
+        .route("/sketch/scripts/{id}/print", get(print))
+        .route("/sketch/scripts/{id}/export.fountain", get(export))
+        .route("/api/scripts/{id}", put(save))
 }
 
-async fn sketch_scripts_id_modal(_: Owner) -> Response {
-    not_built_fragment("Script")
+/// The message shown when another tab saved first.
+pub const STALE: &str = "This script changed in another tab — reload";
+
+struct Script {
+    id: i64,
+    title: String,
+    body: String,
+    stage: String,
+    version: i64,
+    days: i64,
+    comments: i64,
 }
 
-async fn sketch_scripts_id_print(_: Owner, page: Page) -> PageResult {
-    not_built(page.at("/sketch/scripts", "Print script"))
+impl Script {
+    fn stage_label(&self) -> &'static str {
+        stage_label(&self.stage)
+    }
+
+    fn pages(&self) -> usize {
+        fountain::page_count(&fountain::parse(&self.body))
+    }
+
+    fn meta(&self) -> String {
+        meta(&self.stage, self.days, self.pages())
+    }
 }
 
-async fn sketch_scripts_id_export_fountain(_: Owner, page: Page) -> PageResult {
-    not_built(page.at("/sketch/scripts", "Export script"))
+fn stage_label(stage: &str) -> &'static str {
+    match stage {
+        "middle" => "Middle draft",
+        "final" => "Finalized",
+        _ => "First draft",
+    }
 }
 
-async fn put_api_scripts_id(_: Owner) -> ApiError {
-    ApiError::not_built()
+fn plural(n: usize, word: &str) -> String {
+    if n == 1 {
+        format!("{n} {word}")
+    } else {
+        format!("{n} {word}s")
+    }
+}
+
+/// "Middle draft · day 6 · 3 pages".
+fn meta(stage: &str, days: i64, pages: usize) -> String {
+    format!(
+        "{} · day {} · {}",
+        stage_label(stage),
+        days,
+        plural(pages, "page")
+    )
+}
+
+fn load(conn: &rusqlite::Connection, id: i64) -> rusqlite::Result<Script> {
+    conn.query_row(
+        "SELECT s.id, s.title, s.body, s.stage, s.version,
+           (SELECT count(*) FROM script_days d WHERE d.script_id = s.id),
+           (SELECT count(*) FROM comments c WHERE c.script_id = s.id AND c.resolved_at IS NULL)
+         FROM scripts s WHERE s.id = ?1 AND s.archived_at IS NULL",
+        [id],
+        |r| {
+            Ok(Script {
+                id: r.get(0)?,
+                title: r.get(1)?,
+                body: r.get(2)?,
+                stage: r.get(3)?,
+                version: r.get(4)?,
+                days: r.get(5)?,
+                comments: r.get(6)?,
+            })
+        },
+    )
+}
+
+// ------------------------------------------------------------------ modal
+
+#[derive(Template)]
+#[template(path = "editor/modal.html")]
+struct ModalTpl {
+    s: Script,
+    title_max: usize,
+    cue_max: usize,
+}
+
+async fn modal(_: Owner, State(st): State<AppState>, Path(id): Path<i64>) -> Response {
+    let s = match st.db.with(|conn| load(conn, id)) {
+        Ok(s) => s,
+        Err(e) => return ApiError::from(e).into_response(),
+    };
+    let tpl = ModalTpl {
+        s,
+        title_max: limits::TITLE,
+        cue_max: limits::CUE,
+    };
+    match tpl.render() {
+        Ok(html) => Html(html).into_response(),
+        Err(e) => ApiError::internal(e).into_response(),
+    }
+}
+
+// ------------------------------------------------------------------ save
+
+#[derive(Deserialize)]
+struct SaveReq {
+    #[serde(default)]
+    title: Option<String>,
+    body: String,
+    base_version: i64,
+}
+
+async fn save(
+    _: Owner,
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+    Json(req): Json<SaveReq>,
+) -> ApiResult<Json<serde_json::Value>> {
+    if req.body.chars().count() > limits::SCRIPT {
+        return Err(ApiError::invalid(
+            "The script is too long: the limit is 100,000 characters.",
+        ));
+    }
+    let title = match req.title.as_deref().map(str::trim) {
+        Some(t) => {
+            limits::required("Title", t, limits::TITLE)?;
+            Some(t.to_string())
+        }
+        None => None,
+    };
+    let elements = fountain::parse(&req.body);
+    if elements
+        .iter()
+        .any(|e| e.kind == ElementKind::Cue && e.text.chars().count() > limits::CUE)
+    {
+        return Err(ApiError::invalid("A cue must be at most 255 characters."));
+    }
+    let pages = fountain::page_count(&elements);
+    let (version, days) = st.db.with(|conn| -> ApiResult<(i64, i64)> {
+        let tx = conn.transaction()?;
+        let (version, stage): (i64, String) = tx.query_row(
+            "SELECT version, stage FROM scripts WHERE id = ?1 AND archived_at IS NULL",
+            [id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        if version != req.base_version {
+            return Err(ApiError::conflict(STALE));
+        }
+        tx.execute(
+            "UPDATE scripts SET body = ?1, title = COALESCE(?2, title), version = version + 1,
+               updated_at = ?3
+             WHERE id = ?4",
+            (&req.body, &title, time::now_utc(), id),
+        )?;
+        if stage != "final" {
+            tx.execute(
+                "INSERT OR IGNORE INTO script_days (script_id, day) VALUES (?1, ?2)",
+                (id, time::today()),
+            )?;
+        }
+        activity::log(&tx, Kind::ScriptEdited, Some(id))?;
+        let days: i64 = tx.query_row(
+            "SELECT count(*) FROM script_days WHERE script_id = ?1",
+            [id],
+            |r| r.get(0),
+        )?;
+        tx.commit()?;
+        Ok((version + 1, days))
+    })?;
+    Ok(Json(
+        json!({ "version": version, "pages": pages, "days": days }),
+    ))
+}
+
+// ------------------------------------------------------------------ print
+
+struct PrintPage {
+    number: u32,
+    html: String,
+}
+
+#[derive(Template)]
+#[template(path = "editor/print.html")]
+struct PrintTpl {
+    title: String,
+    stage: &'static str,
+    day: String,
+    cues: bool,
+    id: i64,
+    pages: Vec<PrintPage>,
+    script_css: String,
+    editor_css: String,
+    editor_js: String,
+}
+
+#[derive(Deserialize)]
+struct PrintQuery {
+    #[serde(default)]
+    cues: Option<String>,
+}
+
+async fn print(
+    _: Owner,
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+    Query(q): Query<PrintQuery>,
+) -> PageResult {
+    let s = st.db.with(|conn| load(conn, id))?;
+    let cues = q.cues.as_deref() != Some("0");
+    let opts = RenderOpts { cues };
+    let elements = fountain::parse(&s.body);
+    let pages = fountain::paginate(&elements)
+        .into_iter()
+        .map(|p| PrintPage {
+            number: p.number,
+            html: fountain::render_html(&p.elements, opts),
+        })
+        .collect();
+    render(&PrintTpl {
+        stage: s.stage_label(),
+        day: time::fmt_day(&time::today()),
+        title: s.title,
+        cues,
+        id: s.id,
+        pages,
+        script_css: asset("css/script.css"),
+        editor_css: asset("css/editor.css"),
+        editor_js: asset("js/editor.js"),
+    })
+}
+
+// ------------------------------------------------------------------ export
+
+/// A safe ASCII file name from the title ("Support group!" → "support-group").
+fn file_name(title: &str) -> String {
+    let mut out = String::new();
+    for c in title.chars() {
+        if c.is_ascii_alphanumeric() {
+            out.push(c.to_ascii_lowercase());
+        } else if !out.is_empty() && !out.ends_with('-') {
+            out.push('-');
+        }
+        if out.len() >= 60 {
+            break;
+        }
+    }
+    let out = out.trim_end_matches('-').to_string();
+    if out.is_empty() {
+        "script".to_string()
+    } else {
+        out
+    }
+}
+
+/// The body with a `Title:` page added unless it already starts with one.
+fn export_text(title: &str, body: &str) -> String {
+    let has_title_page = body
+        .lines()
+        .next()
+        .and_then(|l| l.split_once(':'))
+        .is_some_and(|(k, _)| k.trim().eq_ignore_ascii_case("title"));
+    if has_title_page {
+        body.to_string()
+    } else {
+        let title = title.replace(['\r', '\n'], " ");
+        format!("Title: {}\n\n{}", title.trim(), body)
+    }
+}
+
+async fn export(_: Owner, State(st): State<AppState>, Path(id): Path<i64>) -> PageResult {
+    let s = st.db.with(|conn| load(conn, id))?;
+    let disposition = format!("attachment; filename=\"{}.fountain\"", file_name(&s.title));
+    Ok((
+        [
+            (
+                header::CONTENT_TYPE,
+                "text/plain; charset=utf-8".to_string(),
+            ),
+            (header::CONTENT_DISPOSITION, disposition),
+        ],
+        export_text(&s.title, &s.body),
+    )
+        .into_response())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn file_names() {
+        assert_eq!(file_name("Support group!"), "support-group");
+        assert_eq!(file_name("¡¡"), "script");
+        assert_eq!(file_name("A  b"), "a-b");
+    }
+
+    #[test]
+    fn export_adds_title_page_once() {
+        assert_eq!(export_text("T", "INT. X"), "Title: T\n\nINT. X");
+        assert_eq!(export_text("T", "Title: Mine\n\nX"), "Title: Mine\n\nX");
+    }
+
+    #[test]
+    fn meta_line() {
+        assert_eq!(meta("middle", 6, 3), "Middle draft · day 6 · 3 pages");
+        assert_eq!(meta("first", 1, 1), "First draft · day 1 · 1 page");
+    }
 }

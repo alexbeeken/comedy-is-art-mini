@@ -1,0 +1,38 @@
+<div class="ed" id="script-editor" data-id="{{ s.id }}" data-version="{{ s.version }}" data-stage="{{ s.stage }}" data-days="{{ s.days }}" data-cue-max="{{ cue_max }}">
+  <div class="mhead ed-head">
+    <input class="ed-title" id="ed-title" value="{{ s.title }}" data-max="{{ title_max }}" required aria-label="Script title">
+    <span class="meta" data-ed-meta>{{ s.meta() }}</span>
+    <span class="meta" data-save-status role="status">Saved</span>
+    <button type="button" class="btn ed-fsx" data-ed-exit>× Exit full screen</button>
+  </div>
+  <p class="banner ed-banner" data-ed-banner role="alert" hidden><span data-ed-banner-text></span> <button type="button" class="btn" data-ed-reload hidden>Reload</button></p>
+  <div class="els ed-types" role="toolbar" aria-label="Line type">
+    <button type="button" data-type="scene">Scene</button>
+    <button type="button" data-type="action">Action</button>
+    <button type="button" data-type="character">Character</button>
+    <button type="button" data-type="dialogue">Dialogue</button>
+    <button type="button" data-type="parenthetical">Parenthetical</button>
+    <button type="button" data-type="transition">Transition</button>
+    <span class="sp"></span>
+    <span class="cuechip" draggable="true" tabindex="0" role="button" data-ed-chip title="Drag between two lines, or press Enter to add a cue below the current line">Cue: drag into the script</span>
+  </div>
+  <div class="desk ed-desk">
+    <button type="button" class="ed-addcue" data-ed-addcue hidden>+ Add cue here</button>
+    <div class="page ed-page" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Script. Tab changes the line type; Escape leaves the script." spellcheck="true" data-ed-page></div>
+  </div>
+  <textarea hidden data-ed-src aria-hidden="true">{{ s.body }}</textarea>
+  <div class="ctl ed-ctl">
+    <details class="ed-print">
+      <summary class="btn">Print</summary>
+      <div class="ed-print-menu">
+        <a href="/sketch/scripts/{{ s.id }}/print?cues=1" target="_blank" rel="noopener" data-ed-flush>With cues</a>
+        <a href="/sketch/scripts/{{ s.id }}/print?cues=0" target="_blank" rel="noopener" data-ed-flush>Without cues</a>
+      </div>
+    </details>
+    <a class="btn" href="/sketch/scripts/{{ s.id }}/export.fountain" download data-ed-flush>Export</a>
+    <button type="button" class="btn" data-ed-fs>Full screen</button>
+    <a class="btn" href="/sketch/scripts/{{ s.id }}/comments">Comments ({{ s.comments }})</a>
+    <span class="sp"></span>
+    <button type="button" class="btn primary" data-close>Close</button>
+  </div>
+</div>

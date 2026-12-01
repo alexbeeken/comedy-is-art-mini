@@ -162,7 +162,8 @@ async fn owner_gets_every_nav_route() {
             "{path} not active"
         );
     }
-    let res = owner.get("/sketch/scripts/1/modal").await;
+    let id = app.add_script("Modal", "first", "");
+    let res = owner.get(&format!("/sketch/scripts/{id}/modal")).await;
     assert_eq!(res.status, StatusCode::OK);
     assert!(!res.body.contains("<html"));
 }
@@ -264,20 +265,20 @@ async fn csrf_rejects_cross_origin_writes() {
         StatusCode::FORBIDDEN,
         "X-CIA required on /api"
     );
-    // Same origin passes CSRF and reaches the (stub) handler.
+    // Same origin passes CSRF and reaches the handler, which rejects the empty body.
     assert_eq!(
         owner
             .request(post(Some(TEST_ORIGIN), None, true))
             .await
             .status,
-        StatusCode::NOT_IMPLEMENTED
+        StatusCode::UNPROCESSABLE_ENTITY
     );
     assert_eq!(
         owner
             .request(post(None, Some("same-origin"), true))
             .await
             .status,
-        StatusCode::NOT_IMPLEMENTED
+        StatusCode::UNPROCESSABLE_ENTITY
     );
     // Cross-origin form posts to pages are refused too.
     let form = Request::builder()

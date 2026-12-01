@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title }} · Print</title>
+<link rel="stylesheet" href="{{ script_css }}">
+<link rel="stylesheet" href="{{ editor_css }}">
+<script defer src="{{ editor_js }}"></script>
+</head>
+<body class="print-doc" data-autoprint>
+<p class="print-bar"><a href="/sketch/scripts">Back to scripts</a> · {% if cues %}<a href="/sketch/scripts/{{ id }}/print?cues=0">Print without cues</a>{% else %}<a href="/sketch/scripts/{{ id }}/print?cues=1">Print with cues</a>{% endif %} · <button type="button" data-print>Print</button></p>
+<section class="sheet title-sheet">
+  <h1>{{ title }}</h1>
+  <p>{{ stage }}</p>
+  <p>{{ day }}</p>
+</section>
+{% for p in pages %}
+<section class="sheet" aria-label="Page {{ p.number }}">
+  <p class="pn">{{ p.number }}.</p>
+  <div class="page">
+{{ p.html|safe }}
+  </div>
+</section>
+{% endfor %}
+</body>
+</html>
