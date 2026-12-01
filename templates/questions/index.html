@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block head %}<link rel="stylesheet" href="{{ page.asset("css/questions.css") }}">{% endblock %}
+{% block scripts %}<script defer src="{{ page.asset("js/questions.js") }}"></script>{% endblock %}
+{% block content %}
+<p class="kicker" id="q-count" role="status" data-target="{{ target }}" data-n="{{ answered }}">{% if answered >= target %}{{ answered }} answered today. Today’s {{ target }} are done, and you can keep going.{% else %}{{ answered }} of {{ target }} answered today{% endif %}</p>
+{% match question %}
+{% when Some with (q) %}
+<h1 class="qtext" id="q-text" data-id="{{ q.id }}">{{ q.text }}</h1>
+<textarea class="field" id="q-answer" maxlength="255" data-max="255" placeholder="Write whatever comes up…" aria-label="Your answer"></textarea>
+<div class="ctl" id="q-ctl">
+  <button type="button" class="btn" data-save="observation">Save as observation (stand-up)</button>
+  <button type="button" class="btn" data-save="idea">Save as idea (sketch)</button>
+  <button type="button" class="btn" data-save="log">Just log it</button>
+  <span class="sp"></span>
+  <button type="button" class="btn" id="q-skip">Different question</button>
+</div>
+{% when None %}
+<h1 class="qtext" id="q-text">There are no active questions.</h1>
+<p class="meta">Restore or add some on the <a href="/questions/manage">manage page</a>.</p>
+{% endmatch %}
+<p class="meta" id="q-msg" role="status"></p>
+<h2 class="sec">Previous answers</h2>
+<div id="q-list">
+{% for g in groups %}
+  <details class="day" data-day="{{ g.day }}">
+    <summary><span>{{ g.label }}</span><span class="meta">{{ g.count }} {% if g.count == 1 %}answer{% else %}answers{% endif %}</span></summary>
+    <div>
+    {% for e in g.entries %}
+      <div class="qa" data-id="{{ e.id }}">
+        <span class="meta">{{ e.time }}</span>
+        <p class="qq">{{ e.question }}</p>
+        <button type="button" class="ans" aria-expanded="false">{{ e.text }}</button>
+        <div class="qs">
+          <span class="tag {{ e.kind }}">{{ e.tag }}</span>
+          {% if e.kind == "log" %}
+          <button type="button" class="btn sm" data-promote="observation">Make it an observation</button>
+          <button type="button" class="btn sm" data-promote="idea">Make it a sketch idea</button>
+          {% endif %}
+        </div>
+      </div>
+    {% endfor %}
+    </div>
+  </details>
+{% endfor %}
+</div>
+{% if groups.is_empty() %}<p class="meta" id="q-empty">Nothing yet. Your answers will collect here.</p>{% endif %}
+<p><a href="/questions/manage">Manage the question list</a></p>
+{% endblock %}
