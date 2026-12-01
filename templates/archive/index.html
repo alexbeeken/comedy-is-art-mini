@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block head %}<link rel="stylesheet" href="{{ page.asset("css/archive.css") }}">{% endblock %}
+{% block scripts %}<script defer src="{{ page.asset("js/archive.js") }}"></script>{% endblock %}
+{% block content %}
+<h1 class="dt">{{ heading }}</h1>
+<input type="search" class="field" id="a-search" placeholder="Search {{ noun }}…" aria-label="Search the archive" maxlength="255" data-kind="{{ kind }}">
+<p class="meta" id="a-msg" role="status"></p>
+<div id="a-list">
+{% for g in groups %}
+  <details class="day" data-day="{{ g.day }}">
+    <summary><span>{{ g.label }}</span><span class="meta">{{ g.count }} {% if g.count == 1 %}item{% else %}items{% endif %}</span></summary>
+    <div>
+    {% for e in g.entries %}
+      <div class="ar" data-row data-id="{{ e.id }}" data-kind="{{ e.kind }}">
+        <button type="button" class="ans" data-reveal aria-expanded="false">{{ e.text }}</button>
+        <span class="meta">{{ e.place }}{% if e.kind == "script" %} (script){% endif %}</span>
+        <div class="ra">
+          <button type="button" class="btn sm" data-restore>Restore</button>
+          <button type="button" class="btn sm" data-delete>Delete forever</button>
+        </div>
+      </div>
+    {% endfor %}
+    </div>
+  </details>
+{% endfor %}
+</div>
+<p class="meta" id="a-empty"{% if !groups.is_empty() %} hidden{% endif %}>Nothing in the archive.</p>
+{% endblock %}
