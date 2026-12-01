@@ -1,0 +1,23 @@
+.sk .show { display: flex; flex-direction: column; gap: 8px; margin: 18px 0; max-width: 62rem; }
+.sk .show h4 { margin: 0; font-size: 1.2rem; }
+.sk .run > div { display: grid; grid-template-columns: 2em minmax(0, 1fr) auto 5em; gap: 12px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--m-line); }
+.sk .run .line { cursor: grab; }
+.sk .run .line.drag { opacity: 0.4; }
+.sk .run .line.over { border-top: 2px solid var(--m-accent); }
+.sk .run .n { color: var(--m-muted); }
+.sk .run small { display: block; color: var(--m-muted); font-size: 0.78rem; }
+.sk .run .len { color: var(--m-muted); font-size: 0.82rem; white-space: nowrap; }
+.sk .run .tot { font-weight: 700; }
+.sk .srow { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.sk .srow .field { width: auto; max-width: 22em; }
+.sk .linkbtn { background: none; border: 0; padding: 0; font: inherit; font-size: 0.78rem; color: var(--m-accent); text-decoration: underline; cursor: pointer; }
+.sk .field.date { width: auto; }
+#show-add { margin: 12px 0; }
+
+.tech { display: flex; flex-direction: column; gap: 12px; }
+.tech .ctl { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.tech .desk .page { font-size: clamp(1.3rem, 2.6vw, 2rem); line-height: 1.55; max-width: 48rem; }
+.tech .desk .page p { margin: 0 0 0.7em; }
+.tech #tech-cues { font-size: 1rem; font-weight: 700; color: var(--m-ink); }
+.gbar a { color: var(--m-accent); }
+.tech [hidden] { display: none !important; }
