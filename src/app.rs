@@ -4,6 +4,8 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
+#[cfg(debug_assertions)]
+use axum::extract::ConnectInfo;
 use axum::extract::{Request, State};
 use axum::http::{header, HeaderValue, Method};
 use axum::middleware::{self, Next};
@@ -158,8 +160,9 @@ async fn fallback(req: Request) -> Response {
 
 // ------------------------------------------------------------------ middleware
 
-/// CSP, nosniff and Referrer-Policy on every response. A handler that sets its own
-/// `Content-Security-Policy` (the tape page) keeps it.
+/// CSP, nosniff, Referrer-Policy and (unless set) `Cache-Control: no-store` on every
+/// response. A handler that sets its own `Content-Security-Policy` (the tape page) or
+/// `Cache-Control` (static files) keeps it.
 async fn security_headers(req: Request, next: Next) -> Response {
     let mut res = next.run(req).await;
     let h = res.headers_mut();
@@ -177,6 +180,11 @@ async fn security_headers(req: Request, next: Next) -> Response {
         header::REFERRER_POLICY,
         HeaderValue::from_static("same-origin"),
     );
+    // Pages and API answers are private: keep them out of shared and back-button caches
+    // (a signed-out browser must not show them again). Static files set their own.
+    if !h.contains_key(header::CACHE_CONTROL) {
+        h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    }
     res
 }
 
@@ -227,9 +235,24 @@ async fn setup_gate(State(state): State<AppState>, req: Request, next: Next) -> 
 
 /// `GET /dev/signin` (debug builds only): creates an owner if there is none and signs
 /// in as the owner, so features can be viewed before the auth feature lands.
+///
+/// Compiled out of release builds. As a second guard (someone may run a debug build
+/// behind Caddy), it also refuses unless the request came straight from loopback with
+/// no proxy header and the public URL is plain http.
 #[cfg(debug_assertions)]
-async fn dev_signin(State(state): State<AppState>) -> Result<Response, PageError> {
+async fn dev_signin(
+    State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<std::net::SocketAddr>,
+    headers: axum::http::HeaderMap,
+) -> Result<Response, PageError> {
     use crate::core::auth;
+    let local = peer.ip().is_loopback()
+        && !headers.contains_key("x-forwarded-for")
+        && !headers.contains_key("forwarded")
+        && !state.config.secure_cookies();
+    if !local {
+        return Err(PageError::not_found());
+    }
     let token = state.db.with(|conn| -> rusqlite::Result<String> {
         conn.execute(
             "INSERT OR IGNORE INTO auth_owner (id, code_hash, created_at) VALUES (1, ?1, ?2)",
