@@ -1,0 +1,31 @@
+{% extends "guest_base.html" %}
+{% block head %}<link rel="stylesheet" href="{{ page.asset("css/memorizer.css") }}">{% endblock %}
+{% block scripts %}{% if ready %}<script defer src="{{ page.asset("js/memorizer.js") }}"></script>{% endif %}{% endblock %}
+{% block bar %}<b>Memorizer</b><span>{{ title }}</span>{% if ready %}<label>You are <select id="mem-me" class="field" aria-label="Your part"><option value=""{% if part.is_empty() %} selected{% endif %}>Choose…</option>{% for p in parts %}<option value="{{ p }}"{% if *p == part %} selected{% endif %}>{{ p }}</option>{% endfor %}</select></label>{% endif %}<a href="{{ exit_href }}">Exit</a>{% endblock %}
+{% block content %}
+{% if !ready %}
+<h1 class="dt">{{ title }}</h1>
+<p>Only finalized scripts can be memorized. Move this one to Finalized first.</p>
+{% else %}
+<div id="mem-root" data-lines="{{ lines_url }}" data-progress="{{ progress_url }}" data-store="{{ store_key }}" data-part="{{ part }}">
+  <div class="ctl">
+    <div class="seg" role="group" aria-label="Mode">
+      <button type="button" id="mem-text" aria-pressed="true">Text</button>
+      <button type="button" id="mem-spoken" aria-pressed="false">Spoken</button>
+    </div>
+    <span id="mem-spk" hidden>
+      <button type="button" class="btn primary" id="mem-play">Play</button>
+      <label><input type="checkbox" id="mem-auto" checked> Move on by itself after my line</label>
+    </span>
+  </div>
+  <div class="pyr" id="mem-pyr" aria-hidden="true"></div>
+  <p class="meta" id="mem-status" role="status"></p>
+  <p class="meta" id="mem-error" role="alert" hidden></p>
+  <div class="mstage" id="mem-stage"></div>
+  <div class="ctl">
+    <button type="button" class="btn" id="mem-chunk">Start a chunk at this line</button>
+    <button type="button" class="btn" id="mem-top">Chunk from the top</button>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
