@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block head %}<link rel="stylesheet" href="{{ page.asset("css/tape.css") }}">{% endblock %}
+{% block scripts %}<script defer src="{{ page.asset("js/tape.js") }}"></script>{% endblock %}
+{% block content %}
+<p class="meta"><a href="/tape">Tape</a></p>
+<h1 class="dt">{{ title }}</h1>
+<div class="tape" id="tape" data-tape="{{ id }}" data-video="{{ youtube_id }}">
+  <div class="tape-player">
+    <div class="tape-frame"><div id="player"></div></div>
+    <p class="meta">Press N to pause and note this second. Enter saves and resumes.</p>
+    <p><button class="btn sm" type="button" id="tape-delete">Delete tape</button></p>
+  </div>
+  <div class="tape-notes">
+    <form id="note-form" autocomplete="off">
+      <label class="label" for="note-text" id="note-label">Note</label>
+      <input class="field" id="note-text" type="text" maxlength="1000" data-max="1000" placeholder="Press N while watching">
+      <p class="meta" id="note-error" role="alert"></p>
+    </form>
+    <ol class="tape-list" id="notes">
+    {% for n in notes %}
+      <li class="tnote" data-row data-id="{{ n.id }}" data-s="{{ n.seconds }}">
+        <button class="tn-main" type="button" data-reveal aria-expanded="false"><b class="tn-time">{{ n.time }}</b> <span class="tn-text">{{ n.text }}</span></button>
+        <span class="tn-actions"><button class="btn sm" type="button" data-act="edit">Edit</button> <button class="btn sm" type="button" data-act="delete">Delete</button></span>
+      </li>
+    {% endfor %}
+    </ol>
+    <p class="meta" id="notes-empty"{% if !notes.is_empty() %} hidden{% endif %}>No notes yet.</p>
+  </div>
+</div>
+{% endblock %}

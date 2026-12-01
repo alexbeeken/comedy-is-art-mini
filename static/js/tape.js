@@ -1,0 +1,215 @@
+/* Tape review. Index: paste box. View: YouTube player with notes that follow it. */
+(function () {
+  'use strict';
+
+  function fmt(s) {
+    s = Math.max(0, Math.floor(s));
+    var r = s % 60;
+    return Math.floor(s / 60) + ':' + (r < 10 ? '0' : '') + r;
+  }
+
+  /* ---- index ---- */
+  var form = document.getElementById('tape-form');
+  if (form) {
+    var err = document.getElementById('tape-error');
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      err.textContent = '';
+      var body = { url: form.elements.url.value };
+      var title = form.elements.title.value.trim();
+      if (title) body.title = title;
+      CIA.api('POST', '/api/tape', body).then(function (t) {
+        window.location.href = '/tape/' + t.id;
+      }).catch(function (x) { err.textContent = x.message; });
+    });
+    return;
+  }
+
+  /* ---- view ---- */
+  var root = document.getElementById('tape');
+  if (!root) return;
+  var tapeId = root.dataset.tape;
+  var list = document.getElementById('notes');
+  var empty = document.getElementById('notes-empty');
+  var input = document.getElementById('note-text');
+  var label = document.getElementById('note-label');
+  var nerr = document.getElementById('note-error');
+  var noteForm = document.getElementById('note-form');
+  var player = null;
+  var pending = null;
+  var activeEl = null;
+  var timer = null;
+
+  function items() { return Array.prototype.slice.call(list.querySelectorAll('.tnote')); }
+  function now() { return player && player.getCurrentTime ? player.getCurrentTime() : 0; }
+
+  function sortList() {
+    items().sort(function (a, b) {
+      return (a.dataset.s - b.dataset.s) || (a.dataset.id - b.dataset.id);
+    }).forEach(function (li) { list.appendChild(li); });
+    empty.hidden = list.children.length > 0;
+  }
+
+  function buildNote(n) {
+    var li = document.createElement('li');
+    li.className = 'tnote';
+    li.setAttribute('data-row', '');
+    li.dataset.id = n.id;
+    li.dataset.s = n.seconds;
+    var main = document.createElement('button');
+    main.type = 'button';
+    main.className = 'tn-main';
+    main.setAttribute('data-reveal', '');
+    main.setAttribute('aria-expanded', 'false');
+    var t = document.createElement('b');
+    t.className = 'tn-time';
+    t.textContent = fmt(n.seconds);
+    var x = document.createElement('span');
+    x.className = 'tn-text';
+    x.textContent = n.text;
+    main.append(t, ' ', x);
+    var act = document.createElement('span');
+    act.className = 'tn-actions';
+    ['edit', 'delete'].forEach(function (a) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn sm';
+      b.dataset.act = a;
+      b.textContent = a === 'edit' ? 'Edit' : 'Delete';
+      act.append(b, ' ');
+    });
+    li.append(main, act);
+    return li;
+  }
+
+  function highlight() {
+    var t = now(), cur = null;
+    items().forEach(function (li) { if (Number(li.dataset.s) <= t) cur = li; });
+    if (cur === activeEl) return;
+    if (activeEl) activeEl.classList.remove('now');
+    activeEl = cur;
+    if (cur) {
+      cur.classList.add('now');
+      cur.scrollIntoView({ block: 'nearest' });
+    }
+  }
+
+  function startPoll() {
+    if (!timer) timer = window.setInterval(highlight, 300);
+  }
+  function stopPoll() {
+    if (timer) { window.clearInterval(timer); timer = null; }
+    highlight();
+  }
+
+  /* YouTube IFrame API */
+  window.onYouTubeIframeAPIReady = function () {
+    player = new window.YT.Player('player', {
+      host: 'https://www.youtube-nocookie.com',
+      videoId: root.dataset.video,
+      playerVars: { rel: 0, playsinline: 1 },
+      events: {
+        onStateChange: function (e) {
+          if (e.data === window.YT.PlayerState.PLAYING) startPoll(); else stopPoll();
+        }
+      }
+    });
+  };
+  var s = document.createElement('script');
+  s.src = 'https://www.youtube.com/iframe_api';
+  document.head.appendChild(s);
+
+  function stamp() {
+    if (!player) return;
+    player.pauseVideo();
+    pending = Math.floor(now());
+    label.textContent = 'Note at ' + fmt(pending);
+    input.focus();
+  }
+
+  function resetBox() {
+    pending = null;
+    input.value = '';
+    label.textContent = 'Note';
+  }
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'n' && e.key !== 'N') return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    var t = e.target;
+    if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+    e.preventDefault();
+    stamp();
+  });
+
+  input.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { resetBox(); input.blur(); }
+  });
+
+  noteForm.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var text = input.value.trim();
+    if (!text) return;
+    var at = pending === null ? Math.floor(now()) : pending;
+    nerr.textContent = '';
+    CIA.api('POST', '/api/tape/' + tapeId + '/notes', { seconds: at, text: text }).then(function (n) {
+      list.appendChild(buildNote(n));
+      sortList();
+      resetBox();
+      input.blur();
+      if (player) player.playVideo();
+    }).catch(function (x) { nerr.textContent = x.message; });
+  });
+
+  function edit(li) {
+    var textEl = li.querySelector('.tn-text');
+    var box = document.createElement('input');
+    box.className = 'field';
+    box.type = 'text';
+    box.maxLength = 1000;
+    box.value = textEl.textContent;
+    box.setAttribute('aria-label', 'Edit note');
+    li.appendChild(box);
+    box.focus();
+    function done(save) {
+      var v = box.value.trim();
+      box.remove();
+      if (!save || !v || v === textEl.textContent) return;
+      CIA.api('PATCH', '/api/tape/' + tapeId + '/notes/' + li.dataset.id, { text: v })
+        .then(function (n) { textEl.textContent = n.text; })
+        .catch(function (x) { nerr.textContent = x.message; });
+    }
+    box.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); done(true); }
+      else if (e.key === 'Escape') done(false);
+    });
+  }
+
+  list.addEventListener('click', function (e) {
+    var li = e.target.closest('.tnote');
+    if (!li) return;
+    var act = e.target.closest('[data-act]');
+    if (act) {
+      if (act.dataset.act === 'edit') edit(li);
+      else if (window.confirm('Delete this note?')) {
+        CIA.api('DELETE', '/api/tape/' + tapeId + '/notes/' + li.dataset.id).then(function () {
+          if (li === activeEl) activeEl = null;
+          li.remove();
+          empty.hidden = list.children.length > 0;
+        }).catch(function (x) { nerr.textContent = x.message; });
+      }
+      return;
+    }
+    if (e.target.closest('.tn-main') && player && player.seekTo) {
+      player.seekTo(Number(li.dataset.s), true);
+      player.playVideo();
+    }
+  });
+
+  document.getElementById('tape-delete').addEventListener('click', function () {
+    if (!window.confirm('Delete this tape and its notes?')) return;
+    CIA.api('DELETE', '/api/tape/' + tapeId).then(function () {
+      window.location.href = '/tape';
+    }).catch(function (x) { nerr.textContent = x.message; });
+  });
+})();
