@@ -1,4 +1,5 @@
-//! Settings page: daily goal, passkeys (placeholder), sign out everywhere, Google link.
+//! Settings page: daily goal, passkeys, sign out everywhere, Google link.
+//! The passkey APIs live in `features::auth::passkeys`.
 
 use askama::Template;
 use axum::extract::State;
@@ -12,6 +13,7 @@ use crate::app::AppState;
 use crate::core::auth::{self, Owner, SessionScope};
 use crate::core::error::{PageError, PageResult};
 use crate::core::page::{render, Page};
+use crate::features::auth::passkeys::{self, PasskeyRow};
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -24,11 +26,14 @@ pub fn router() -> Router<AppState> {
 #[template(path = "settings/index.html")]
 struct SettingsTpl {
     page: Page,
+    passkeys: Vec<PasskeyRow>,
 }
 
-async fn settings(_: Owner, page: Page) -> PageResult {
+async fn settings(_: Owner, State(state): State<AppState>, page: Page) -> PageResult {
+    let passkeys = state.db.with(|conn| passkeys::list(conn))?;
     render(&SettingsTpl {
         page: page.at("/settings", "Settings"),
+        passkeys,
     })
 }
 

@@ -1,1 +1,6 @@
-{#- "Sign in with a passkey" goes here. Filled by the passkeys issue. -#}
+{#- "Sign in with a passkey". Hidden until auth.js finds WebAuthn support. -#}
+<div class="passkey-signin" data-passkey-signin hidden>
+  <button class="btn primary" type="button" data-passkey-signin-btn>Sign in with a passkey</button>
+  <p class="meta" data-passkey-status role="status" aria-live="polite"></p>
+  <p class="meta">or</p>
+</div>
