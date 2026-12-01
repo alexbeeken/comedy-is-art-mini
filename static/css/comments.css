@@ -1,0 +1,5 @@
+/* Comments: cowriter page and the owner's list. Shared pieces live in base.css. */
+.cwtitle { margin: 0; font-size: 1.3rem; }
+#cw-root { display: flex; flex-direction: column; gap: 16px; }
+#cw-confirm .btn { font-weight: 400; }
+.page mark { cursor: default; }

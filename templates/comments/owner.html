@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block head %}<link rel="stylesheet" href="{{ page.asset("css/comments.css") }}">{% endblock %}
+{% block scripts %}<script defer src="{{ page.asset("js/comments.js") }}"></script>{% endblock %}
+{% block content %}
+<h5 class="sec" id="oc-root" data-script="{{ script_id }}">Comments on “{{ title }}”</h5>
+{% for g in groups %}
+  <details class="day">
+    <summary><span>{{ g.label }}</span><span class="meta">{{ g.count }} {{ g.noun() }}</span></summary>
+    <div>
+    {% for c in g.comments %}
+      <div class="qa" data-row data-id="{{ c.id }}">
+        <span class="meta">“{{ c.quote }}”{% if c.changed %} · text has changed{% endif %}{% if c.resolved %} · resolved{% endif %}</span>
+        <button type="button" class="ans" data-reveal aria-expanded="false">{{ c.text }}</button>
+        <div class="qs">
+          {% if !c.resolved %}<button type="button" class="btn sm" data-resolve>Resolve</button>{% endif %}
+          <button type="button" class="btn sm" data-delete>Delete</button>
+        </div>
+      </div>
+    {% endfor %}
+    </div>
+  </details>
+{% endfor %}
+{% if groups.is_empty() %}<p class="meta">No comments on this script yet.</p>{% endif %}
+<p><a href="/sketch/scripts">Back to scripts</a></p>
+{% endblock %}
