@@ -355,6 +355,8 @@ pub struct EventForm {
     pub planned: bool,
     pub start_time: String,
     pub summary: String,
+    /// Opened with values from the query string (for example from a set's stage view).
+    pub prefilled: bool,
 }
 
 impl EventForm {
@@ -370,6 +372,7 @@ impl EventForm {
             planned: day > today,
             start_time: String::new(),
             summary: String::new(),
+            prefilled: false,
         }
     }
 
@@ -572,6 +575,7 @@ pub fn build_day(
                 planned,
                 start_time: start_time.unwrap_or_default(),
                 summary,
+                prefilled: false,
             })
         })?
         .collect::<Result<_, _>>()?;
