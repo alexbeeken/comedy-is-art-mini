@@ -91,7 +91,15 @@
       var row = t.closest('[data-id]');
       if (!row) { return; }
       if (t.matches('[data-revoke]')) {
-        if (!window.confirm('Revoke this code? Anyone signed in with it is signed out.')) { return; }
+        if (!t.dataset.armed) {
+          var was = t.textContent;
+          t.dataset.armed = '1';
+          t.textContent = 'Revoke? Signs out anyone using it. Press again';
+          var reset = function () { delete t.dataset.armed; t.textContent = was; t.removeEventListener('blur', reset); };
+          t.addEventListener('blur', reset);
+          setTimeout(reset, 6000);
+          return;
+        }
         CIA.api('POST', '/api/guests/' + row.dataset.id + '/revoke').then(reload, fail);
       } else if (t.matches('[data-remove]')) {
         CIA.api('DELETE', '/api/guests/' + row.dataset.id).then(reload, fail);

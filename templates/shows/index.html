@@ -16,7 +16,7 @@
   <h4>{{ s.name }}</h4>
   <div class="run">
   {% for l in s.lines %}
-    <div class="line" draggable="true" data-script="{{ l.id }}"><span class="n">{{ l.n }}</span><span>{{ l.title }}<small>{{ l.stage }}</small></span><span class="len">{{ l.pages }} page{% if l.pages != 1 %}s{% endif %}</span><button type="button" class="linkbtn" data-remove>Remove</button></div>
+    <div class="line" draggable="true" data-script="{{ l.id }}"><span class="n">{{ l.n }}</span><span>{{ l.title }}<small>{{ l.stage }}</small></span><span class="len">{{ l.pages }} page{% if l.pages != 1 %}s{% endif %}</span><span class="lact"><button type="button" class="linkbtn" data-up aria-label="Move {{ l.title }} up">Up</button><button type="button" class="linkbtn" data-down aria-label="Move {{ l.title }} down">Down</button><button type="button" class="linkbtn" data-remove>Remove</button></span></div>
   {% endfor %}
     <div class="tot"><span></span><span>Running time, about {{ s.total }} minute{% if s.total != 1 %}s{% endif %}</span><span class="len">{{ s.total }} page{% if s.total != 1 %}s{% endif %}</span><span></span></div>
   </div>
@@ -32,6 +32,12 @@
     <button type="button" class="linkbtn" data-rename>Rename or change date</button>
     <button type="button" class="linkbtn" data-delete>Delete show</button>
   </div>
+  <form class="srow rename" data-rename-form hidden>
+    <input class="field" name="name" value="{{ s.name }}" maxlength="{{ max }}" aria-label="Show name" required>
+    <input class="field date" name="day" type="date" value="{{ s.day }}" aria-label="Show date, optional">
+    <button type="submit" class="btn sm primary">Save</button>
+    <button type="button" class="btn sm" data-rename-cancel>Cancel</button>
+  </form>
 </div>
 {% endfor %}
 <p class="kicker">Not in a show yet: {{ unplaced }} script{% if unplaced != 1 %}s{% endif %}</p>

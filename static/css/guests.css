@@ -5,3 +5,5 @@
 #guests .castmenu select.field { width: auto; max-width: 14em; }
 #guests #g-scripts label { display: flex; gap: 8px; align-items: baseline; }
 #guests .once .token { user-select: all; }
+#guests .sec { margin-top: 22px; margin-bottom: 12px; }
+#guests .once { margin: 14px 0; }

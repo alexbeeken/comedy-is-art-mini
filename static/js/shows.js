@@ -35,18 +35,48 @@
         var sel = show.querySelector('[data-add-select]');
         if (!sel.value) { return; }
         CIA.api('POST', '/api/shows/' + id + '/scripts', { script_id: parseInt(sel.value, 10) }).then(reload, fail);
+      } else if (e.target.closest('[data-up]') || e.target.closest('[data-down]')) {
+        var ln = e.target.closest('.line');
+        var up = !!e.target.closest('[data-up]');
+        var other = up ? ln.previousElementSibling : ln.nextElementSibling;
+        if (!other || !other.classList.contains('line')) { return; }
+        if (up) { ln.parentNode.insertBefore(ln, other); } else { ln.parentNode.insertBefore(other, ln); }
+        reorder(show, ln);
       } else if (e.target.closest('[data-rename]')) {
-        var name = window.prompt('Show name', show.dataset.name);
-        if (name === null) { return; }
-        var day = window.prompt('Date (YYYY-MM-DD, or leave empty for none)', show.dataset.day);
-        if (day === null) { return; }
-        CIA.api('PATCH', '/api/shows/' + id, { name: name, show_day: day.trim() || null }).then(reload, fail);
+        var rf = show.querySelector('[data-rename-form]');
+        rf.hidden = false;
+        rf.elements.name.focus();
+      } else if (e.target.closest('[data-rename-cancel]')) {
+        show.querySelector('[data-rename-form]').hidden = true;
       } else if (e.target.closest('[data-delete]')) {
-        if (window.confirm('Delete "' + show.dataset.name + '"? The scripts stay.')) {
-          CIA.api('DELETE', '/api/shows/' + id).then(reload, fail);
+        var del = e.target.closest('[data-delete]');
+        if (!del.dataset.armed) {
+          var was = del.textContent;
+          del.dataset.armed = '1';
+          del.textContent = 'Delete "' + show.dataset.name + '"? Press again (the scripts stay)';
+          var reset = function () { delete del.dataset.armed; del.textContent = was; del.removeEventListener('blur', reset); };
+          del.addEventListener('blur', reset);
+          setTimeout(reset, 6000);
+          return;
         }
+        CIA.api('DELETE', '/api/shows/' + id).then(reload, fail);
       }
     });
+
+    root.addEventListener('submit', function (e) {
+      var rf = e.target.closest('[data-rename-form]');
+      if (!rf) { return; }
+      e.preventDefault();
+      var show = rf.closest('.show');
+      var name = rf.elements.name.value.trim();
+      if (!name) { fail(new Error('Give the show a name first.')); return; }
+      CIA.api('PATCH', '/api/shows/' + show.dataset.show, { name: name, show_day: rf.elements.day.value || null }).then(reload, fail);
+    });
+
+    function reorder(show, focusLine) {
+      var ids = Array.prototype.map.call(show.querySelectorAll('.line'), function (l) { return parseInt(l.dataset.script, 10); });
+      CIA.api('POST', '/api/shows/' + show.dataset.show + '/reorder', { script_ids: ids }).then(reload, fail);
+    }
 
     root.addEventListener('dragstart', function (e) {
       var line = e.target.closest && e.target.closest('.line');
@@ -67,10 +97,11 @@
       var line = e.target.closest('.line');
       if (!dragging || !line || line.parentNode !== dragging.parentNode) { return; }
       e.preventDefault();
-      if (line !== dragging) { line.parentNode.insertBefore(dragging, line); }
-      var show = line.closest('.show');
-      var ids = Array.prototype.map.call(show.querySelectorAll('.line'), function (l) { return parseInt(l.dataset.script, 10); });
-      CIA.api('POST', '/api/shows/' + show.dataset.show + '/reorder', { script_ids: ids }).then(reload, fail);
+      if (line !== dragging) {
+        var after = dragging.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING;
+        line.parentNode.insertBefore(dragging, after ? line.nextElementSibling : line);
+      }
+      reorder(line.closest('.show'), line);
     });
     root.addEventListener('dragend', function () {
       if (dragging) { dragging.classList.remove('drag'); }
