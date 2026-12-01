@@ -1,0 +1,31 @@
+/* Script page rendering (fountain::render_html). Courier stack, no web fonts. */
+.page {
+  background: var(--m-bg, #fff);
+  border: 1px solid var(--m-line, #ddd);
+  max-width: 44em;
+  margin: 0 auto;
+  padding: clamp(16px, 6%, 48px) clamp(12px, 7%, 56px);
+  font-family: "Courier Prime", "Courier New", Courier, monospace;
+  font-size: 12pt;
+  line-height: 1.25;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25em;
+}
+.page p { margin: 0; max-width: none; }
+.page .scene { font-weight: 700; text-transform: uppercase; }
+.page .speech { margin-left: 17%; width: 62%; break-inside: avoid; }
+.page .who { margin-left: 33%; text-transform: uppercase; break-after: avoid; }
+.page .paren { margin-left: 16%; }
+.page .transition { text-align: right; text-transform: uppercase; }
+.page .cue { font-family: var(--sans, system-ui, sans-serif); font-size: 0.8rem; line-height: 1.5; }
+.page .cue b {
+  background: var(--m-hi, #fff3a3);
+  padding: 1px 8px;
+  margin-right: 8px;
+  text-transform: uppercase;
+  font-size: 0.7rem;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+@media (max-width: 600px) { .page { font-size: 0.8rem; } }
