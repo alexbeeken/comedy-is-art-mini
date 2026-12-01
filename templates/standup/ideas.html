@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block head %}<link rel="stylesheet" href="{{ page.asset("css/standup.css") }}">{% endblock %}
+{% block scripts %}<script defer src="{{ page.asset("js/standup.js") }}"></script>{% endblock %}
+{% block content %}
+<div class="post" id="ideas">
+  <p class="kicker">Ideas wall</p>
+  <h1 class="dt">{{ day_label }}</h1>
+  <div class="count"><b><span id="idea-count">{{ count }}</span> of 100</b><div class="track"><i id="idea-bar" data-w="{{ pct }}"></i></div></div>
+  {% if is_today %}
+  <form class="add" id="idea-form" autocomplete="off">
+    <div class="seg" role="group" aria-label="Type of idea">
+      <button type="button" data-kind="observation" aria-pressed="true">Observation</button>
+      <button type="button" data-kind="joke" aria-pressed="false">Joke</button>
+    </div>
+    <input class="field" id="idea-text" name="text" data-max="255" placeholder="Next idea, then Enter…" aria-label="Next idea" required>
+    <span class="meta" id="idea-error" role="status"></span>
+  </form>
+  {% else %}
+  <p class="meta"><a href="/standup/ideas">Back to today</a></p>
+  {% endif %}
+  <div class="wall" id="wall">
+    {% for s in stickies %}
+    <button type="button" class="sticky" data-id="{{ s.id }}" data-modal="/standup/stickies/{{ s.id }}/modal"><span class="st">{{ s.text }}</span><small>{{ s.kind }} · {{ s.time }}</small></button>
+    {% endfor %}
+  </div>
+  {% if !earlier.is_empty() %}
+  <h2 class="sec" id="earlier">Earlier walls</h2>
+  <div>
+    {% for (label, day, n) in earlier %}
+    <details class="day"><summary><span>{{ label }}</span><span class="meta">{{ n }}</span></summary>
+      <div><a href="/standup/ideas?day={{ day }}">Open this wall</a></div>
+    </details>
+    {% endfor %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

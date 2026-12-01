@@ -1,0 +1,33 @@
+<div id="sticky-modal" data-id="{{ id }}" data-plain="{{ plain }}" data-original="{{ text }}">
+  <div class="mhead"><h4>{{ col_label }}</h4><span class="meta">{{ date }}</span><span class="meta" data-save-status role="status">Saved</span></div>
+  {% if plain %}
+  <textarea class="field" id="plain-text" data-max="{{ max }}" aria-label="Edit the text, up to {{ max }} characters">{{ text }}</textarea>
+  <div class="ctl">
+    <button type="button" class="btn" id="m-archive">Archive</button>
+    <span class="sp"></span>
+    <button type="button" class="btn primary" id="m-close">Close</button>
+  </div>
+  {% else %}
+  <div class="score">
+    <span class="big" id="cut-n">{{ words }}</span>
+    <span>words, started at <b id="cut-base">{{ words }}</b></span>
+    <span>cut <b id="cut-gone">0</b> (<b id="cut-pct">0</b>%)</span>
+    <span>about <b id="cut-sec">0</b> sec</span>
+    <span>goal <b id="cut-goal">0</b></span>
+  </div>
+  <div class="seg" role="group" aria-label="Mode">
+    <button type="button" id="cut-mode-cut" aria-pressed="true">Cut</button>
+    <button type="button" id="cut-mode-edit" aria-pressed="false">Edit</button>
+  </div>
+  <div class="joke" id="cut-words" aria-label="Joke text. Select a word to cross it out."></div>
+  <textarea class="field" id="cut-text" maxlength="500" hidden aria-label="Edit the joke text, up to 500 characters"></textarea>
+  <div class="ctl">
+    <button type="button" class="btn" id="cut-undo">Undo</button>
+    <button type="button" class="btn" id="cut-reset">Start over</button>
+    <button type="button" class="btn" id="m-archive">Archive</button>
+    <span class="sp"></span>
+    <button type="button" class="btn" id="m-close">Close</button>
+    <button type="button" class="btn primary" id="m-move">Close and move to Tightened</button>
+  </div>
+  {% endif %}
+</div>
