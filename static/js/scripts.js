@@ -6,7 +6,32 @@
 
   function find(id) { return root.querySelector('.sticky[data-id="' + id + '"]'); }
 
-  function fail(err) { window.alert(err && err.message ? err.message : 'Something went wrong.'); }
+  var note = document.createElement('p');
+  note.className = 'meta';
+  note.setAttribute('role', 'alert');
+  note.hidden = true;
+  root.parentNode.parentNode.insertBefore(note, root.parentNode);
+
+  function fail(err) {
+    note.textContent = err && err.message ? err.message : 'Something went wrong.';
+    note.hidden = false;
+  }
+
+  /* Two-step button instead of window.confirm: the first press arms it. */
+  function armed(btn, label) {
+    if (btn.dataset.armed) { return true; }
+    var was = btn.textContent;
+    btn.dataset.armed = '1';
+    btn.textContent = label;
+    var reset = function () {
+      delete btn.dataset.armed;
+      btn.textContent = was;
+      btn.removeEventListener('blur', reset);
+    };
+    btn.addEventListener('blur', reset);
+    setTimeout(reset, 5000);
+    return false;
+  }
 
   function refresh(id) {
     return fetch('/api/scripts/' + id + '/card', { credentials: 'same-origin', headers: { 'X-CIA': '1' } })
@@ -37,7 +62,7 @@
     var s = e.target.closest('.sticky[data-id]');
     if (!s) { return; }
     if (e.target.closest('[data-archive]')) {
-      if (!window.confirm('Archive this script?')) { return; }
+      if (!armed(e.target.closest('[data-archive]'), 'Archive? Press again')) { return; }
       CIA.api('POST', '/api/scripts/' + s.dataset.id + '/archive').then(function () {
         s.remove();
         board.refresh();

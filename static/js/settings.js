@@ -7,8 +7,17 @@
     if (!btn) { return; }
     var id = btn.getAttribute('data-passkey-remove');
     var label = btn.getAttribute('data-label') || 'this passkey';
-    if (!window.confirm('Remove the passkey “' + label + '”? It will no longer sign you in.')) { return; }
     var status = document.querySelector('[data-passkey-list-status]');
+    if (!btn.dataset.armed) {
+      var was = btn.textContent;
+      btn.dataset.armed = '1';
+      btn.textContent = 'Remove? Press again';
+      if (status) { status.textContent = 'Press Remove again to delete the passkey “' + label + '”. It will no longer sign you in.'; }
+      var reset = function () { delete btn.dataset.armed; btn.textContent = was; btn.removeEventListener('blur', reset); };
+      btn.addEventListener('blur', reset);
+      setTimeout(reset, 6000);
+      return;
+    }
     btn.disabled = true;
     try {
       await CIA.api('DELETE', '/api/auth/passkeys/' + encodeURIComponent(id));

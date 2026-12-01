@@ -1,6 +1,6 @@
 {% extends "base.html" %}
-{% block head %}<link rel="stylesheet" href="{{ page.asset("css/portfolio.css") }}">{% endblock %}
-{% block scripts %}<script defer src="{{ page.asset("js/portfolio.js") }}"></script>{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ page.asset("css/portfolio.css") }}"><link rel="stylesheet" href="{{ page.asset("css/script.css") }}"><link rel="stylesheet" href="{{ page.asset("css/editor.css") }}">{% endblock %}
+{% block scripts %}<script defer src="{{ page.asset("js/portfolio.js") }}"></script><script defer src="{{ page.asset("js/editor.js") }}"></script>{% endblock %}
 {% block content %}
 <h1 class="dt">Portfolio</h1>
 {% if entries.is_empty() %}

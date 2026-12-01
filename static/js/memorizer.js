@@ -101,7 +101,7 @@
           if (!v) { emsg.textContent = 'Type something first, even a rough version.'; inp.focus({ preventScroll: true }); return; }
           m.typed = v; m.phase = m.pos === mine[m.tgt] ? 'judge' : 'reveal'; mPaint();
         };
-        inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { submit(); } });
+        inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); submit(); } });
         kids.push(inp, emsg); ctl.append(mBtn('Show the line', submit, true)); focus = inp;
       } else if (m.phase === 'say') {
         kids.push(el('p', 'mline', line.text));

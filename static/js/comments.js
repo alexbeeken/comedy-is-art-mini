@@ -30,7 +30,7 @@
         : window.CIA.api('DELETE', '/api/comments/' + id);
       b.disabled = true;
       p.then(function () { window.location.reload(); })
-        .catch(function (err) { b.disabled = false; window.alert(err.message); });
+        .catch(function (err) { b.disabled = false; var m = $('oc-msg'); m.textContent = err.message; m.hidden = false; });
     });
     return;
   }

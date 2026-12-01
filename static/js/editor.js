@@ -899,7 +899,7 @@
     });
 
     root.querySelector('[data-ed-reload]').addEventListener('click', function () {
-      CIA.openModal(dialog.dataset.url).catch(function (err) { window.alert(err.message); });
+      CIA.openModal(dialog.dataset.url).catch(function (err) { showBanner(err.message, false); });
     });
 
     root.querySelectorAll('[data-ed-flush]').forEach(function (a) {
