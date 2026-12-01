@@ -1,7 +1,7 @@
-//! Fountain screenplay parsing (SPEC section 7, fountain). Owned by its own issue.
+//! Fountain screenplay parsing (SPEC section 7, fountain). Pure, no I/O.
 //!
-//! These are placeholder bodies returning trivial defaults so callers work before the
-//! fountain issue lands. The public signatures are fixed.
+//! A page break (`===`) is kept as an `Action` element whose text is exactly `===`;
+//! `paginate` honours it and `render_html` skips it. Title-page lines are dropped.
 
 /// The kind of a script block, matching the editor's block types.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,35 +44,341 @@ pub struct RenderOpts {
     pub cues: bool,
 }
 
+const PAGE_LINES: usize = 55;
+const WIDTH_ACTION: usize = 60;
+const WIDTH_DIALOGUE: usize = 35;
+const WIDTH_PAREN: usize = 25;
+const BREAK: &str = "===";
+
+fn is_break(e: &Element) -> bool {
+    e.kind == ElementKind::Action && e.text == BREAK
+}
+
+/// Removes inline `[[notes]]`.
+fn strip_notes(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut rest = line;
+    while let Some(a) = rest.find("[[") {
+        out.push_str(&rest[..a]);
+        match rest[a..].find("]]") {
+            Some(b) => rest = &rest[a + b + 2..],
+            None => {
+                rest = "";
+                break;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+fn cue_text(line: &str) -> Option<String> {
+    let inner = line.strip_prefix("[[")?.strip_suffix("]]")?;
+    if inner.contains("[[") || inner.contains("]]") {
+        return None;
+    }
+    let head = inner.get(..4)?;
+    if !head.eq_ignore_ascii_case("cue:") {
+        return None;
+    }
+    Some(inner[4..].trim().to_string())
+}
+
+fn has_lower(s: &str) -> bool {
+    s.chars().any(|c| c.is_lowercase())
+}
+
+fn has_upper(s: &str) -> bool {
+    s.chars().any(|c| c.is_uppercase())
+}
+
+fn is_scene(line: &str) -> bool {
+    let l = line.to_ascii_lowercase();
+    ["int.", "ext.", "est.", "i/e."]
+        .iter()
+        .any(|p| l.starts_with(p))
+}
+
+const TITLE_KEYS: [&str; 9] = [
+    "title",
+    "credit",
+    "author",
+    "authors",
+    "source",
+    "draft date",
+    "date",
+    "contact",
+    "copyright",
+];
+
+fn is_title_line(line: &str) -> bool {
+    match line.split_once(':') {
+        Some((k, _)) => TITLE_KEYS.contains(&k.trim().to_ascii_lowercase().as_str()),
+        None => false,
+    }
+}
+
 /// Parses Fountain text into blocks.
-pub fn parse(_src: &str) -> Vec<Element> {
-    Vec::new()
+pub fn parse(src: &str) -> Vec<Element> {
+    let lines: Vec<&str> = src.lines().collect();
+    let mut out: Vec<Element> = Vec::new();
+    let mut i = 0;
+    if lines.first().is_some_and(|l| is_title_line(l)) {
+        while i < lines.len() && !lines[i].trim().is_empty() {
+            i += 1;
+        }
+    }
+    let mut cues = 0u32;
+    let mut in_dialogue = false;
+    let mut prev_blank = true;
+    while i < lines.len() {
+        let raw = lines[i].trim();
+        let next_nonblank = lines.get(i + 1).is_some_and(|l| !l.trim().is_empty());
+        i += 1;
+        if raw.is_empty() {
+            in_dialogue = false;
+            prev_blank = true;
+            continue;
+        }
+        let was_blank = prev_blank;
+        prev_blank = false;
+        if let Some(t) = cue_text(raw) {
+            cues += 1;
+            push(&mut out, ElementKind::Cue, t, Some(cues));
+            continue;
+        }
+        let cleaned = strip_notes(raw);
+        let line = cleaned.trim();
+        if line.is_empty() {
+            continue;
+        }
+        if line == BREAK {
+            push(&mut out, ElementKind::Action, BREAK.to_string(), None);
+            in_dialogue = false;
+            continue;
+        }
+        if in_dialogue {
+            if line.starts_with('(') && line.ends_with(')') {
+                push(&mut out, ElementKind::Parenthetical, line.to_string(), None);
+            } else if let Some(last) = out.last_mut().filter(|e| e.kind == ElementKind::Dialogue) {
+                last.text.push(' ');
+                last.text.push_str(line);
+            } else {
+                push(&mut out, ElementKind::Dialogue, line.to_string(), None);
+            }
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix('!') {
+            push(&mut out, ElementKind::Action, rest.trim().to_string(), None);
+        } else if let Some(rest) = line.strip_prefix('>') {
+            push(
+                &mut out,
+                ElementKind::Transition,
+                rest.trim().to_string(),
+                None,
+            );
+        } else if let Some(rest) = line.strip_prefix('.').filter(|r| !r.starts_with('.')) {
+            push(&mut out, ElementKind::Scene, rest.trim().to_string(), None);
+        } else if let Some(rest) = line.strip_prefix('@').filter(|_| next_nonblank) {
+            push(
+                &mut out,
+                ElementKind::Character,
+                rest.trim().to_string(),
+                None,
+            );
+            in_dialogue = true;
+        } else if is_scene(line) {
+            push(&mut out, ElementKind::Scene, line.to_string(), None);
+        } else if line.ends_with("TO:") && !has_lower(line) {
+            push(&mut out, ElementKind::Transition, line.to_string(), None);
+        } else if was_blank && next_nonblank && !has_lower(line) && has_upper(line) {
+            push(&mut out, ElementKind::Character, line.to_string(), None);
+            in_dialogue = true;
+        } else {
+            push(&mut out, ElementKind::Action, line.to_string(), None);
+        }
+    }
+    out
+}
+
+fn push(out: &mut Vec<Element>, kind: ElementKind, text: String, cue_number: Option<u32>) {
+    out.push(Element {
+        kind,
+        text,
+        cue_number,
+    });
+}
+
+fn normalise_part(label: &str) -> String {
+    let mut s = label.trim().to_uppercase();
+    if s.ends_with(')') {
+        if let Some(open) = s.rfind('(') {
+            s.truncate(open);
+        }
+    }
+    s.trim().to_string()
+}
+
+fn speeches(elements: &[Element]) -> Vec<Line> {
+    let mut out = Vec::new();
+    let mut who = String::new();
+    for e in elements {
+        match e.kind {
+            ElementKind::Character => who = normalise_part(&e.text),
+            ElementKind::Dialogue if !who.is_empty() => out.push(Line {
+                part: who.clone(),
+                text: e.text.clone(),
+            }),
+            ElementKind::Scene | ElementKind::Action | ElementKind::Transition => who.clear(),
+            _ => {}
+        }
+    }
+    out
 }
 
 /// Distinct character labels above dialogue (trimmed, uppercased, one trailing `(…)` removed).
-pub fn parts(_src: &str) -> Vec<String> {
-    Vec::new()
+pub fn parts(src: &str) -> Vec<String> {
+    let mut v: Vec<String> = speeches(&parse(src)).into_iter().map(|l| l.part).collect();
+    v.sort();
+    v.dedup();
+    v
 }
 
 /// Spoken lines only: no headings, action, parentheticals, transitions or cues.
-pub fn dialogue(_src: &str) -> Vec<Line> {
-    Vec::new()
+pub fn dialogue(src: &str) -> Vec<Line> {
+    speeches(&parse(src))
+}
+
+/// Number of lines `text` takes when word-wrapped to `width` characters.
+fn wrapped_lines(text: &str, width: usize) -> usize {
+    let mut lines = 1;
+    let mut col = 0;
+    for word in text.split_whitespace() {
+        let mut len = word.chars().count();
+        if col > 0 && col + 1 + len <= width {
+            col += 1 + len;
+            continue;
+        }
+        if col > 0 {
+            lines += 1;
+        }
+        while len > width {
+            lines += 1;
+            len -= width;
+        }
+        col = len;
+    }
+    lines
+}
+
+fn element_lines(e: &Element) -> usize {
+    let width = match e.kind {
+        ElementKind::Dialogue => WIDTH_DIALOGUE,
+        ElementKind::Parenthetical => WIDTH_PAREN,
+        _ => WIDTH_ACTION,
+    };
+    wrapped_lines(&e.text, width)
 }
 
 /// Splits elements into pages of about 55 lines.
-pub fn paginate(_elements: &[Element]) -> Vec<Page> {
-    vec![Page {
-        number: 1,
-        elements: Vec::new(),
-    }]
+pub fn paginate(elements: &[Element]) -> Vec<Page> {
+    let mut pages: Vec<Page> = Vec::new();
+    let mut cur: Vec<Element> = Vec::new();
+    let mut used = 0usize;
+    let flush = |cur: &mut Vec<Element>, pages: &mut Vec<Page>| {
+        pages.push(Page {
+            number: pages.len() as u32 + 1,
+            elements: std::mem::take(cur),
+        });
+    };
+    let mut i = 0;
+    while i < elements.len() {
+        let e = &elements[i];
+        if is_break(e) {
+            if !cur.is_empty() {
+                flush(&mut cur, &mut pages);
+                used = 0;
+            }
+            i += 1;
+            continue;
+        }
+        // A character label travels with the element that follows it.
+        let take = if e.kind == ElementKind::Character
+            && elements
+                .get(i + 1)
+                .is_some_and(|n| !is_break(n) && n.kind != ElementKind::Character)
+        {
+            2
+        } else {
+            1
+        };
+        let group = &elements[i..i + take];
+        let body: usize = group.iter().map(element_lines).sum::<usize>() + (take - 1);
+        if !cur.is_empty() && used + 1 + body > PAGE_LINES {
+            flush(&mut cur, &mut pages);
+            used = body;
+        } else {
+            used += body + usize::from(!cur.is_empty());
+        }
+        cur.extend(group.iter().cloned());
+        i += take;
+    }
+    if !cur.is_empty() || pages.is_empty() {
+        flush(&mut cur, &mut pages);
+    }
+    pages
 }
 
 /// Number of pages the elements fill.
-pub fn page_count(_elements: &[Element]) -> usize {
-    1
+pub fn page_count(elements: &[Element]) -> usize {
+    paginate(elements).len().max(1)
+}
+
+fn escape(s: &str, out: &mut String) {
+    for c in s.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#39;"),
+            _ => out.push(c),
+        }
+    }
 }
 
 /// Escaped HTML for the elements; class names match the editor CSS.
-pub fn render_html(_elements: &[Element], _opts: RenderOpts) -> String {
-    String::new()
+pub fn render_html(elements: &[Element], opts: RenderOpts) -> String {
+    let mut out = String::new();
+    let mut counter = 0u32;
+    for e in elements {
+        if is_break(e) {
+            continue;
+        }
+        let class = match e.kind {
+            ElementKind::Scene => "scene",
+            ElementKind::Action => "action",
+            ElementKind::Character => "who",
+            ElementKind::Dialogue => "speech",
+            ElementKind::Parenthetical => "paren",
+            ElementKind::Transition => "transition",
+            ElementKind::Cue => {
+                counter += 1;
+                if opts.cues {
+                    out.push_str("<p class=\"cue\"><b>Cue ");
+                    out.push_str(&e.cue_number.unwrap_or(counter).to_string());
+                    out.push_str("</b>");
+                    escape(&e.text, &mut out);
+                    out.push_str("</p>\n");
+                }
+                continue;
+            }
+        };
+        out.push_str("<p class=\"");
+        out.push_str(class);
+        out.push_str("\">");
+        escape(&e.text, &mut out);
+        out.push_str("</p>\n");
+    }
+    out
 }
