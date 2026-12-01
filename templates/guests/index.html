@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block head %}<link rel="stylesheet" href="{{ page.asset("css/guests.css") }}">{% endblock %}
+{% block scripts %}<script defer src="{{ page.asset("js/guests.js") }}"></script>{% endblock %}
+{% block content %}
+<div class="sk" id="guests">
+<h1 class="dt">Guest codes</h1>
+<h5 class="sec">New guest code</h5>
+<form class="gform" id="g-form">
+  <div class="seg" role="group" aria-label="Kind of code">
+    <button type="button" data-kind="tech" aria-pressed="true">Tech person</button>
+    <button type="button" data-kind="cowriter" aria-pressed="false">Cowriter</button>
+    <button type="button" data-kind="cast" aria-pressed="false">Cast</button>
+  </div>
+  <p class="meta" id="g-hint">Reads the finalized scripts of one show and uses tech view. Lasts 30 days.</p>
+
+  <div data-kindbox="tech cast">
+    <label class="meta" for="g-show">Show</label>
+    <select class="field" id="g-show" name="show">
+      <option value="">Choose a show</option>
+      {% for s in shows %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
+    </select>
+  </div>
+
+  <div data-kindbox="cast" hidden>
+    <label class="meta" for="g-label">Who is it for (optional)</label>
+    <input class="field" id="g-label" maxlength="{{ label_max }}" autocomplete="off">
+    {% for s in shows %}
+    <div class="codes castmenu" data-show="{{ s.id }}" hidden>
+      {% for sc in s.scripts %}
+      <div>
+        <span>{{ sc.title }}<small>{{ sc.parts.len() }} part{% if sc.parts.len() != 1 %}s{% endif %}{% if !sc.parts.is_empty() %}: {{ sc.parts|join(", ") }}{% endif %}</small></span>
+        <select class="field" data-script="{{ sc.id }}" aria-label="Part in {{ sc.title }}">
+          <option value="">No part</option>
+          {% for p in sc.parts %}<option value="{{ p }}">{{ p }}</option>{% endfor %}
+        </select>
+      </div>
+      {% endfor %}
+    </div>
+    {% endfor %}
+  </div>
+
+  <div data-kindbox="cowriter" hidden>
+    <p class="meta">Scripts this cowriter can read and comment on. Lasts 1 day.</p>
+    <div class="codes" id="g-scripts">
+      {% for s in scripts %}
+      <div><label><input type="checkbox" value="{{ s.id }}"> {{ s.title }}</label><small>{{ s.stage }}</small></div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <p class="meta" id="g-error" role="alert" hidden></p>
+  <div class="ctl"><button class="btn primary" type="submit">Create code</button></div>
+</form>
+
+<div class="once" id="g-once" hidden>
+  <b>Copy this code now. It will not be shown again.</b>
+  <span class="token" id="g-token"></span>
+  <span class="ctl"><button type="button" class="btn" id="g-copy">Copy</button></span>
+  <span class="meta" id="g-once-meta" role="status"></span>
+</div>
+
+<h5 class="sec">Active and recent codes</h5>
+{% if codes.is_empty() %}
+<p class="meta">No guest codes yet.</p>
+{% else %}
+<div class="codes" id="g-codes">
+{% for c in codes %}
+  <div data-id="{{ c.id }}"><span><b>{{ c.kind }}</b> · {{ c.scope }}<small>{{ c.detail }}</small></span>
+    {% if c.live %}<button type="button" class="btn sm" data-revoke>Revoke</button>{% else %}<button type="button" class="btn sm" data-remove>Remove</button>{% endif %}
+  </div>
+{% endfor %}
+</div>
+{% endif %}
+</div>
+{% endblock %}

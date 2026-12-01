@@ -1,0 +1,13 @@
+{% extends "guest_base.html" %}
+{% block head %}<link rel="stylesheet" href="{{ page.asset("css/guests.css") }}">{% endblock %}
+{% block bar %}{% include "guests/_bar.html" %}<a href="/g">All scripts</a>{% endblock %}
+{% block content %}
+<h1 class="dt">{{ title }}</h1>
+<div class="ctl">
+  {% if kind == "cowriter" %}<a class="btn" href="/g/scripts/{{ id }}/comment">Comment</a>{% endif %}
+  {% if kind == "cast" %}<a class="btn" href="/g/scripts/{{ id }}/memorize">Memorize</a>{% endif %}
+</div>
+<div class="desk"><div class="page">
+{{ body_html|safe }}
+</div></div>
+{% endblock %}
