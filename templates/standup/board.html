@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block head %}<link rel="stylesheet" href="{{ page.asset("css/standup.css") }}">{% endblock %}
+{% block scripts %}<script defer src="{{ page.asset("js/standup.js") }}"></script>{% endblock %}
+{% block content %}
+<div class="post">
+  <h1 class="dt">Board</h1>
+  <div class="bscroll"><div class="board" id="board">
+    {% for c in columns %}
+    <div class="col" data-col="{{ c.key }}"><h5>{{ c.label }} <span data-count>{{ c.stickies.len() }}</span></h5>
+      {% for s in c.stickies %}
+      <div class="sticky" data-id="{{ s.id }}" tabindex="0" role="button"><span class="st">{{ s.text }}</span><small class="bm" data-date="{{ s.date }}">{{ s.date }} · {{ s.words }} words</small></div>
+      {% endfor %}
+    </div>
+    {% endfor %}
+  </div></div>
+</div>
+{% endblock %}
