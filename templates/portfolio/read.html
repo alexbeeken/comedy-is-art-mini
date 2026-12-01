@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block head %}<link rel="stylesheet" href="{{ page.asset("css/portfolio.css") }}">{% endblock %}
+{% block content %}
+<p class="kicker"><a href="/sketch/portfolio">Back to portfolio</a></p>
+<h1 class="dt">{{ e.title }}</h1>
+<p class="meta">{% if !e.finalized.is_empty() %}{{ e.finalized }} · {% endif %}{{ e.pages_label }}</p>
+<p class="pf-actions">
+  <a class="btn" href="/sketch/scripts/{{ e.id }}/print">Print</a>
+  <a class="btn" href="/sketch/scripts/{{ e.id }}/export.fountain">Export</a>
+</p>
+<article class="script-read" aria-label="Script">
+{{ body_html|safe }}
+</article>
+{% endblock %}
