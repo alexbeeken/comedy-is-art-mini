@@ -1,30 +1,478 @@
-//! Sign-in, setup, sessions, passkeys. Stub: replace the handlers, keep the routes.
+//! First-run setup, sign-in with the long code or a guest code, sign-out, and the
+//! in-memory state behind them (setup-code hash, per-IP rate limiter). SPEC section 7.
+//!
+//! Secrets never touch the database or the log in usable form: the setup code lives
+//! only as a SHA-256 in memory, and the long code, guest codes and session tokens are
+//! stored as SHA-256 only.
 
-use axum::routing::get;
-use axum::Router;
+use std::collections::HashMap;
+use std::net::{IpAddr, SocketAddr};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+use askama::Template;
+use axum::extract::{ConnectInfo, State};
+use axum::http::{header, HeaderMap, StatusCode};
+use axum::response::{Html, IntoResponse, Redirect, Response};
+use axum::routing::{get, post};
+use axum::{Form, Router};
+use axum_extra::extract::cookie::CookieJar;
+use rand::RngExt;
+use rusqlite::{Connection, OptionalExtension};
+use serde::Deserialize;
 
 use crate::app::AppState;
-use crate::core::auth::Public;
-use crate::core::error::PageResult;
-use crate::core::page::not_built_guest;
+use crate::core::auth::{
+    self, client_ip, hash_token, hashes_equal, new_token, session_cookie, GuestCtx, GuestKind,
+    Public, SessionScope, Viewer, SESSION_COOKIE,
+};
+use crate::core::error::{PageError, PageResult};
+use crate::core::page::{Mode, Page};
+use crate::core::time;
 
-/// In-memory auth state (setup-code hash, rate limiter). Filled in by the auth issue.
-#[derive(Debug, Default)]
-pub struct AuthState {}
+/// How long a setup code stays valid.
+pub const SETUP_CODE_TTL: Duration = Duration::from_secs(15 * 60);
+/// Failures per IP before backoff starts.
+pub const FREE_FAILURES: u32 = 5;
+/// First backoff after the free failures; doubles with each further failure.
+pub const BACKOFF_BASE: Duration = Duration::from_secs(1);
+/// Longest backoff.
+pub const BACKOFF_MAX: Duration = Duration::from_secs(15 * 60);
+/// A quiet day forgets an IP's failures.
+const FAILURE_MEMORY: Duration = Duration::from_secs(24 * 60 * 60);
+/// Above this many tracked IPs, stale entries are pruned.
+const LIMITER_PRUNE_AT: usize = 1024;
+/// Inputs longer than this are failures without further work (still hashed, see `check_code`).
+const MAX_CODE_LEN: usize = 200;
 
-/// Runs once at startup after migrations. The auth issue will generate and print the setup code when there is no owner.
-pub fn startup(_state: &AppState) {}
+const BAD_CODE: &str = "That code did not work.";
+const BAD_SETUP_CODE: &str =
+    "That setup code did not work. Check it, or restart the app to print a new one.";
+
+// ------------------------------------------------------------------ state
+
+/// In-memory auth state: the setup code's hash and expiry, and the rate limiter.
+#[derive(Default)]
+pub struct AuthState {
+    setup: Mutex<Option<SetupCode>>,
+    limiter: Mutex<HashMap<IpAddr, Failures>>,
+}
+
+impl std::fmt::Debug for AuthState {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AuthState").finish_non_exhaustive()
+    }
+}
+
+struct SetupCode {
+    hash: Vec<u8>,
+    expires: Instant,
+}
+
+struct Failures {
+    count: u32,
+    last: Instant,
+    blocked_until: Option<Instant>,
+}
+
+impl AuthState {
+    /// Generates a fresh 12-digit setup code valid for `ttl`, keeps only its hash and
+    /// expiry, and returns the raw digits (the caller prints them; nothing else may).
+    /// Replaces any earlier setup code.
+    pub fn issue_setup_code(&self, ttl: Duration) -> String {
+        let mut rng = rand::rng();
+        let code: String = (0..12)
+            .map(|_| char::from(b'0' + rng.random_range(0..10u8)))
+            .collect();
+        *lock(&self.setup) = Some(SetupCode {
+            hash: hash_token(&code),
+            expires: Instant::now() + ttl,
+        });
+        code
+    }
+
+    /// Checks a setup code and, if it is right and unexpired, consumes it. Separators
+    /// and spaces are ignored. Always false once a code has been used.
+    pub fn take_setup_code(&self, input: &str) -> bool {
+        let digits: String = input
+            .chars()
+            .filter(|c| !c.is_whitespace() && *c != '-')
+            .take(MAX_CODE_LEN)
+            .collect();
+        let given = hash_token(&digits);
+        let mut slot = lock(&self.setup);
+        let ok = match slot.as_ref() {
+            Some(s) => {
+                let matches = hashes_equal(&s.hash, &given);
+                matches && Instant::now() < s.expires
+            }
+            None => false,
+        };
+        if ok {
+            *slot = None;
+        }
+        ok
+    }
+
+    /// Forgets the setup code (once an owner exists).
+    pub fn clear_setup_code(&self) {
+        *lock(&self.setup) = None;
+    }
+
+    /// `Some(wait)` while `ip` is backing off.
+    pub fn blocked_for(&self, ip: IpAddr) -> Option<Duration> {
+        let now = Instant::now();
+        let map = lock(&self.limiter);
+        map.get(&ip)
+            .and_then(|f| f.blocked_until)
+            .filter(|until| *until > now)
+            .map(|until| until - now)
+    }
+
+    /// Records a failed attempt from `ip`. After [`FREE_FAILURES`] failures each one
+    /// blocks the IP for `BACKOFF_BASE * 2^(n - FREE_FAILURES)`, capped at [`BACKOFF_MAX`].
+    pub fn record_failure(&self, ip: IpAddr) {
+        let now = Instant::now();
+        let mut map = lock(&self.limiter);
+        if map.len() >= LIMITER_PRUNE_AT {
+            map.retain(|_, f| {
+                f.blocked_until.is_some_and(|u| u > now) || now - f.last < FAILURE_MEMORY
+            });
+        }
+        let f = map.entry(ip).or_insert(Failures {
+            count: 0,
+            last: now,
+            blocked_until: None,
+        });
+        if now - f.last >= FAILURE_MEMORY {
+            f.count = 0;
+        }
+        f.count = f.count.saturating_add(1);
+        f.last = now;
+        if f.count >= FREE_FAILURES {
+            let exp = (f.count - FREE_FAILURES).min(20);
+            let wait = BACKOFF_BASE.saturating_mul(1u32 << exp).min(BACKOFF_MAX);
+            f.blocked_until = Some(now + wait);
+        }
+    }
+
+    /// Clears `ip`'s failures after a successful sign-in.
+    pub fn record_success(&self, ip: IpAddr) {
+        lock(&self.limiter).remove(&ip);
+    }
+}
+
+fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// `482173901166` → `4821-7390-1166`.
+pub fn format_setup_code(code: &str) -> String {
+    code.as_bytes()
+        .chunks(4)
+        .map(|c| String::from_utf8_lossy(c).into_owned())
+        .collect::<Vec<_>>()
+        .join("-")
+}
+
+/// Runs once at startup after migrations. With no owner, prints a fresh setup code to
+/// stdout (the journal under systemd). The code is never stored or logged elsewhere.
+pub fn startup(state: &AppState) {
+    if state.owner_exists() {
+        return;
+    }
+    let code = state.auth.issue_setup_code(SETUP_CODE_TTL);
+    println!(
+        "Setup code: {} (valid 15 minutes)",
+        format_setup_code(&code)
+    );
+}
+
+// ------------------------------------------------------------------ codes
+
+/// A new owner long code: `cia_` + 43 base62 characters (256 bits).
+pub fn new_long_code() -> String {
+    new_token("cia_", 43)
+}
+
+/// Replaces the owner's long code and deletes all owner sessions, in one transaction.
+/// Returns the new code, or `None` if there is no owner yet.
+pub fn reset_long_code(conn: &Connection) -> rusqlite::Result<Option<String>> {
+    let code = new_long_code();
+    let tx = conn.unchecked_transaction()?;
+    let n = tx.execute(
+        "UPDATE auth_owner SET code_hash = ?1 WHERE id = 1",
+        [hash_token(&code)],
+    )?;
+    if n == 0 {
+        return Ok(None);
+    }
+    auth::delete_sessions(&tx, SessionScope::AllOwner)?;
+    tx.commit()?;
+    Ok(Some(code))
+}
+
+/// Who a sign-in code belongs to. Every candidate hash is compared in constant time and
+/// the loop never exits early, so the work done does not depend on which (if any) matched.
+fn check_code(conn: &Connection, input: &str) -> rusqlite::Result<Option<Viewer>> {
+    let input = input.trim();
+    let given = hash_token(input);
+    let owner_hash: Option<Vec<u8>> = conn
+        .query_row("SELECT code_hash FROM auth_owner WHERE id = 1", [], |r| {
+            r.get(0)
+        })
+        .optional()?;
+    let mut st = conn.prepare_cached(
+        "SELECT id, kind, code_hash FROM guest_codes
+         WHERE revoked_at IS NULL AND expires_at > ?1",
+    )?;
+    let guests = st
+        .query_map([time::now_utc()], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, Vec<u8>>(2)?,
+            ))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+
+    let mut found: Option<Viewer> = None;
+    if owner_hash.is_some_and(|h| hashes_equal(&h, &given)) {
+        found = Some(Viewer::Owner);
+    }
+    for (id, kind, hash) in &guests {
+        if hashes_equal(hash, &given) && found.is_none() {
+            found =
+                GuestKind::parse(kind).map(|kind| Viewer::Guest(GuestCtx { code_id: *id, kind }));
+        }
+    }
+    if input.is_empty() || input.len() > MAX_CODE_LEN {
+        return Ok(None);
+    }
+    Ok(found)
+}
+
+// ------------------------------------------------------------------ routes
 
 pub fn router() -> Router<AppState> {
     Router::new()
-        .route("/signin", get(signin))
-        .route("/setup", get(setup))
+        .route("/signin", get(signin_page).post(signin))
+        .route("/setup", get(setup_page).post(setup))
+        .route("/signout", post(signout))
 }
 
-async fn signin(_: Public) -> PageResult {
-    not_built_guest("Sign in")
+#[derive(Deserialize)]
+struct CodeForm {
+    #[serde(default)]
+    code: String,
 }
 
-async fn setup(_: Public) -> PageResult {
-    not_built_guest("Set up")
+fn guest_page(title: &str) -> Page {
+    Page::new(Mode::default()).at("", title)
+}
+
+fn no_store(mut res: Response) -> Response {
+    res.headers_mut().insert(
+        header::CACHE_CONTROL,
+        header::HeaderValue::from_static("no-store"),
+    );
+    res
+}
+
+fn with_status(status: StatusCode, res: PageResult) -> PageResult {
+    res.map(|mut r| {
+        *r.status_mut() = status;
+        r
+    })
+}
+
+fn wait_message(wait: Duration) -> String {
+    let secs = wait.as_secs().max(1);
+    if secs < 120 {
+        format!("Too many attempts. Try again in {secs} seconds.")
+    } else {
+        format!(
+            "Too many attempts. Try again in {} minutes.",
+            secs.div_ceil(60)
+        )
+    }
+}
+
+/// Deletes the session behind the request's cookie, if any.
+fn drop_current_session(state: &AppState, jar: &CookieJar) -> rusqlite::Result<()> {
+    if let Some(c) = jar.get(SESSION_COOKIE) {
+        let token = c.value().to_string();
+        state
+            .db
+            .with(|conn| auth::delete_sessions(conn, SessionScope::Token(&token)))?;
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------- sign-in
+
+#[derive(Template)]
+#[template(path = "auth/signin.html")]
+struct SigninTpl {
+    page: Page,
+    error: Option<String>,
+}
+
+fn render_signin(error: Option<String>) -> PageResult {
+    let html = SigninTpl {
+        page: guest_page("Sign in"),
+        error,
+    }
+    .render()?;
+    Ok(no_store(Html(html).into_response()))
+}
+
+async fn signin_page(_: Public) -> PageResult {
+    render_signin(None)
+}
+
+async fn signin(
+    _: Public,
+    State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    jar: CookieJar,
+    Form(form): Form<CodeForm>,
+) -> PageResult {
+    let ip = client_ip(&headers, peer);
+    if let Some(wait) = state.auth.blocked_for(ip) {
+        return with_status(
+            StatusCode::TOO_MANY_REQUESTS,
+            render_signin(Some(wait_message(wait))),
+        );
+    }
+    let who = state.db.with(|conn| check_code(conn, &form.code))?;
+    let Some(who) = who else {
+        state.auth.record_failure(ip);
+        return with_status(
+            StatusCode::UNAUTHORIZED,
+            render_signin(Some(BAD_CODE.into())),
+        );
+    };
+    state.auth.record_success(ip);
+    drop_current_session(&state, &jar)?;
+    let token = state.db.with(|conn| -> rusqlite::Result<String> {
+        if let Viewer::Guest(g) = who {
+            conn.execute(
+                "UPDATE guest_codes SET last_used_at = ?1 WHERE id = ?2",
+                (time::now_utc(), g.code_id),
+            )?;
+        }
+        auth::create_session(conn, who)
+    })?;
+    let to = match who {
+        Viewer::Owner => "/",
+        Viewer::Guest(_) => "/g",
+    };
+    Ok((jar.add(session_cookie(&state, token)), Redirect::to(to)).into_response())
+}
+
+// ---------------------------------------------------------------- setup
+
+#[derive(Template)]
+#[template(path = "auth/setup.html")]
+struct SetupTpl {
+    page: Page,
+    error: Option<String>,
+}
+
+#[derive(Template)]
+#[template(path = "auth/long_code.html")]
+struct LongCodeTpl {
+    page: Page,
+    code: String,
+}
+
+fn render_setup(error: Option<String>) -> PageResult {
+    let html = SetupTpl {
+        page: guest_page("Set up"),
+        error,
+    }
+    .render()?;
+    Ok(no_store(Html(html).into_response()))
+}
+
+async fn setup_page(_: Public, State(state): State<AppState>) -> PageResult {
+    if state.owner_exists() {
+        return Err(PageError::not_found());
+    }
+    render_setup(None)
+}
+
+async fn setup(
+    _: Public,
+    State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    jar: CookieJar,
+    Form(form): Form<CodeForm>,
+) -> PageResult {
+    if state.owner_exists() {
+        return Err(PageError::not_found());
+    }
+    let ip = client_ip(&headers, peer);
+    if let Some(wait) = state.auth.blocked_for(ip) {
+        return with_status(
+            StatusCode::TOO_MANY_REQUESTS,
+            render_setup(Some(wait_message(wait))),
+        );
+    }
+    if !state.auth.take_setup_code(&form.code) {
+        state.auth.record_failure(ip);
+        return with_status(
+            StatusCode::UNAUTHORIZED,
+            render_setup(Some(BAD_SETUP_CODE.into())),
+        );
+    }
+    state.auth.record_success(ip);
+    let code = new_long_code();
+    let token = state.db.with(|conn| -> rusqlite::Result<Option<String>> {
+        let tx = conn.unchecked_transaction()?;
+        let now = time::now_utc();
+        let inserted = tx.execute(
+            "INSERT OR IGNORE INTO auth_owner (id, code_hash, created_at) VALUES (1, ?1, ?2)",
+            (hash_token(&code), &now),
+        )?;
+        if inserted == 0 {
+            return Ok(None);
+        }
+        tx.execute(
+            "INSERT INTO settings (key, value) VALUES ('setup_done', ?1)
+             ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+            [&now],
+        )?;
+        let token = auth::create_session(&tx, Viewer::Owner)?;
+        tx.commit()?;
+        Ok(Some(token))
+    })?;
+    let Some(token) = token else {
+        // Someone else finished setup first.
+        return Err(PageError::not_found());
+    };
+    state.auth.clear_setup_code();
+    state.owner_exists();
+    let html = LongCodeTpl {
+        page: guest_page("Your long code"),
+        code,
+    }
+    .render()?;
+    Ok(no_store(
+        (jar.add(session_cookie(&state, token)), Html(html)).into_response(),
+    ))
+}
+
+// ---------------------------------------------------------------- sign-out
+
+async fn signout(_: Public, State(state): State<AppState>, jar: CookieJar) -> PageResult {
+    drop_current_session(&state, &jar)?;
+    Ok((
+        jar.remove(auth::clear_session_cookie()),
+        Redirect::to("/signin"),
+    )
+        .into_response())
 }

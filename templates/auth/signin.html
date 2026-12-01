@@ -1,0 +1,16 @@
+{% extends "guest_base.html" %}
+{% block head %}<link rel="stylesheet" href="{{ page.asset("css/auth.css") }}">{% endblock %}
+{% block content %}
+<section class="auth">
+  <h1 class="dt">Sign in</h1>
+  {% include "auth/_passkey_signin.html" %}
+  {% if let Some(e) = error %}<p class="banner" role="alert">{{ e }}</p>{% endif %}
+  <form method="post" action="/signin" class="auth-form">
+    <label class="label" for="code">Your code</label>
+    <input class="field" id="code" name="code" type="password" required maxlength="200"
+           autocomplete="current-password" autocapitalize="off" spellcheck="false" autofocus>
+    <button class="btn primary" type="submit">Sign in with code</button>
+    <p class="meta">Paste your long code. A guest code works here too and opens the guest view.</p>
+  </form>
+</section>
+{% endblock %}
