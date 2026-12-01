@@ -1,0 +1,8 @@
+/* Google Calendar settings page. */
+.gsec { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; max-width: 38em; margin-top: 24px; }
+.gsec .sec { align-self: stretch; }
+.gsec p, .gsec ol { margin: 0; }
+.gform { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; width: 100%; }
+.gsteps { padding-left: 1.3em; display: flex; flex-direction: column; gap: 6px; }
+.gerr { color: var(--m-accent); font-weight: 700; }
+.gsec code { overflow-wrap: anywhere; }
