@@ -1,0 +1,11 @@
+//! Shared building blocks. Feature issues do not edit these files (SPEC section 3).
+
+pub mod activity;
+pub mod auth;
+pub mod db;
+pub mod error;
+pub mod fountain;
+pub mod limits;
+pub mod page;
+pub mod testing;
+pub mod time;

@@ -1,0 +1,449 @@
+//! Scaffold tests: migrations, auth gates, CSRF, headers, guest access rules.
+
+use axum::body::Body;
+use axum::http::{header, Method, Request, StatusCode};
+use comedy_is_art::core::auth::{access, GuestCtx, GuestKind, Viewer};
+use comedy_is_art::core::db::{is_comment_only, migrate, Db};
+use comedy_is_art::core::page::all_nav_routes;
+use comedy_is_art::core::testing::{TestApp, TEST_ORIGIN};
+use comedy_is_art::core::{activity, time};
+
+fn count(db: &Db, sql: &str) -> i64 {
+    db.with(|c| c.query_row(sql, [], |r| r.get(0)).unwrap())
+}
+
+#[test]
+fn migrations_apply_and_are_idempotent() {
+    let db = Db::open_in_memory().unwrap();
+    let applied = count(&db, "SELECT count(*) FROM schema_migrations");
+    assert_eq!(
+        applied, 1,
+        "only 001_core is non-empty; reserved files are skipped"
+    );
+    db.with(migrate).unwrap();
+    db.with(migrate).unwrap();
+    assert_eq!(
+        count(&db, "SELECT count(*) FROM schema_migrations"),
+        applied
+    );
+    for t in [
+        "settings",
+        "sessions",
+        "guest_codes",
+        "stickies",
+        "scripts",
+        "notes",
+        "notes_fts",
+        "tape_notes",
+        "activity",
+    ] {
+        let n = count(
+            &db,
+            &format!("SELECT count(*) FROM sqlite_master WHERE name = '{t}'"),
+        );
+        assert_eq!(n, 1, "missing table {t}");
+    }
+    assert_eq!(count(&db, "PRAGMA foreign_keys"), 1);
+}
+
+#[test]
+fn file_db_is_private_and_reopens() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("comedy.db");
+    Db::open(&path).unwrap();
+    let db = Db::open(&path).unwrap();
+    assert_eq!(count(&db, "SELECT count(*) FROM schema_migrations"), 1);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+    }
+}
+
+#[test]
+fn comment_only_detection() {
+    assert!(is_comment_only("-- reserved\n\n  -- more\n"));
+    assert!(!is_comment_only("-- x\nCREATE TABLE t (a INTEGER) STRICT;"));
+}
+
+#[test]
+fn schema_enforces_limits_and_fts() {
+    let db = Db::open_in_memory().unwrap();
+    db.with(|c| {
+        let now = time::now_utc();
+        let long = "x".repeat(256);
+        let err = c.execute(
+            "INSERT INTO pitches (text, col, day, created_at, updated_at) VALUES (?1, 'ideas', '2026-12-01', ?2, ?2)",
+            (&long, &now),
+        );
+        assert!(err.is_err(), "pitch over 255 must fail");
+        c.execute(
+            "INSERT INTO notes (day, title, body, created_at, updated_at) VALUES ('2026-12-01', 'Dentist', 'questions with hands in mouth', ?1, ?1)",
+            [&now],
+        )
+        .unwrap();
+        let hits: i64 = c
+            .query_row("SELECT count(*) FROM notes_fts WHERE notes_fts MATCH 'hands'", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(hits, 1);
+        c.execute("UPDATE notes SET body = 'nothing here'", []).unwrap();
+        let hits: i64 = c
+            .query_row("SELECT count(*) FROM notes_fts WHERE notes_fts MATCH 'hands'", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(hits, 0);
+    });
+}
+
+#[test]
+fn activity_log_is_idempotent() {
+    let db = Db::open_in_memory().unwrap();
+    db.with(|c| {
+        activity::log(c, activity::Kind::NoteAdded, Some(1)).unwrap();
+        activity::log(c, activity::Kind::NoteAdded, Some(1)).unwrap();
+        activity::log(c, activity::Kind::Memorized, None).unwrap();
+        activity::log(c, activity::Kind::Memorized, None).unwrap();
+    });
+    assert_eq!(count(&db, "SELECT count(*) FROM activity"), 2);
+}
+
+#[tokio::test]
+async fn no_owner_redirects_everything_to_setup() {
+    let app = TestApp::empty();
+    let anon = app.anon();
+    for path in ["/", "/notes", "/signin", "/api/timer"] {
+        assert!(anon.get(path).await.redirects_to("/setup"), "{path}");
+    }
+    assert_eq!(anon.get("/setup").await.status, StatusCode::OK);
+    assert_eq!(anon.get("/healthz").await.status, StatusCode::OK);
+    assert_eq!(
+        anon.get("/static/css/base.css").await.status,
+        StatusCode::OK
+    );
+}
+
+#[tokio::test]
+async fn anonymous_is_sent_to_signin() {
+    let app = TestApp::new();
+    let anon = app.anon();
+    for path in all_nav_routes() {
+        let res = anon.get(path).await;
+        assert!(res.redirects_to("/signin"), "{path}: {:?}", res.status);
+    }
+    for path in ["/api/timer", "/api/shows/1/versions"] {
+        let res = anon.get(path).await;
+        assert_eq!(res.status, StatusCode::UNAUTHORIZED, "{path}");
+        assert!(res.json()["error"].is_string());
+    }
+    let res = anon
+        .api(Method::PUT, "/api/scripts/1", Some(serde_json::json!({})))
+        .await;
+    assert_eq!(res.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(anon.get("/signin").await.status, StatusCode::OK);
+    assert!(anon.get("/g").await.redirects_to("/signin"));
+}
+
+#[tokio::test]
+async fn owner_gets_every_nav_route() {
+    let app = TestApp::new();
+    let owner = app.owner();
+    for path in all_nav_routes() {
+        let res = owner.get(path).await;
+        assert_eq!(res.status, StatusCode::OK, "{path}");
+        assert!(
+            res.body.contains("id=\"timer-slot\""),
+            "{path} lacks the timer slot"
+        );
+        assert!(
+            res.body.contains(&format!("href=\"{path}\" class=\"on\"")) || path == "/settings",
+            "{path} not active"
+        );
+    }
+    let res = owner.get("/sketch/scripts/1/modal").await;
+    assert_eq!(res.status, StatusCode::OK);
+    assert!(!res.body.contains("<html"));
+}
+
+#[tokio::test]
+async fn guests_never_get_owner_routes() {
+    let app = TestApp::new();
+    let s = app.add_script("Waving back", "final", "");
+    let show = app.add_show("Winter showcase", &[s]);
+    let tech = app.guest(GuestKind::Tech, Some(show), &[]);
+    for path in all_nav_routes() {
+        assert!(tech.get(path).await.redirects_to("/g"), "{path}");
+    }
+    assert_eq!(
+        tech.api(Method::PUT, "/api/scripts/1", Some(serde_json::json!({})))
+            .await
+            .status,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(tech.get("/g").await.status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn mode_picker_sets_cookie_and_switches_nav() {
+    let app = TestApp::new();
+    let owner = app.owner();
+    let res = owner.get("/mode/sketch").await;
+    assert!(res.redirects_to("/sketch/pitches"));
+    assert!(res
+        .header("set-cookie")
+        .unwrap()
+        .starts_with("cia_mode=sketch"));
+    let res = owner.get("/sketch/shows").await;
+    assert!(res.body.contains("href=\"/sketch/guests\""));
+    assert!(!res.body.contains("href=\"/standup/board\""));
+}
+
+#[tokio::test]
+async fn security_headers_on_every_response() {
+    let app = TestApp::new();
+    for res in [
+        app.anon().get("/signin").await,
+        app.owner().get("/").await,
+        app.anon().get("/nope").await,
+        app.anon().get("/api/timer").await,
+    ] {
+        assert_eq!(
+            res.header("content-security-policy"),
+            Some("default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+        );
+        assert_eq!(res.header("x-content-type-options"), Some("nosniff"));
+        assert_eq!(res.header("referrer-policy"), Some("same-origin"));
+    }
+}
+
+#[tokio::test]
+async fn csrf_rejects_cross_origin_writes() {
+    let app = TestApp::new();
+    let owner = app.owner();
+    let post = |origin: Option<&str>, fetch_site: Option<&str>, cia: bool| {
+        let mut b = Request::builder()
+            .method(Method::PUT)
+            .uri("/api/scripts/1")
+            .header(header::CONTENT_TYPE, "application/json");
+        if let Some(o) = origin {
+            b = b.header(header::ORIGIN, o);
+        }
+        if let Some(s) = fetch_site {
+            b = b.header("sec-fetch-site", s);
+        }
+        if cia {
+            b = b.header("x-cia", "1");
+        }
+        b.body(Body::from("{}")).unwrap()
+    };
+    assert_eq!(
+        owner
+            .request(post(Some("https://evil.example"), None, true))
+            .await
+            .status,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        owner
+            .request(post(None, Some("cross-site"), true))
+            .await
+            .status,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        owner.request(post(None, None, true)).await.status,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        owner
+            .request(post(Some(TEST_ORIGIN), None, false))
+            .await
+            .status,
+        StatusCode::FORBIDDEN,
+        "X-CIA required on /api"
+    );
+    // Same origin passes CSRF and reaches the (stub) handler.
+    assert_eq!(
+        owner
+            .request(post(Some(TEST_ORIGIN), None, true))
+            .await
+            .status,
+        StatusCode::NOT_IMPLEMENTED
+    );
+    assert_eq!(
+        owner
+            .request(post(None, Some("same-origin"), true))
+            .await
+            .status,
+        StatusCode::NOT_IMPLEMENTED
+    );
+    // Cross-origin form posts to pages are refused too.
+    let form = Request::builder()
+        .method(Method::POST)
+        .uri("/notes")
+        .header(header::ORIGIN, "https://evil.example")
+        .body(Body::empty())
+        .unwrap();
+    assert_eq!(owner.request(form).await.status, StatusCode::FORBIDDEN);
+}
+
+#[cfg(debug_assertions)]
+#[tokio::test]
+async fn dev_signin_creates_owner_session() {
+    let app = TestApp::empty();
+    let res = app.anon().get("/dev/signin").await;
+    assert!(res.redirects_to("/"));
+    let cookie = res.header("set-cookie").unwrap();
+    assert!(cookie.starts_with("cia_session=") && cookie.contains("HttpOnly"));
+    let token = cookie
+        .trim_start_matches("cia_session=")
+        .split(';')
+        .next()
+        .unwrap();
+    let mut client = app.anon();
+    client.cookie = Some(token.to_string());
+    assert_eq!(client.get("/").await.status, StatusCode::OK);
+}
+
+/// `/dev/signin` is compiled only with debug assertions; release test runs check it is gone.
+#[cfg(not(debug_assertions))]
+#[tokio::test]
+async fn dev_signin_absent_in_release() {
+    let app = TestApp::empty();
+    assert!(app.anon().get("/dev/signin").await.redirects_to("/setup"));
+    let app = TestApp::new();
+    assert_eq!(
+        app.anon().get("/dev/signin").await.status,
+        StatusCode::NOT_FOUND
+    );
+}
+
+// ------------------------------------------------------------------ guest access rules
+
+struct Fixture {
+    app: TestApp,
+    first: i64,
+    final_a: i64,
+    final_b: i64,
+    other_final: i64,
+    show: i64,
+    other_show: i64,
+}
+
+fn fixture() -> Fixture {
+    let app = TestApp::new();
+    let first = app.add_script("Draft", "first", "");
+    let final_a = app.add_script("A", "final", "");
+    let final_b = app.add_script("B", "final", "");
+    let other_final = app.add_script("Elsewhere", "final", "");
+    let show = app.add_show("Winter", &[final_b, first, final_a]);
+    let other_show = app.add_show("Spring", &[other_final]);
+    Fixture {
+        app,
+        first,
+        final_a,
+        final_b,
+        other_final,
+        show,
+        other_show,
+    }
+}
+
+fn guest_ctx(
+    f: &Fixture,
+    kind: GuestKind,
+    show: Option<i64>,
+    scripts: &[i64],
+    expires_days: i64,
+) -> GuestCtx {
+    let exp = time::fmt_utc(chrono::Utc::now() + chrono::Duration::days(expires_days));
+    let (code_id, _) = f.app.guest_code(kind, show, scripts, &exp);
+    GuestCtx { code_id, kind }
+}
+
+#[test]
+fn tech_and_cast_see_only_finalized_scripts_of_their_show() {
+    let f = fixture();
+    for kind in [GuestKind::Tech, GuestKind::Cast] {
+        let g = guest_ctx(&f, kind, Some(f.show), &[], 30);
+        let v = Viewer::Guest(g);
+        f.app.db().with(|c| {
+            assert_eq!(
+                access::scripts_for_guest(c, &g).unwrap(),
+                vec![f.final_b, f.final_a],
+                "show order"
+            );
+            assert!(access::can_read_script(c, &v, f.final_a).unwrap());
+            assert!(
+                !access::can_read_script(c, &v, f.first).unwrap(),
+                "not finalized"
+            );
+            assert!(
+                !access::can_read_script(c, &v, f.other_final).unwrap(),
+                "other show"
+            );
+            assert!(access::can_read_show(c, &v, f.show).unwrap());
+            assert!(!access::can_read_show(c, &v, f.other_show).unwrap());
+        });
+    }
+}
+
+#[test]
+fn cowriter_sees_only_picked_scripts() {
+    let f = fixture();
+    let g = guest_ctx(&f, GuestKind::Cowriter, None, &[f.first, f.final_a], 1);
+    let v = Viewer::Guest(g);
+    f.app.db().with(|c| {
+        assert_eq!(
+            access::scripts_for_guest(c, &g).unwrap(),
+            vec![f.first, f.final_a]
+        );
+        assert!(
+            access::can_read_script(c, &v, f.first).unwrap(),
+            "any stage"
+        );
+        assert!(!access::can_read_script(c, &v, f.final_b).unwrap());
+        assert!(
+            !access::can_read_show(c, &v, f.show).unwrap(),
+            "cowriters get no show"
+        );
+    });
+}
+
+#[tokio::test]
+async fn expired_or_revoked_codes_see_nothing() {
+    let f = fixture();
+    let expired = guest_ctx(&f, GuestKind::Tech, Some(f.show), &[], -1);
+    let revoked = guest_ctx(&f, GuestKind::Cowriter, None, &[f.first], 1);
+    f.app.db().with(|c| {
+        c.execute(
+            "UPDATE guest_codes SET revoked_at = ?1 WHERE id = ?2",
+            (time::now_utc(), revoked.code_id),
+        )
+        .unwrap();
+    });
+    for g in [expired, revoked] {
+        let v = Viewer::Guest(g);
+        f.app.db().with(|c| {
+            assert!(access::scripts_for_guest(c, &g).unwrap().is_empty());
+            assert!(!access::can_read_script(c, &v, f.final_a).unwrap());
+            assert!(!access::can_read_script(c, &v, f.first).unwrap());
+            assert!(!access::can_read_show(c, &v, f.show).unwrap());
+        });
+        // Their sessions no longer authenticate either.
+        assert!(f
+            .app
+            .guest_client(g)
+            .get("/g")
+            .await
+            .redirects_to("/signin"));
+    }
+}
+
+#[test]
+fn owner_reads_everything() {
+    let f = fixture();
+    f.app.db().with(|c| {
+        assert!(access::can_read_script(c, &Viewer::Owner, f.first).unwrap());
+        assert!(access::can_read_show(c, &Viewer::Owner, f.other_show).unwrap());
+    });
+}

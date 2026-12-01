@@ -1,0 +1,387 @@
+//! Sessions and the `Owner` / `Viewer` / `Public` extractors (SPEC section 4).
+//!
+//! Every handler takes exactly one of these. A missing or invalid session sends pages
+//! to `/signin` (303) and gives `/api/*` a 401. A guest session on an owner route goes
+//! to `/g` (pages) or gets 403 (API).
+
+use std::net::{IpAddr, SocketAddr};
+
+use axum::extract::FromRequestParts;
+use axum::http::request::Parts;
+use axum::http::{HeaderMap, StatusCode};
+use axum::response::{IntoResponse, Redirect, Response};
+use axum_extra::extract::cookie::{Cookie, CookieJar, SameSite};
+use base64::Engine;
+use rand::RngExt;
+use rusqlite::{Connection, OptionalExtension};
+use sha2::{Digest, Sha256};
+
+use crate::app::AppState;
+use crate::core::error::ApiError;
+use crate::core::time;
+
+pub const SESSION_COOKIE: &str = "cia_session";
+pub const OWNER_SESSION_DAYS: i64 = 30;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GuestKind {
+    Tech,
+    Cowriter,
+    Cast,
+}
+
+impl GuestKind {
+    /// The value stored in `guest_codes.kind` and `sessions.role`.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            GuestKind::Tech => "tech",
+            GuestKind::Cowriter => "cowriter",
+            GuestKind::Cast => "cast",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<GuestKind> {
+        match s {
+            "tech" => Some(GuestKind::Tech),
+            "cowriter" => Some(GuestKind::Cowriter),
+            "cast" => Some(GuestKind::Cast),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GuestCtx {
+    pub code_id: i64,
+    pub kind: GuestKind,
+}
+
+/// Anyone signed in: the owner or a guest.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Viewer {
+    Owner,
+    Guest(GuestCtx),
+}
+
+/// A valid owner session.
+#[derive(Clone, Copy, Debug)]
+pub struct Owner;
+
+/// No session needed. Only for `/signin`, `/setup`, `/static`, `/healthz`.
+#[derive(Clone, Copy, Debug)]
+pub struct Public;
+
+// ------------------------------------------------------------------ tokens
+
+/// SHA-256 of a token or code. Only this is ever stored.
+pub fn hash_token(token: &str) -> Vec<u8> {
+    Sha256::digest(token.as_bytes()).to_vec()
+}
+
+/// `prefix` followed by `len` random base62 characters, e.g. `new_token("cia_", 43)`
+/// for the owner's long code or `new_token("cg_", 40)` for a guest code.
+pub fn new_token(prefix: &str, len: usize) -> String {
+    const ALPHABET: &[u8] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+    let mut rng = rand::rng();
+    let mut s = String::with_capacity(prefix.len() + len);
+    s.push_str(prefix);
+    for _ in 0..len {
+        s.push(ALPHABET[rng.random_range(0..ALPHABET.len())] as char);
+    }
+    s
+}
+
+/// A session cookie value: 32 random bytes, base64url without padding.
+pub fn new_session_token() -> String {
+    let mut bytes = [0u8; 32];
+    rand::fill(&mut bytes);
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes)
+}
+
+/// Constant-time comparison of two hashes.
+pub fn hashes_equal(a: &[u8], b: &[u8]) -> bool {
+    use subtle::ConstantTimeEq;
+    a.len() == b.len() && bool::from(a.ct_eq(b))
+}
+
+// ------------------------------------------------------------------ sessions
+
+/// Inserts a session for `who` and returns the raw token for the cookie.
+/// Owner sessions last 30 days; guest sessions end when their code expires.
+pub fn create_session(conn: &Connection, who: Viewer) -> rusqlite::Result<String> {
+    let token = new_session_token();
+    let now = time::now_utc();
+    let (role, code_id, expires_at) = match who {
+        Viewer::Owner => (
+            "owner",
+            None,
+            time::fmt_utc(chrono::Utc::now() + chrono::Duration::days(OWNER_SESSION_DAYS)),
+        ),
+        Viewer::Guest(g) => {
+            let expires: String = conn.query_row(
+                "SELECT expires_at FROM guest_codes WHERE id = ?1",
+                [g.code_id],
+                |r| r.get(0),
+            )?;
+            (g.kind.as_str(), Some(g.code_id), expires)
+        }
+    };
+    conn.execute(
+        "INSERT INTO sessions (token_hash, role, guest_code_id, created_at, expires_at, last_seen_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?4)",
+        (hash_token(&token), role, code_id, &now, expires_at),
+    )?;
+    Ok(token)
+}
+
+/// Which sessions [`delete_sessions`] removes.
+#[derive(Clone, Copy, Debug)]
+pub enum SessionScope<'a> {
+    /// The session with this raw cookie token (sign out).
+    Token(&'a str),
+    /// Every owner session (sign out everywhere, `reset-code`).
+    AllOwner,
+    /// Every session of one guest code (revoke).
+    GuestCode(i64),
+}
+
+pub fn delete_sessions(conn: &Connection, scope: SessionScope) -> rusqlite::Result<usize> {
+    match scope {
+        SessionScope::Token(t) => conn.execute(
+            "DELETE FROM sessions WHERE token_hash = ?1",
+            [hash_token(t)],
+        ),
+        SessionScope::AllOwner => conn.execute("DELETE FROM sessions WHERE role = 'owner'", []),
+        SessionScope::GuestCode(id) => {
+            conn.execute("DELETE FROM sessions WHERE guest_code_id = ?1", [id])
+        }
+    }
+}
+
+/// Resolves a raw session token to its viewer, if the session (and for guests, the
+/// code) is still valid.
+pub fn lookup_session(conn: &Connection, token: &str) -> rusqlite::Result<Option<Viewer>> {
+    let now = time::now_utc();
+    let hash = hash_token(token);
+    let row: Option<(String, Option<i64>, String)> = conn
+        .query_row(
+            "SELECT s.role, s.guest_code_id, s.last_seen_at FROM sessions s
+             LEFT JOIN guest_codes g ON g.id = s.guest_code_id
+             WHERE s.token_hash = ?1 AND s.expires_at > ?2
+               AND (s.role = 'owner'
+                    OR (g.id IS NOT NULL AND g.revoked_at IS NULL AND g.expires_at > ?2))",
+            (&hash, &now),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .optional()?;
+    let Some((role, code_id, last_seen)) = row else {
+        return Ok(None);
+    };
+    // Touch last_seen_at at most every 10 minutes to spare the SD card.
+    let stale = time::fmt_utc(chrono::Utc::now() - chrono::Duration::minutes(10));
+    if last_seen < stale {
+        conn.execute(
+            "UPDATE sessions SET last_seen_at = ?1 WHERE token_hash = ?2",
+            (&now, &hash),
+        )?;
+    }
+    Ok(match (role.as_str(), code_id) {
+        ("owner", _) => Some(Viewer::Owner),
+        (kind, Some(code_id)) => {
+            GuestKind::parse(kind).map(|kind| Viewer::Guest(GuestCtx { code_id, kind }))
+        }
+        _ => None,
+    })
+}
+
+/// The `cia_session` cookie: HttpOnly, SameSite=Lax, Path=/, Secure on https.
+pub fn session_cookie(state: &AppState, token: String) -> Cookie<'static> {
+    let mut c = Cookie::new(SESSION_COOKIE, token);
+    c.set_http_only(true);
+    c.set_same_site(SameSite::Lax);
+    c.set_path("/");
+    c.set_secure(state.config.secure_cookies());
+    c
+}
+
+/// A cookie that clears `cia_session` (add it to a `CookieJar` response).
+pub fn clear_session_cookie() -> Cookie<'static> {
+    let mut c = Cookie::from(SESSION_COOKIE);
+    c.set_path("/");
+    c
+}
+
+/// Client IP for rate limiting: behind a loopback proxy (Caddy) the last
+/// `X-Forwarded-For` entry, otherwise the peer address.
+pub fn client_ip(headers: &HeaderMap, peer: SocketAddr) -> IpAddr {
+    if peer.ip().is_loopback() {
+        if let Some(ip) = headers
+            .get("x-forwarded-for")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.rsplit(',').next())
+            .and_then(|v| v.trim().parse().ok())
+        {
+            return ip;
+        }
+    }
+    peer.ip()
+}
+
+// ------------------------------------------------------------------ extractors
+
+fn is_api(parts: &Parts) -> bool {
+    parts.uri.path().starts_with("/api/")
+}
+
+fn session_viewer(parts: &Parts, state: &AppState) -> Result<Option<Viewer>, ApiError> {
+    let jar = CookieJar::from_headers(&parts.headers);
+    let Some(token) = jar.get(SESSION_COOKIE).map(|c| c.value().to_string()) else {
+        return Ok(None);
+    };
+    Ok(state.db.with(|conn| lookup_session(conn, &token))?)
+}
+
+/// Why an extractor refused a request.
+#[derive(Debug)]
+pub enum AuthRejection {
+    SignIn { api: bool },
+    GuestOnOwnerRoute { api: bool },
+    Error(ApiError),
+}
+
+impl IntoResponse for AuthRejection {
+    fn into_response(self) -> Response {
+        match self {
+            AuthRejection::SignIn { api: true } => ApiError::unauthorized().into_response(),
+            AuthRejection::SignIn { api: false } => Redirect::to("/signin").into_response(),
+            AuthRejection::GuestOnOwnerRoute { api: true } => ApiError::forbidden().into_response(),
+            AuthRejection::GuestOnOwnerRoute { api: false } => Redirect::to("/g").into_response(),
+            AuthRejection::Error(e) => e.into_response(),
+        }
+    }
+}
+
+impl FromRequestParts<AppState> for Viewer {
+    type Rejection = AuthRejection;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
+        if let Some(v) = parts.extensions.get::<Viewer>() {
+            return Ok(*v);
+        }
+        match session_viewer(parts, state).map_err(AuthRejection::Error)? {
+            Some(v) => {
+                parts.extensions.insert(v);
+                Ok(v)
+            }
+            None => Err(AuthRejection::SignIn { api: is_api(parts) }),
+        }
+    }
+}
+
+impl FromRequestParts<AppState> for Owner {
+    type Rejection = AuthRejection;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
+        match Viewer::from_request_parts(parts, state).await? {
+            Viewer::Owner => Ok(Owner),
+            Viewer::Guest(_) => Err(AuthRejection::GuestOnOwnerRoute { api: is_api(parts) }),
+        }
+    }
+}
+
+impl<S: Send + Sync> FromRequestParts<S> for Public {
+    type Rejection = StatusCode;
+
+    async fn from_request_parts(_: &mut Parts, _: &S) -> Result<Self, Self::Rejection> {
+        Ok(Public)
+    }
+}
+
+// ------------------------------------------------------------------ guest access
+
+/// Guest access rules (SPEC section 7, guests). Every guest check goes through here.
+///
+/// - Tech and cast: finalized, unarchived scripts in the code's show.
+/// - Cowriter: the scripts picked for the code, any stage, unarchived.
+/// - Expired or revoked codes: nothing.
+/// - The owner can read everything (handlers still 404 on missing rows).
+pub mod access {
+    use rusqlite::{Connection, OptionalExtension};
+
+    use super::{GuestCtx, GuestKind, Viewer};
+    use crate::core::time;
+
+    /// The show a valid code is tied to, or `None` if the code is expired, revoked or missing.
+    fn live_code(conn: &Connection, g: &GuestCtx) -> rusqlite::Result<Option<Option<i64>>> {
+        conn.query_row(
+            "SELECT show_id FROM guest_codes
+             WHERE id = ?1 AND kind = ?2 AND revoked_at IS NULL AND expires_at > ?3",
+            (g.code_id, g.kind.as_str(), time::now_utc()),
+            |r| r.get(0),
+        )
+        .optional()
+    }
+
+    /// Script ids the guest may open, in show order (tech, cast) or id order (cowriter).
+    pub fn scripts_for_guest(conn: &Connection, g: &GuestCtx) -> rusqlite::Result<Vec<i64>> {
+        let Some(show_id) = live_code(conn, g)? else {
+            return Ok(Vec::new());
+        };
+        let mut ids = Vec::new();
+        match g.kind {
+            GuestKind::Tech | GuestKind::Cast => {
+                let Some(show_id) = show_id else {
+                    return Ok(ids);
+                };
+                let mut st = conn.prepare(
+                    "SELECT s.id FROM show_scripts ss JOIN scripts s ON s.id = ss.script_id
+                     WHERE ss.show_id = ?1 AND s.stage = 'final' AND s.archived_at IS NULL
+                     ORDER BY ss.position, s.id",
+                )?;
+                for id in st.query_map([show_id], |r| r.get(0))? {
+                    ids.push(id?);
+                }
+            }
+            GuestKind::Cowriter => {
+                let mut st = conn.prepare(
+                    "SELECT s.id FROM guest_code_scripts gs JOIN scripts s ON s.id = gs.script_id
+                     WHERE gs.guest_code_id = ?1 AND s.archived_at IS NULL ORDER BY s.id",
+                )?;
+                for id in st.query_map([g.code_id], |r| r.get(0))? {
+                    ids.push(id?);
+                }
+            }
+        }
+        Ok(ids)
+    }
+
+    pub fn can_read_script(
+        conn: &Connection,
+        who: &Viewer,
+        script_id: i64,
+    ) -> rusqlite::Result<bool> {
+        match who {
+            Viewer::Owner => Ok(true),
+            Viewer::Guest(g) => Ok(scripts_for_guest(conn, g)?.contains(&script_id)),
+        }
+    }
+
+    /// Tech and cast guests may open their own show; cowriters no show.
+    pub fn can_read_show(conn: &Connection, who: &Viewer, show_id: i64) -> rusqlite::Result<bool> {
+        match who {
+            Viewer::Owner => Ok(true),
+            Viewer::Guest(g) => match g.kind {
+                GuestKind::Cowriter => Ok(false),
+                GuestKind::Tech | GuestKind::Cast => {
+                    Ok(live_code(conn, g)?.flatten() == Some(show_id))
+                }
+            },
+        }
+    }
+}

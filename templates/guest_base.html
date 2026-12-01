@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ page.title }} · Comedy is Art</title>
+<link rel="stylesheet" href="{{ page.asset("css/base.css") }}">
+{% block head %}{% endblock %}
+<script defer src="{{ page.asset("js/core.js") }}"></script>
+{% block scripts %}{% endblock %}
+</head>
+<body>
+<div class="app guest">
+  <div class="gbar">{% block bar %}<b>Comedy is Art</b><span>{{ page.title }}</span>{% endblock %}</div>
+  <main class="post" id="main">
+{% block content %}{% endblock %}
+  </main>
+</div>
+<dialog id="modal" class="modal" aria-label="Dialog"></dialog>
+</body>
+</html>
