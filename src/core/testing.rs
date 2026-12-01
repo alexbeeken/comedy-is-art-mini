@@ -4,10 +4,10 @@
 //! use comedy_is_art::core::testing::TestApp;
 //!
 //! #[tokio::test]
-//! async fn notes_page() {
+//! async fn tape_page() {
 //!     let app = TestApp::new();
-//!     assert_eq!(app.owner().get("/notes").await.status, 200);
-//!     assert_eq!(app.anon().get("/notes").await.location(), Some("/signin"));
+//!     assert_eq!(app.owner().get("/tape").await.status, 200);
+//!     assert_eq!(app.anon().get("/tape").await.location(), Some("/signin"));
 //! }
 //! ```
 //!

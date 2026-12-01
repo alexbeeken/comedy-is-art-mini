@@ -7,8 +7,8 @@ use comedy_is_art::app::Config;
 use comedy_is_art::cli::{self, backup};
 use rusqlite::Connection;
 
-const INSERT: &str = "INSERT INTO notes (day, body, created_at, updated_at) \
-     VALUES ('2026-12-01', ?1, '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z')";
+const INSERT: &str = "INSERT INTO pitches (day, col, text, created_at, updated_at) \
+     VALUES ('2026-12-01', 'ideas', ?1, '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z')";
 
 fn config(dir: &Path) -> Config {
     Config {
@@ -18,10 +18,10 @@ fn config(dir: &Path) -> Config {
     }
 }
 
-fn notes(path: &Path) -> i64 {
+fn pitches(path: &Path) -> i64 {
     Connection::open(path)
         .unwrap()
-        .query_row("SELECT count(*) FROM notes", [], |r| r.get(0))
+        .query_row("SELECT count(*) FROM pitches", [], |r| r.get(0))
         .unwrap()
 }
 
@@ -36,7 +36,7 @@ fn backup_of_a_live_database_restores_with_the_same_rows() {
             c.execute(INSERT, [format!("note {i}")]).unwrap();
         }
     });
-    assert_eq!(notes(&cfg.db_path()), 25);
+    assert_eq!(pitches(&cfg.db_path()), 25);
 
     let dest = tmp.path().join("backup.db");
     backup::run(&cfg, dest.to_str().unwrap()).unwrap();
@@ -45,8 +45,8 @@ fn backup_of_a_live_database_restores_with_the_same_rows() {
 
     // Writes after the backup do not appear in it, and the live db is unharmed.
     db.with(|c| c.execute(INSERT, ["late"]).unwrap());
-    assert_eq!(notes(&dest), 25);
-    assert_eq!(notes(&cfg.db_path()), 26);
+    assert_eq!(pitches(&dest), 25);
+    assert_eq!(pitches(&cfg.db_path()), 26);
 
     // Restore: drop the backup in as a fresh data dir and open it with the app.
     let restored = config(&tmp.path().join("restored"));
@@ -54,7 +54,7 @@ fn backup_of_a_live_database_restores_with_the_same_rows() {
     std::fs::copy(&dest, restored.db_path()).unwrap();
     let db2 = cli::open_data(&restored).unwrap();
     let n: i64 = db2
-        .with(|c| c.query_row("SELECT count(*) FROM notes", [], |r| r.get(0)))
+        .with(|c| c.query_row("SELECT count(*) FROM pitches", [], |r| r.get(0)))
         .unwrap();
     assert_eq!(n, 25);
 }

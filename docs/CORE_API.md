@@ -6,7 +6,7 @@ Read this with `docs/SPEC.md`. It lists what the scaffold already gives you. Ope
 
 ```rust
 async fn page(_: Owner, page: Page) -> PageResult {
-    render(&Tpl { page: page.at("/notes", "Notes") /* route, title */ })
+    render(&Tpl { page: page.at("/tape", "Tape") /* route, title */ })
 }
 ```
 

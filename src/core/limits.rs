@@ -19,7 +19,6 @@ pub const LABEL: usize = 60;
 pub const AUTHOR: usize = 60;
 pub const TAG: usize = 60;
 pub const PART: usize = 255;
-pub const NOTE_BODY: usize = 20_000;
 pub const TAPE_NOTE: usize = 1000;
 pub const EVENT_NOTES: usize = 2000;
 pub const QUOTE: usize = 1000;

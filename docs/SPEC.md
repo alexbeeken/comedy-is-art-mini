@@ -7,10 +7,10 @@ The approved designs are in [`docs/design/index.html`](design/index.html) (open 
 ## 1. Principles
 
 - Comedy is a daily practice. The app opens on Home, which shows today's two tasks.
-- Everything is dated. Dates display as `MM-DD-YY` (`12-01-26`). An unnamed note is shown as its date.
+- Everything is dated. Dates display as `MM-DD-YY` (`12-01-26`).
 - Minimal, blog-like, light theme. White page, black text, hairlines, blue (`#0058A3`) for links and active items, yellow (`#FFDB00`) only for things worth marking (stickies use pale yellow `#FFF1A0`, sketch stickies pale blue `#DCEBFA`).
 - Left navigation on every owner page. Phone: nav folds to a top bar.
-- **Collapsed-list rule:** any page that is only a log or list (notes, question log, timer history, archive, comment sessions) renders as date groups using `<details class="day">`, closed by default, with a count in the summary. Pages you act on (boards, Home) stay open.
+- **Collapsed-list rule:** any page that is only a log or list (question log, timer history, archive, comment sessions) renders as date groups using `<details class="day">`, closed by default, with a count in the summary. Pages you act on (boards, Home) stay open.
 - Row actions on log entries are hidden until the entry text is clicked.
 - Light footprint: no Node, no bundler, no JS framework, no background workers except where stated.
 
@@ -53,7 +53,7 @@ tests/<feature>.rs                 integration tests
 docs/
 ```
 
-Feature modules: `auth, settings, home, questions, notes, tape, calendar, google, timer, standup, pitches, scripts, editor, shows, guests, comments, memorizer, improv, sets, archive, portfolio`.
+Feature modules: `auth, settings, home, questions, tape, calendar, google, timer, standup, pitches, scripts, editor, shows, guests, comments, memorizer, improv, sets, archive, portfolio`.
 
 **Rules that keep parallel work from colliding. Follow them exactly.**
 
@@ -88,7 +88,7 @@ Every page template takes a `page: Page` (`core::page`) carrying the mode and th
 - Stand-up: Ideas `/standup/ideas`, Board `/standup/board`, Sets `/standup/sets`, Archive `/standup/archive`
 - Sketch: Pitches `/sketch/pitches`, Scripts `/sketch/scripts`, Shows `/sketch/shows`, Portfolio `/sketch/portfolio`, Guest codes `/sketch/guests`, Archive `/sketch/archive`
 - Improv: Games `/improv/games`, Warm-ups `/improv/warmups`, Suggestions `/improv/suggestions`
-- Every mode: Home `/`, Inspiration `/inspiration`, Notes `/notes`, Tape `/tape`, Calendar `/calendar`. Settings `/settings` is a small link under the timer.
+- Every mode: Home `/`, Inspiration `/inspiration`, Tape `/tape`, Calendar `/calendar`. Settings `/settings` is a small link under the timer.
 
 **Shared CSS components** in `base.css` (class names match the design file): `.btn`, `.btn.primary`, `.seg`, `.field`, `.sticky`, `.badge`, `.board`/`.col`, `.wall`, `.modal` (on `<dialog>`), `details.day`, `.banner`, `.tag`, `.meta`, `.sec`, `.track`, `.dt` (big date heading), `.kicker`.
 
@@ -101,7 +101,7 @@ Every page template takes a `page: Page` (`core::page`) carrying the mode and th
 - `CIA.counter(inputEl, max)` → shows `n / max` near the limit and enforces `maxlength`.
 - `CIA.fmtDay('2026-12-01')` → `12-01-26`.
 
-**Activity log.** When a feature changes something the calendar should mention, call `core::activity::log(conn, kind, ref_id)`. It is idempotent per `(day, kind, ref_id)`. Kinds: `sticky_added, joke_tightened, pitch_added, script_started, script_edited, script_finalized, answer_saved, note_added, tape_note_added, memorized`.
+**Activity log.** When a feature changes something the calendar should mention, call `core::activity::log(conn, kind, ref_id)`. It is idempotent per `(day, kind, ref_id)`. Kinds: `sticky_added, joke_tightened, pitch_added, script_started, script_edited, script_finalized, answer_saved, tape_note_added, memorized`.
 
 ## 6. Data model (`migrations/001_core.sql`)
 
@@ -148,12 +148,6 @@ events(id, day, kind 'performance'|'practice', title<=255, minutes NULL, focus, 
 routine(id, weekday 0-6 (0=Sunday), start_time NULL, title<=255, minutes, focus, created_at)
 activity(id, day, at, kind, ref_id NULL, UNIQUE(day, kind, ref_id))
 
-folders(id, name<=255, parent_id→folders CASCADE NULL)
-notes(id, day, title<=255 NULL, body<=20000, folder_id→folders SET NULL NULL, created_at, updated_at)
-tags(id, name<=60 UNIQUE)
-note_tags(note_id→notes CASCADE, tag_id→tags CASCADE, PK(both))
-notes_fts  -- FTS5 over notes(title, body) kept in sync by triggers
-
 tapes(id, youtube_id, title<=255, day, created_at)
 tape_notes(id, tape_id→tapes CASCADE, seconds INTEGER, text<=1000, created_at, updated_at)
 ```
@@ -187,9 +181,6 @@ Month grid, week starts Sunday. Per day: stacked bar of minutes by focus (stand-
 
 ### google
 One-way push into a calendar the app creates (scope `https://www.googleapis.com/auth/calendar.app.created`). The installer pastes their own OAuth client id/secret at `/settings/google`; secret and refresh token are stored only via `secrets` (ChaCha20-Poly1305, key in `data/secret.key`). Pushes: planned items and performances as events, routine as weekly recurring events, and one summary event per day for timer totals ("Wrote 42 min"). A small queue table with retry; run on a timer inside the process, never blocking requests. Uses `ureq` + rustls.
-
-### notes
-Capture box adds a small dated note to today. List is date groups (today open, the rest closed). Notes may have a title, folder and tags; untitled notes show as their date. Full-text search via `notes_fts`.
 
 ### tape
 Paste a YouTube link → tape page with the embedded player (`youtube-nocookie.com`, IFrame API) and a notes column that follows playback. One key pauses and stamps a note at the current second; clicking a note seeks. Store only the video id and text.

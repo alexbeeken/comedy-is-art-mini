@@ -183,7 +183,7 @@ async fn day_detail_lists_sessions_and_aggregates_activity() {
         }
         // Another day's activity must not leak in.
         c.execute(
-            "INSERT INTO activity (day, at, kind, ref_id) VALUES ('2026-10-15', '2026-10-15T12:00:00Z', 'note_added', 1)",
+            "INSERT INTO activity (day, at, kind, ref_id) VALUES ('2026-10-15', '2026-10-15T12:00:00Z', 'memorized', 1)",
             [],
         )
         .unwrap();

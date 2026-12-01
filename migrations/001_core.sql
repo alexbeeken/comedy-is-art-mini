@@ -265,59 +265,12 @@ CREATE TABLE activity (
   day    TEXT NOT NULL,
   at     TEXT NOT NULL,
   kind   TEXT NOT NULL CHECK (kind IN ('sticky_added', 'joke_tightened', 'pitch_added', 'script_started',
-           'script_edited', 'script_finalized', 'answer_saved', 'note_added', 'tape_note_added', 'memorized')),
+           'script_edited', 'script_finalized', 'answer_saved', 'tape_note_added', 'memorized')),
   ref_id INTEGER,
   UNIQUE (day, kind, ref_id)
 ) STRICT;
 -- UNIQUE treats NULLs as distinct; this keeps (day, kind, NULL) unique too.
 CREATE UNIQUE INDEX activity_once ON activity(day, kind, ifnull(ref_id, -1));
-
--- ---------------------------------------------------------------- notes
-
-CREATE TABLE folders (
-  id        INTEGER PRIMARY KEY,
-  name      TEXT NOT NULL CHECK (length(name) <= 255),
-  parent_id INTEGER REFERENCES folders(id) ON DELETE CASCADE
-) STRICT;
-CREATE INDEX folders_parent ON folders(parent_id);
-
-CREATE TABLE notes (
-  id         INTEGER PRIMARY KEY,
-  day        TEXT NOT NULL,
-  title      TEXT CHECK (length(title) <= 255),
-  body       TEXT NOT NULL CHECK (length(body) <= 20000),
-  folder_id  INTEGER REFERENCES folders(id) ON DELETE SET NULL,
-  created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL
-) STRICT;
-CREATE INDEX notes_day ON notes(day);
-CREATE INDEX notes_folder ON notes(folder_id);
-
-CREATE TABLE tags (
-  id   INTEGER PRIMARY KEY,
-  name TEXT NOT NULL UNIQUE CHECK (length(name) <= 60)
-) STRICT;
-
-CREATE TABLE note_tags (
-  note_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
-  tag_id  INTEGER NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
-  PRIMARY KEY (note_id, tag_id)
-) STRICT;
-CREATE INDEX note_tags_tag ON note_tags(tag_id);
-
--- External-content FTS5 index over notes(title, body); rowid = notes.id.
-CREATE VIRTUAL TABLE notes_fts USING fts5(title, body, content = 'notes', content_rowid = 'id');
-
-CREATE TRIGGER notes_fts_insert AFTER INSERT ON notes BEGIN
-  INSERT INTO notes_fts(rowid, title, body) VALUES (new.id, new.title, new.body);
-END;
-CREATE TRIGGER notes_fts_delete AFTER DELETE ON notes BEGIN
-  INSERT INTO notes_fts(notes_fts, rowid, title, body) VALUES ('delete', old.id, old.title, old.body);
-END;
-CREATE TRIGGER notes_fts_update AFTER UPDATE ON notes BEGIN
-  INSERT INTO notes_fts(notes_fts, rowid, title, body) VALUES ('delete', old.id, old.title, old.body);
-  INSERT INTO notes_fts(rowid, title, body) VALUES (new.id, new.title, new.body);
-END;
 
 -- ---------------------------------------------------------------- tape
 

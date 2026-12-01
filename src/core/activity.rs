@@ -13,7 +13,6 @@ pub enum Kind {
     ScriptEdited,
     ScriptFinalized,
     AnswerSaved,
-    NoteAdded,
     TapeNoteAdded,
     Memorized,
 }
@@ -28,7 +27,6 @@ impl Kind {
             Kind::ScriptEdited => "script_edited",
             Kind::ScriptFinalized => "script_finalized",
             Kind::AnswerSaved => "answer_saved",
-            Kind::NoteAdded => "note_added",
             Kind::TapeNoteAdded => "tape_note_added",
             Kind::Memorized => "memorized",
         }
