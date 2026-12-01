@@ -105,7 +105,7 @@ pub const IMPROV_NAV: &[NavItem] = &[
 /// Shown in every mode.
 pub const SHARED_NAV: &[NavItem] = &[
     item("/", "Home"),
-    item("/questions", "Questions"),
+    item("/inspiration", "Inspiration"),
     item("/notes", "Notes"),
     item("/tape", "Tape"),
     item("/calendar", "Calendar"),

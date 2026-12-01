@@ -76,10 +76,16 @@ async fn seed_keeps_retired_state() {
 #[tokio::test]
 async fn pages_render() {
     let app = TestApp::new();
-    let r = app.owner().get("/questions").await;
+    let r = app.owner().get("/inspiration/questions").await;
     assert_eq!(r.status, 200);
     assert!(r.body.contains("0 of 3 answered today"));
-    assert_eq!(app.owner().get("/questions/manage").await.status, 200);
+    assert_eq!(
+        app.owner()
+            .get("/inspiration/questions/manage")
+            .await
+            .status,
+        200
+    );
 }
 
 #[tokio::test]
@@ -112,7 +118,7 @@ async fn log_save() {
         ),
         1
     );
-    let page = app.owner().get("/questions").await.body;
+    let page = app.owner().get("/inspiration/questions").await.body;
     assert!(page.contains("1 of 3 answered today"));
     assert!(page.contains("1 answer<"));
     assert!(page.contains("my answer"));
@@ -345,7 +351,7 @@ async fn retired_never_served_and_restorable() {
         .unwrap();
     });
     assert!(next(&app, None).await.is_null());
-    let page = app.owner().get("/questions").await.body;
+    let page = app.owner().get("/inspiration/questions").await.body;
     assert!(page.contains("no active questions"));
 
     let id = first_question(&app);
@@ -359,14 +365,19 @@ async fn retired_never_served_and_restorable() {
     assert!(next(&app, None).await.is_null());
     let (s, _) = post(&app, "/api/questions/999999/retire", json!({})).await;
     assert_eq!(s, 404);
-    let manage = app.owner().get("/questions/manage").await.body;
+    let manage = app.owner().get("/inspiration/questions/manage").await.body;
     assert!(manage.contains("Restore"));
 }
 
 #[tokio::test]
 async fn requires_owner() {
     let app = TestApp::new();
-    for path in ["/questions", "/questions/manage"] {
+    for path in [
+        "/inspiration",
+        "/inspiration/questions",
+        "/inspiration/questions/manage",
+        "/inspiration/words",
+    ] {
         assert!(app.anon().get(path).await.redirects_to("/signin"), "{path}");
     }
     let r = app
@@ -384,4 +395,157 @@ async fn requires_owner() {
         .await;
     assert!(r.is_denied());
     assert_eq!(count(&app, "SELECT count(*) FROM answers"), 0);
+}
+
+// ------------------------------------------------------------------ inspiration
+
+#[tokio::test]
+async fn old_urls_redirect() {
+    let app = TestApp::new();
+    let o = app.owner();
+    assert!(o
+        .get("/questions")
+        .await
+        .redirects_to("/inspiration/questions"));
+    assert!(o
+        .get("/questions/manage")
+        .await
+        .redirects_to("/inspiration/questions/manage"));
+}
+
+#[tokio::test]
+async fn mode_cookie_drives_the_index_redirect() {
+    let app = TestApp::new();
+    let o = app.owner();
+    assert!(o
+        .get("/inspiration")
+        .await
+        .redirects_to("/inspiration/questions"));
+    let r = o.get("/inspiration/words").await;
+    assert_eq!(r.status, 200);
+    assert!(r
+        .header("set-cookie")
+        .unwrap()
+        .starts_with("cia_inspiration=words"));
+    let r = o.get("/inspiration/questions").await;
+    assert!(r
+        .header("set-cookie")
+        .unwrap()
+        .starts_with("cia_inspiration=questions"));
+    // A request carrying the cookie goes to that mode.
+    let r = o
+        .request(
+            axum::http::Request::builder()
+                .uri("/inspiration")
+                .header("cookie", "cia_inspiration=words")
+                .body(axum::body::Body::empty())
+                .unwrap(),
+        )
+        .await;
+    assert!(r.redirects_to("/inspiration/words"));
+}
+
+#[tokio::test]
+async fn pages_share_the_heading_and_nav_says_inspiration() {
+    let app = TestApp::new();
+    let words = app.owner().get("/inspiration/words").await.body;
+    let qs = app.owner().get("/inspiration/questions").await.body;
+    for body in [&words, &qs] {
+        assert!(body.contains(">Inspiration</h1>"));
+        assert!(body.contains("id=\"insp-modes\""));
+        assert!(body.contains("href=\"/inspiration\" class=\"on\""));
+    }
+    assert!(words.contains("<span>Random words</span><span aria-hidden=\"true\">▾"));
+    assert!(qs.contains("<span>Questions</span><span aria-hidden=\"true\">▾"));
+    assert!(words.contains("id=\"word-a\"") && words.contains("id=\"word-b\""));
+    assert!(words.contains("id=\"w-form\"") && words.contains("data-kind=\"joke\""));
+    assert!(words.contains("maxlength=\"255\""));
+}
+
+#[test]
+fn words_seed_is_valid() {
+    let seed = include_str!("../seeds/words.txt");
+    let lines: Vec<&str> = seed.lines().collect();
+    assert!(lines.len() >= 1500, "only {} words", lines.len());
+    let unique: HashSet<&str> = lines.iter().copied().collect();
+    assert_eq!(unique.len(), lines.len(), "duplicate words");
+    for l in lines {
+        assert!(
+            !l.is_empty() && l.chars().all(|c| c.is_ascii_lowercase()),
+            "bad word {l:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn words_api_picks_two_distinct_seed_words() {
+    let app = TestApp::new();
+    let seed: HashSet<&str> = include_str!("../seeds/words.txt").lines().collect();
+    for _ in 0..30 {
+        let r = app
+            .owner()
+            .api(Method::GET, "/api/inspiration/words", None)
+            .await;
+        assert_eq!(r.status, 200);
+        let w = r.json()["words"].clone();
+        let (a, b) = (w[0].as_str().unwrap(), w[1].as_str().unwrap());
+        assert_ne!(a, b);
+        assert!(seed.contains(a) && seed.contains(b));
+    }
+}
+
+#[tokio::test]
+async fn words_api_honours_not() {
+    let app = TestApp::new();
+    let all: Vec<&str> = include_str!("../seeds/words.txt").lines().collect();
+    // Exclude all but two words: the only possible answer is those two.
+    let keep: HashSet<&str> = [all[0], all[1]].into();
+    let not = all[2..].join(",");
+    for _ in 0..5 {
+        let r = app
+            .owner()
+            .api(
+                Method::GET,
+                &format!("/api/inspiration/words?not={not}"),
+                None,
+            )
+            .await;
+        assert_eq!(r.status, 200);
+        let w = r.json()["words"].clone();
+        let got: HashSet<&str> = [w[0].as_str().unwrap(), w[1].as_str().unwrap()].into();
+        assert_eq!(got, keep);
+    }
+}
+
+#[tokio::test]
+async fn words_api_requires_owner() {
+    let app = TestApp::new();
+    let r = app
+        .anon()
+        .api(Method::GET, "/api/inspiration/words", None)
+        .await;
+    assert!(r.is_denied());
+}
+
+#[tokio::test]
+async fn saving_from_words_makes_a_sticky_and_no_answer() {
+    let app = TestApp::new();
+    let r = app
+        .owner()
+        .api(
+            Method::POST,
+            "/api/standup/stickies",
+            Some(json!({"kind": "joke", "text": "a pear walks into a bar"})),
+        )
+        .await;
+    assert_eq!(r.status, 200);
+    assert!(app
+        .owner()
+        .get("/standup/ideas")
+        .await
+        .body
+        .contains("a pear walks into a bar"));
+    assert_eq!(count(&app, "SELECT count(*) FROM answers"), 0);
+    let home = app.owner().get("/").await.body;
+    assert!(home.contains("0 of 3 answered"));
 }

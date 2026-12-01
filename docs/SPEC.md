@@ -88,7 +88,7 @@ Every page template takes a `page: Page` (`core::page`) carrying the mode and th
 - Stand-up: Ideas `/standup/ideas`, Board `/standup/board`, Sets `/standup/sets`, Archive `/standup/archive`
 - Sketch: Pitches `/sketch/pitches`, Scripts `/sketch/scripts`, Shows `/sketch/shows`, Portfolio `/sketch/portfolio`, Guest codes `/sketch/guests`, Archive `/sketch/archive`
 - Improv: Games `/improv/games`, Warm-ups `/improv/warmups`, Suggestions `/improv/suggestions`
-- Every mode: Home `/`, Questions `/questions`, Notes `/notes`, Tape `/tape`, Calendar `/calendar`. Settings `/settings` is a small link under the timer.
+- Every mode: Home `/`, Inspiration `/inspiration`, Notes `/notes`, Tape `/tape`, Calendar `/calendar`. Settings `/settings` is a small link under the timer.
 
 **Shared CSS components** in `base.css` (class names match the design file): `.btn`, `.btn.primary`, `.seg`, `.field`, `.sticky`, `.badge`, `.board`/`.col`, `.wall`, `.modal` (on `<dialog>`), `details.day`, `.banner`, `.tag`, `.meta`, `.sec`, `.track`, `.dt` (big date heading), `.kicker`.
 
@@ -175,7 +175,9 @@ Each heading names the module and the design anchor.
 Date heading; two tasks with progress bars (write `daily_goal_minutes` across all focuses; answer 3 questions) that tick themselves; stats (streak = consecutive days with both tasks done, last 7 days, this month, days at goal); last-7-days bars coloured by focus; in-progress counts for stand-up and sketch.
 
 ### questions (`#questions`)
-One random active question at a time; answer box (255, counter); three saves: observation (creates a `stickies` row, kind+col `observation`), idea (creates a `pitches` row, col `ideas`), just log. All save an `answers` row. "Different question" swaps without counting. No repeats until every active question has been answered since `question_cycle_started_at`. Log below: date groups, closed; click an answer to reveal "Make it an observation / sketch idea" on logged ones. Manage list: add own questions, retire. Seed from `seeds/questions.txt`.
+The nav entry is **Inspiration** (`/inspiration`, redirects to the mode last used, cookie `cia_inspiration`). Both modes share a heading with a mode dropdown. Modes: Questions (`/inspiration/questions`, below; `/questions` redirects there) and Random words (`/inspiration/words`): two random words from `seeds/words.txt`, a Cycle button (`C`), and the ideas-wall entry form, which saves through `POST /api/standup/stickies` (no `answers` row, not counted toward the daily 3). `GET /api/inspiration/words?not=a,b` returns two new words.
+
+Questions mode: one random active question at a time; answer box (255, counter); three saves: observation (creates a `stickies` row, kind+col `observation`), idea (creates a `pitches` row, col `ideas`), just log. All save an `answers` row. "Different question" swaps without counting. No repeats until every active question has been answered since `question_cycle_started_at`. Log below: date groups, closed; click an answer to reveal "Make it an observation / sketch idea" on logged ones. Manage list: add own questions, retire. Seed from `seeds/questions.txt`.
 
 ### timer (`#timer`)
 Sidebar widget on every page showing today's total against the goal; click opens a panel with Start/Stop and focus (Stand-up, Sketch, Improv, No focus; default = current mode). One running session at most; state lives on the server so navigation never resets it. The page heartbeats every 60 s; a running session with no heartbeat for 5 minutes is closed at its last heartbeat. Changing focus ends the session and starts another. At goal: clock turns yellow, tab title changes, optional sound. API: `GET /api/timer`, `POST /api/timer/{start,stop,heartbeat,focus}`.

@@ -136,6 +136,69 @@
     });
   }
 
+  /* ---- mode dropdown: closes on an outside click or Escape */
+  var modes = $('insp-modes');
+  if (modes) {
+    document.addEventListener('click', function (e) {
+      if (modes.open && !modes.contains(e.target)) { modes.open = false; }
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && modes.open) { modes.open = false; modes.querySelector('summary').focus(); }
+    });
+  }
+
+  /* ---- random words */
+  var wform = $('w-form');
+  if (wform) {
+    var wa = $('word-a'), wb = $('word-b'), wtext = $('w-text'), cycle = $('w-cycle');
+    var kind = 'observation', added = 0;
+    var kbuttons = Array.prototype.slice.call(wform.querySelectorAll('[data-kind]'));
+    try { if (localStorage.getItem('cia_standup_kind') === 'joke') { kind = 'joke'; } } catch (e) { /* no storage */ }
+    var setKind = function (k) {
+      kind = k;
+      kbuttons.forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.kind === k)); });
+      try { localStorage.setItem('cia_standup_kind', k); } catch (e) { /* no storage */ }
+    };
+    setKind(kind);
+    kbuttons.forEach(function (b) { b.addEventListener('click', function () { setKind(b.dataset.kind); wtext.focus(); }); });
+
+    var cycleWords = function () {
+      var not = encodeURIComponent(wa.textContent + ',' + wb.textContent);
+      CIA.api('GET', '/api/inspiration/words?not=' + not)
+        .then(function (r) { wa.textContent = r.words[0]; wb.textContent = r.words[1]; msg(''); })
+        .catch(function (e) { msg(e.message); });
+    };
+    cycle.addEventListener('click', cycleWords);
+    document.addEventListener('keydown', function (e) {
+      if ((e.key === 'c' || e.key === 'C') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        var t = e.target, tag = t && t.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (t && t.isContentEditable)) { return; }
+        e.preventDefault();
+        cycleWords();
+      }
+    });
+
+    var save = function () {
+      var text = wtext.value.trim();
+      if (!text) { return; }
+      msg('');
+      CIA.api('POST', '/api/standup/stickies', { kind: kind, text: text })
+        .then(function () {
+          added += 1;
+          wtext.value = '';
+          wtext.dispatchEvent(new Event('input'));
+          wtext.focus();
+          $('w-count').textContent = added + ' added this visit';
+          $('w-added').hidden = false;
+        })
+        .catch(function (e) { msg(e.message); });
+    };
+    wform.addEventListener('submit', function (e) { e.preventDefault(); save(); });
+    wtext.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); save(); }
+    });
+  }
+
   /* ---- manage page */
   var add = $('q-add');
   if (add) {

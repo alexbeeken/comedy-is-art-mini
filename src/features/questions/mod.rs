@@ -1,10 +1,15 @@
-//! Daily questions: the page, the answer log, promoting answers, and the question list.
+//! Inspiration: daily questions (the page, the answer log, promoting answers, the question
+//! list) and the Random words mode.
 
 use askama::Template;
 use axum::extract::{Path, Query, State};
+use axum::http::header;
+use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
+use axum_extra::extract::cookie::CookieJar;
 use chrono::Local;
+use rand::RngExt;
 use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -18,6 +23,9 @@ use crate::core::page::{render, Page};
 use crate::core::time;
 
 const SEED: &str = include_str!("../../../seeds/questions.txt");
+const WORDS: &str = include_str!("../../../seeds/words.txt");
+/// Remembers the last inspiration mode ("questions" or "words").
+pub const MODE_COOKIE: &str = "cia_inspiration";
 /// Answers per day that complete the daily task.
 const DAILY_TARGET: i64 = 3;
 
@@ -46,8 +54,19 @@ fn seed(conn: &mut Connection) -> rusqlite::Result<()> {
 
 pub fn router() -> Router<AppState> {
     Router::new()
-        .route("/questions", get(questions_page))
-        .route("/questions/manage", get(manage_page))
+        .route("/inspiration", get(inspiration_index))
+        .route("/inspiration/questions", get(questions_page))
+        .route("/inspiration/questions/manage", get(manage_page))
+        .route("/inspiration/words", get(words_page))
+        .route("/api/inspiration/words", get(words_api))
+        .route(
+            "/questions",
+            get(|_: Owner| async { Redirect::to("/inspiration/questions") }),
+        )
+        .route(
+            "/questions/manage",
+            get(|_: Owner| async { Redirect::to("/inspiration/questions/manage") }),
+        )
         .route("/api/questions", post(add_question))
         .route("/api/questions/next", get(next_question))
         .route("/api/questions/answers", post(save_answer))
@@ -374,6 +393,7 @@ struct Group {
 #[template(path = "questions/index.html")]
 struct IndexTpl {
     page: Page,
+    mode: &'static str,
     question: Option<Question>,
     answered: i64,
     target: i64,
@@ -430,12 +450,96 @@ fn load_groups(conn: &Connection) -> rusqlite::Result<Vec<Group>> {
     Ok(groups)
 }
 
-async fn questions_page(_: Owner, page: Page, State(state): State<AppState>) -> PageResult {
+/// Sets the mode cookie on a page response.
+fn remember(mode: &str, res: PageResult) -> Response {
+    let cookie = format!("{MODE_COOKIE}={mode}; Path=/; Max-Age=157680000; SameSite=Lax");
+    ([(header::SET_COOKIE, cookie)], res.into_response()).into_response()
+}
+
+async fn inspiration_index(_: Owner, jar: CookieJar) -> Redirect {
+    match jar.get(MODE_COOKIE).map(|c| c.value()) {
+        Some("words") => Redirect::to("/inspiration/words"),
+        _ => Redirect::to("/inspiration/questions"),
+    }
+}
+
+// ------------------------------------------------------------------ random words
+
+fn words() -> Vec<&'static str> {
+    WORDS
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect()
+}
+
+/// Two different random words, neither of them in `not`.
+fn pick_words(not: &[&str]) -> Option<[&'static str; 2]> {
+    let mut pool = words();
+    pool.retain(|w| !not.contains(w));
+    if pool.len() < 2 {
+        return None;
+    }
+    let mut rng = rand::rng();
+    let a = rng.random_range(0..pool.len());
+    let mut b = rng.random_range(0..pool.len() - 1);
+    if b >= a {
+        b += 1;
+    }
+    Some([pool[a], pool[b]])
+}
+
+#[derive(Deserialize)]
+struct WordsQuery {
+    not: Option<String>,
+}
+
+async fn words_api(_: Owner, Query(q): Query<WordsQuery>) -> ApiResult<Json<Value>> {
+    let not: Vec<&str> = q
+        .not
+        .as_deref()
+        .unwrap_or("")
+        .split(',')
+        .map(str::trim)
+        .filter(|w| !w.is_empty())
+        .collect();
+    let pair = pick_words(&not).ok_or_else(ApiError::not_found)?;
+    Ok(Json(json!({ "words": pair })))
+}
+
+#[derive(Template)]
+#[template(path = "questions/words.html")]
+struct WordsTpl {
+    page: Page,
+    mode: &'static str,
+    a: &'static str,
+    b: &'static str,
+}
+
+async fn words_page(_: Owner, page: Page) -> Response {
+    let [a, b] = pick_words(&[]).unwrap_or(["", ""]);
+    remember(
+        "words",
+        render(&WordsTpl {
+            page: page.at("/inspiration", "Random words"),
+            mode: "words",
+            a,
+            b,
+        }),
+    )
+}
+
+async fn questions_page(_: Owner, page: Page, State(state): State<AppState>) -> Response {
+    remember("questions", questions_render(page, state))
+}
+
+fn questions_render(page: Page, state: AppState) -> PageResult {
     let (question, answered, groups) = state.db.with(|conn| -> rusqlite::Result<_> {
         Ok((pick(conn, None)?, answered_today(conn)?, load_groups(conn)?))
     })?;
     render(&IndexTpl {
-        page: page.at("/questions", "Questions"),
+        page: page.at("/inspiration", "Questions"),
+        mode: "questions",
         question,
         answered,
         target: DAILY_TARGET,
@@ -454,6 +558,7 @@ struct ManageRow {
 #[template(path = "questions/manage.html")]
 struct ManageTpl {
     page: Page,
+    mode: &'static str,
     rows: Vec<ManageRow>,
     active: usize,
 }
@@ -476,7 +581,8 @@ async fn manage_page(_: Owner, page: Page, State(state): State<AppState>) -> Pag
     })?;
     let active = rows.iter().filter(|r| !r.retired).count();
     render(&ManageTpl {
-        page: page.at("/questions", "Manage questions"),
+        page: page.at("/inspiration", "Manage questions"),
+        mode: "questions",
         rows,
         active,
     })
