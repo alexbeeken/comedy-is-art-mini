@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block head %}<link rel="stylesheet" href="{{ page.asset("css/questions.css") }}">{% endblock %}
+{% block scripts %}<script defer src="{{ page.asset("js/questions.js") }}"></script>{% endblock %}
+{% block content %}
+<h1 class="dt">Manage questions</h1>
+<p class="kicker"><a href="/questions">Back to questions</a> · {{ active }} active of {{ rows.len() }}</p>
+<form class="ctl" id="q-add">
+  <input class="field" id="q-new" maxlength="255" data-max="255" placeholder="Write your own question" aria-label="New question">
+  <button type="submit" class="btn primary">Add question</button>
+</form>
+<p class="meta" id="q-msg" role="status"></p>
+<div id="q-manage">
+{% for r in rows %}
+  <div class="qa mrow{% if r.retired %} retired{% endif %}" data-id="{{ r.id }}">
+    <p class="qq">{{ r.text }}</p>
+    <div class="qs">
+      {% if r.builtin %}<span class="tag">Built in</span>{% else %}<span class="tag obs">Yours</span>{% endif %}
+      <span class="meta" data-state>{% if r.retired %}Retired{% else %}Active{% endif %}</span>
+      <button type="button" class="btn sm" data-toggle="{% if r.retired %}restore{% else %}retire{% endif %}">{% if r.retired %}Restore{% else %}Retire{% endif %}</button>
+    </div>
+  </div>
+{% endfor %}
+</div>
+{% endblock %}

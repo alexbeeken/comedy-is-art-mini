@@ -1,0 +1,6 @@
+/* Questions page. Base styles (.qtext, .qa, .tag, details.day) live in base.css. */
+#q-answer { max-width: 38em; }
+#q-manage .qa .btn.sm { display: inline-block; }
+#q-manage .retired .qq { color: var(--m-muted); text-decoration: line-through; }
+#q-add { align-items: center; }
+#q-add .field { flex: 1; max-width: 38em; }
