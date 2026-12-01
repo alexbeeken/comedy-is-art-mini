@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block head %}<link rel="stylesheet" href="{{ page.asset("css/notes.css") }}">{% endblock %}
+{% block scripts %}<script defer src="{{ page.asset("js/notes.js") }}"></script>{% endblock %}
+{% block content %}
+<h1 class="dt">Notes</h1>
+
+<form class="capture" id="capture">
+  <label class="kicker" for="capture-body">Capture a note for today. Enter saves, Shift+Enter adds a line.</label>
+  <textarea class="field" id="capture-body" name="body" rows="2" maxlength="20000" autofocus></textarea>
+  <p class="meta" id="capture-msg" role="status"></p>
+</form>
+
+<form class="search" method="get" action="/notes" role="search">
+  <label class="kicker" for="q">Search notes</label>
+  <div class="srow">
+    <input class="field" type="search" id="q" name="q" value="{{ q }}">
+    {% if folder_filter != 0 %}<input type="hidden" name="folder" value="{{ folder_filter }}">{% endif %}
+    {% if !tag_filter.is_empty() %}<input type="hidden" name="tag" value="{{ tag_filter }}">{% endif %}
+    <button class="btn" type="submit">Search</button>
+    {% if filtering %}<a class="btn" href="/notes">Clear</a>{% endif %}
+  </div>
+</form>
+
+<div class="chips" aria-label="Folders">
+  {% for c in folder_chips %}<a class="chip{% if c.on %} on{% endif %}" href="{{ c.href }}"{% if c.on %} aria-current="true"{% endif %}>{{ c.label }}</a>{% endfor %}
+  <button type="button" class="btn sm" id="new-folder">New folder</button>
+  {% if folder_filter != 0 %}
+  <button type="button" class="btn sm" id="rename-folder" data-id="{{ folder_filter }}" data-name="{{ current_folder_name }}">Rename</button>
+  <button type="button" class="btn sm" id="delete-folder" data-id="{{ folder_filter }}">Delete folder</button>
+  {% endif %}
+</div>
+{% if !tag_chips.is_empty() %}
+<div class="chips" aria-label="Tags">
+  {% for c in tag_chips %}<a class="chip{% if c.on %} on{% endif %}" href="{{ c.href }}"{% if c.on %} aria-current="true"{% endif %}>{{ c.label }}</a>{% endfor %}
+</div>
+{% endif %}
+
+<p class="meta" id="msg" role="status"></p>
+
+{% if groups.is_empty() %}
+<p class="kicker">{% if filtering %}No notes match.{% else %}No notes yet. Write one above.{% endif %}</p>
+{% endif %}
+
+{% for g in groups %}
+<details class="day"{% if g.open %} open{% endif %}>
+  <summary><span>{{ g.label }} · {{ g.count }} note{% if g.count != 1 %}s{% endif %}</span></summary>
+  <div>
+    {% for n in g.notes %}
+    <div class="note" data-row data-id="{{ n.id }}">
+      <button type="button" class="ntext" data-reveal aria-expanded="false">
+        <span class="meta">{{ n.time }}{% if let Some(f) = n.folder_name %} · {{ f }}{% endif %}</span>
+        {% if let Some(t) = n.title %}<strong class="ntitle">{{ t }}</strong>{% endif %}
+        <span class="nbody">{{ n.body }}</span>
+        {% if !n.tags.is_empty() %}<span class="ntags">{% for t in n.tags %}<span class="tag">#{{ t }}</span> {% endfor %}</span>{% endif %}
+      </button>
+      <div class="nacts">
+        <button type="button" class="btn sm" data-act="edit">Edit</button>
+        <button type="button" class="btn sm" data-act="title">Title</button>
+        <button type="button" class="btn sm" data-act="folder">Folder</button>
+        <button type="button" class="btn sm" data-act="tags">Tags</button>
+        <button type="button" class="btn sm" data-act="delete">Delete</button>
+      </div>
+      <form class="nedit" hidden>
+        <label class="kicker">Note<textarea class="field" name="body" rows="4" maxlength="20000" required>{{ n.body }}</textarea></label>
+        <label class="kicker">Title<input class="field" name="title" maxlength="255" value="{% if let Some(t) = n.title %}{{ t }}{% endif %}"></label>
+        <label class="kicker">Folder
+          <select class="field" name="folder_id">
+            <option value="">No folder</option>
+            {% for f in folders %}<option value="{{ f.id }}"{% if f.id == n.folder_id %} selected{% endif %}>{{ f.label }}</option>{% endfor %}
+          </select>
+        </label>
+        <label class="kicker">Tags, separated by commas<input class="field" name="tags" value="{{ n.tags_csv }}"></label>
+        <div class="nrow">
+          <button type="submit" class="btn primary">Save</button>
+          <button type="button" class="btn" data-act="cancel">Cancel</button>
+        </div>
+      </form>
+    </div>
+    {% endfor %}
+  </div>
+</details>
+{% endfor %}
+{% endblock %}

@@ -1,0 +1,19 @@
+.capture, .search { display: flex; flex-direction: column; gap: 6px; margin: 16px 0; max-width: 38em; }
+.capture textarea { min-height: 3.4em; }
+.search .srow { display: flex; flex-wrap: wrap; gap: 8px; }
+.search .srow .field { flex: 1; min-width: 10em; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; }
+.chip { font-size: 0.8rem; padding: 3px 10px; border: 1px solid var(--m-ink); color: inherit; text-decoration: none; background: var(--m-bg); }
+.chip.on { background: var(--m-ink); color: var(--m-on-dark); font-weight: 700; }
+.note { padding: 10px 0; border-bottom: 1px solid var(--m-line); max-width: 38em; }
+.note:last-child { border-bottom: 0; }
+.note .ntext { display: flex; flex-direction: column; gap: 3px; width: 100%; text-align: left; background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; }
+.note .ntext:hover { background: var(--m-desk); }
+.note .nbody { white-space: pre-wrap; overflow-wrap: anywhere; }
+.note .ntags { display: flex; flex-wrap: wrap; gap: 4px; }
+.note .nacts { display: none; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.note.open .nacts { display: flex; }
+.note .nedit { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.note .nedit[hidden] { display: none; }
+.note .nedit label { display: flex; flex-direction: column; gap: 3px; }
+.note .nrow { display: flex; gap: 8px; }
