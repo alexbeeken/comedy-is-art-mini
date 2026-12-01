@@ -3,11 +3,16 @@
  * CIA.api(method, url, body?)      -> Promise<parsed JSON | null>; throws Error(message) on non-2xx
  * CIA.openModal(url)               -> Promise<HTMLDialogElement>; HTML fragment into <dialog id="modal">
  * CIA.closeModal()                 -> closes it; 'cia:modal-closed' fires on document
- * CIA.board(root, { onMove })      -> drag and drop of .sticky[data-id] between .col[data-col],
+ * CIA.board(root, { onMove, actions }) -> (actions: [{label, run(sticky)}] extra menu entries) drag and drop of .sticky[data-id] between .col[data-col],
  *                                     plus a "Move to" menu on each sticky
  * CIA.autosave(fn, ms = 3000)      -> debounced saver; call it after each change; .flush() saves now
  * CIA.counter(input, max)          -> "n / max" near the limit, enforces maxlength
  * CIA.fmtDay('2026-12-01')         -> '12-01-26'
+ * CIA.notice(text)                 -> in-page message (role=alert) that fades after a few seconds
+ * CIA.confirmRow(anchor, text, yesLabel, onYes)
+ *                                  -> inline "are you sure" row after the anchor (no window.confirm)
+ * CIA.promptRow(anchor, {label, value, submit, max}, onSubmit(value))
+ *                                  -> inline one-field form after the anchor (no window.prompt)
  *
  * Declarative helpers wired on every page (no inline JS needed):
  *   <button data-modal="/x/modal">  opens that modal fragment
@@ -65,6 +70,87 @@
     if (d && d.open) { d.close(); }
   }
 
+  /* ------------------------------------------------------------ notices and inline prompts (no browser dialogs) */
+
+  function notice(text) {
+    var host = document.getElementById('cia-notices');
+    if (!host) {
+      host = document.createElement('div');
+      host.id = 'cia-notices';
+      host.setAttribute('role', 'alert');
+      document.body.appendChild(host);
+    }
+    var n = document.createElement('p');
+    n.className = 'cia-notice';
+    n.textContent = text;
+    host.appendChild(n);
+    setTimeout(function () { n.remove(); }, 6000);
+  }
+
+  function inlineRow(anchor, tag) {
+    var old = document.querySelector('.inrow[data-for="' + (anchor.id || '') + '"]');
+    document.querySelectorAll('.inrow').forEach(function (r) { r.remove(); });
+    if (old && anchor.id) { return null; }
+    var row = document.createElement(tag);
+    row.className = 'inrow';
+    if (anchor.id) { row.dataset.for = anchor.id; }
+    anchor.insertAdjacentElement('afterend', row);
+    row.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') { e.stopPropagation(); row.remove(); anchor.focus(); }
+    });
+    return row;
+  }
+
+  function confirmRow(anchor, text, yesLabel, onYes) {
+    var row = inlineRow(anchor, 'div');
+    if (!row) { return; }
+    row.setAttribute('role', 'group');
+    var msg = document.createElement('span');
+    msg.textContent = text;
+    var yes = document.createElement('button');
+    yes.type = 'button';
+    yes.className = 'btn sm danger';
+    yes.textContent = yesLabel || 'Yes';
+    var no = document.createElement('button');
+    no.type = 'button';
+    no.className = 'btn sm';
+    no.textContent = 'Cancel';
+    yes.addEventListener('click', function () { row.remove(); onYes(); });
+    no.addEventListener('click', function () { row.remove(); anchor.focus(); });
+    row.append(msg, yes, no);
+    no.focus();
+  }
+
+  function promptRow(anchor, o, onSubmit) {
+    var row = inlineRow(anchor, 'form');
+    if (!row) { return; }
+    var label = document.createElement('label');
+    label.textContent = o.label || '';
+    var input = document.createElement('input');
+    input.className = 'field';
+    input.type = 'text';
+    input.value = o.value || '';
+    if (o.max) { input.maxLength = o.max; }
+    label.append(' ', input);
+    var ok = document.createElement('button');
+    ok.type = 'submit';
+    ok.className = 'btn sm primary';
+    ok.textContent = o.submit || 'Save';
+    var no = document.createElement('button');
+    no.type = 'button';
+    no.className = 'btn sm';
+    no.textContent = 'Cancel';
+    no.addEventListener('click', function () { row.remove(); anchor.focus(); });
+    row.addEventListener('submit', function (e) {
+      e.preventDefault();
+      row.remove();
+      onSubmit(input.value);
+    });
+    row.append(label, ok, no);
+    input.focus();
+    input.select();
+  }
+
   /* ------------------------------------------------------------ board */
 
   function board(root, opts) {
@@ -94,7 +180,7 @@
         .catch(function (err) {
           fromCol.insertBefore(sticky, fromNext && fromNext.parentNode === fromCol ? fromNext : null);
           updateCounts();
-          window.alert(err && err.message ? err.message : 'Could not move it.');
+          notice(err && err.message ? err.message : 'Could not move it.');
         });
     }
 
@@ -129,6 +215,14 @@
           b.type = 'button';
           b.textContent = colLabel(c);
           b.addEventListener('click', function (ev) { ev.stopPropagation(); close(); moveTo(sticky, c); });
+          menu.appendChild(b);
+        });
+        (opts.actions || []).forEach(function (a) {
+          var b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'extra';
+          b.textContent = a.label;
+          b.addEventListener('click', function (ev) { ev.stopPropagation(); close(); a.run(sticky); });
           menu.appendChild(b);
         });
         menu.hidden = false;
@@ -302,11 +396,28 @@
     });
   }
 
+  /* the mode picker closes on an outside click or Escape */
+  function closePicker() {
+    var m = document.querySelector('nav.side details.modes[open]');
+    if (m) { m.open = false; return m; }
+    return null;
+  }
+  document.addEventListener('click', function (e) {
+    var m = document.querySelector('nav.side details.modes[open]');
+    if (m && !m.contains(e.target)) { m.open = false; }
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') {
+      var m = closePicker();
+      if (m) { m.querySelector('summary').focus(); }
+    }
+  });
+
   document.addEventListener('click', function (e) {
     var t = e.target.closest('[data-modal]');
     if (t) {
       e.preventDefault();
-      openModal(t.dataset.modal).catch(function (err) { window.alert(err.message); });
+      openModal(t.dataset.modal).catch(function (err) { notice(err.message); });
       return;
     }
     if (e.target.closest('#modal [data-close]')) { closeModal(); return; }
@@ -352,6 +463,9 @@
     board: board,
     autosave: autosave,
     counter: counter,
-    fmtDay: fmtDay
+    fmtDay: fmtDay,
+    notice: notice,
+    confirmRow: confirmRow,
+    promptRow: promptRow
   };
 })();

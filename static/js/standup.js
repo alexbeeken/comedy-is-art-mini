@@ -14,7 +14,7 @@
   }
   function stickies(id) { return document.querySelectorAll('.sticky[data-id="' + id + '"]'); }
   function words(s) { return s.split(/\s+/).filter(Boolean).length; }
-  function fail(err) { window.alert(err && err.message ? err.message : 'Something went wrong.'); }
+  function fail(err) { CIA.notice(err && err.message ? err.message : 'Something went wrong.'); }
 
   /* The sticky on the wall and the board follows the modal without a reload. */
   function updateSticky(id, text) {
@@ -86,6 +86,12 @@
     var root = $('board');
     if (!root) { return; }
     boardCtl = CIA.board(root, {
+      actions: [{
+        label: 'Archive',
+        run: function (s) {
+          CIA.api('POST', API + s.dataset.id + '/archive').then(function () { removeSticky(s.dataset.id); }).catch(fail);
+        }
+      }],
       onMove: function (id, col, beforeId) {
         return CIA.api('POST', API + id + '/move', { col: col, before_id: beforeId ? Number(beforeId) : null });
       }
@@ -100,21 +106,6 @@
         e.preventDefault();
         open(e.target);
       }
-    });
-    /* "Archive" joins the "Move to" menu that CIA.board builds on each open. */
-    root.addEventListener('click', function (e) {
-      var b = e.target.closest('.moveto > button');
-      if (!b) { return; }
-      var menu = b.nextElementSibling;
-      if (!menu || menu.hidden || menu.querySelector('.arch')) { return; }
-      var a = el('button', 'arch', 'Archive');
-      a.type = 'button';
-      a.addEventListener('click', function (ev) {
-        ev.stopPropagation();
-        var s = b.closest('.sticky[data-id]');
-        CIA.api('POST', API + s.dataset.id + '/archive').then(function () { removeSticky(s.dataset.id); }).catch(fail);
-      });
-      menu.appendChild(a);
     });
   }
 

@@ -21,7 +21,7 @@
     return b;
   }
   function meta(j) { return j.words + ' words · ' + j.seconds + ' s'; }
-  function fail(err) { window.alert(err && err.message ? err.message : 'Something went wrong.'); }
+  function fail(err) { CIA.notice(err && err.message ? err.message : 'Something went wrong.'); }
 
   function load() {
     return CIA.api('GET', '/api/sets').then(function (d) { data = d; render(); }, fail);
@@ -110,13 +110,18 @@
     head.appendChild(el('h2', 'sec', set.name));
     head.appendChild(el('span', 'set-total', set.time));
     head.appendChild(el('span', 'meta', set.items.length + ' jokes · ' + set.words + ' words'));
-    head.appendChild(btn('Rename', function () {
-      var n = window.prompt('Set name', set.name);
-      if (n !== null) { call('PUT', '/api/sets/' + set.id, { name: n }); }
-    }));
-    head.appendChild(btn('Delete', function () {
-      if (window.confirm('Delete "' + set.name + '"? The jokes stay.')) { call('DELETE', '/api/sets/' + set.id); }
-    }));
+    var rename = btn('Rename', function () {
+      CIA.promptRow(rename, { label: 'Set name', value: set.name, submit: 'Rename', max: 255 }, function (n) {
+        if (n.trim()) { call('PUT', '/api/sets/' + set.id, { name: n }); }
+      });
+    });
+    head.appendChild(rename);
+    var del = btn('Delete', function () {
+      CIA.confirmRow(del, 'Delete "' + set.name + '"? The jokes stay.', 'Delete set', function () {
+        call('DELETE', '/api/sets/' + set.id);
+      });
+    });
+    head.appendChild(del);
     sec.appendChild(head);
     var list = el('ul', 'set-list');
     if (!set.items.length) { list.appendChild(el('li', 'meta', 'No jokes yet.')); }
