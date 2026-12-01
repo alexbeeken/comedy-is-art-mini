@@ -1,0 +1,21 @@
+/* Calendar extras. The grid, bars, legend and day detail live in base.css. */
+.calhead h1.dt { font-size: 2rem; }
+.cell .num { text-decoration: none; color: var(--m-muted); }
+.cell { cursor: pointer; }
+.cell.out .ev { color: var(--m-muted); }
+.ev.perf { font-weight: 700; }
+.dsel { font-size: 1.5rem; }
+.logbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; }
+.logform > summary { list-style: none; display: inline-block; }
+.logform > summary::-webkit-details-marker { display: none; }
+.logform[open] { flex: 1 1 100%; }
+.evform { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px 14px; padding: 12px 0; max-width: 46em; }
+.evform label { display: flex; flex-direction: column; gap: 2px; font-size: 0.8rem; color: var(--m-muted); min-width: 0; }
+.evform label.wide, .evform .actions { grid-column: 1 / -1; }
+.evform label.chk { flex-direction: row; align-items: center; gap: 6px; color: var(--m-ink); }
+.evform .field { max-width: none; }
+.evform .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.evform .err { color: #B00020; }
+.evrow > summary { cursor: pointer; padding: 4px 0; }
+.routine { display: flex; flex-direction: column; gap: 8px; }
+.routine .evform { border-bottom: 1px solid var(--m-line); }

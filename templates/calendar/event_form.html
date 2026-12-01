@@ -1,0 +1,18 @@
+<form class="evform" data-event-form data-id="{{ f.id }}" data-kind="{{ f.kind }}">
+  <label>Day <input class="field" type="date" name="day" value="{{ f.day }}" required></label>
+  <label>Title <input class="field" type="text" name="title" value="{{ f.title }}" maxlength="255" required placeholder="{% if f.kind == "performance" %}Open mic at the Laugh Shack{% else %}Improv jam{% endif %}"></label>
+  <label>Starts <input class="field" type="time" name="start_time" value="{{ f.start_time }}"></label>
+  <label>Minutes <input class="field" type="number" name="minutes" value="{{ f.minutes }}" min="1" max="1440"></label>
+  <label>Focus
+    <select class="field" name="focus">
+      {% for o in f.focus_options() %}<option value="{{ o.0 }}"{% if o.2 %} selected{% endif %}>{{ o.1 }}</option>{% endfor %}
+    </select>
+  </label>
+  <label class="wide">Notes <textarea class="field" name="notes" maxlength="2000" rows="3">{{ f.notes }}</textarea></label>
+  <label class="chk"><input type="checkbox" name="planned"{% if f.planned %} checked{% endif %}> Planned</label>
+  <div class="actions">
+    <button type="submit" class="btn primary">{% if f.id == 0 %}Save {{ f.kind_label() }}{% else %}Save changes{% endif %}</button>
+    {% if f.id != 0 %}<button type="button" class="btn" data-delete>Delete</button>{% endif %}
+    <span class="meta err" role="alert"></span>
+  </div>
+</form>

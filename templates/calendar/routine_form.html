@@ -1,0 +1,20 @@
+<form class="evform" data-routine-form data-id="{{ f.id }}">
+  <label>Weekday
+    <select class="field" name="weekday">
+      {% for o in f.weekday_options() %}<option value="{{ o.0 }}"{% if o.2 %} selected{% endif %}>{{ o.1 }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Time <input class="field" type="time" name="start_time" value="{{ f.start_time }}"></label>
+  <label>Title <input class="field" type="text" name="title" value="{{ f.title }}" maxlength="255" required></label>
+  <label>Minutes <input class="field" type="number" name="minutes" value="{{ f.minutes }}" min="1" max="1440" required></label>
+  <label>Focus
+    <select class="field" name="focus">
+      {% for o in f.focus_options() %}<option value="{{ o.0 }}"{% if o.2 %} selected{% endif %}>{{ o.1 }}</option>{% endfor %}
+    </select>
+  </label>
+  <div class="actions">
+    <button type="submit" class="btn primary">{% if f.id == 0 %}Add{% else %}Save{% endif %}</button>
+    {% if f.id != 0 %}<button type="button" class="btn" data-delete>Delete</button>{% endif %}
+    <span class="meta err" role="alert"></span>
+  </div>
+</form>
