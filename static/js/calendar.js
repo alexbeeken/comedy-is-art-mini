@@ -67,9 +67,10 @@
     if (del) {
       var form = del.closest('form');
       var base = form.hasAttribute('data-event-form') ? '/api/calendar/events/' : '/api/calendar/routine/';
-      if (!window.confirm('Delete this item?')) { return; }
-      CIA.api('DELETE', base + form.dataset.id).then(function () { saved(form); })
-        .catch(function (err) { showError(form, err.message); });
+      CIA.confirmRow(del, 'Delete this item?', 'Delete', function () {
+        CIA.api('DELETE', base + form.dataset.id).then(function () { saved(form); })
+          .catch(function (err) { showError(form, err.message); });
+      });
       return;
     }
 

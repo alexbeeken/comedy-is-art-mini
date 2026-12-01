@@ -40,9 +40,9 @@
     var act = btn.dataset.act;
     if (act === 'cancel') { form.hidden = true; return; }
     if (act === 'delete') {
-      if (window.confirm('Delete this note?')) {
+      CIA.confirmRow(btn, 'Delete this note?', 'Delete', function () {
         run(function () { return CIA.api('DELETE', '/api/notes/' + row.dataset.id); });
-      }
+      });
       return;
     }
     form.hidden = false;
@@ -70,27 +70,25 @@
   var newFolder = document.getElementById('new-folder');
   if (newFolder) {
     newFolder.addEventListener('click', function () {
-      var name = window.prompt('Folder name');
-      if (name && name.trim()) {
-        run(function () { return CIA.api('POST', '/api/notes/folders', { name: name }); });
-      }
+      CIA.promptRow(newFolder, { label: 'Folder name', submit: 'Add', max: 255 }, function (name) {
+        if (name.trim()) { run(function () { return CIA.api('POST', '/api/notes/folders', { name: name }); }); }
+      });
     });
   }
   var rename = document.getElementById('rename-folder');
   if (rename) {
     rename.addEventListener('click', function () {
-      var name = window.prompt('Folder name', rename.dataset.name);
-      if (name && name.trim()) {
-        run(function () { return CIA.api('PATCH', '/api/notes/folders/' + rename.dataset.id, { name: name }); });
-      }
+      CIA.promptRow(rename, { label: 'Folder name', value: rename.dataset.name, submit: 'Rename', max: 255 }, function (name) {
+        if (name.trim()) { run(function () { return CIA.api('PATCH', '/api/notes/folders/' + rename.dataset.id, { name: name }); }); }
+      });
     });
   }
   var del = document.getElementById('delete-folder');
   if (del) {
     del.addEventListener('click', function () {
-      if (window.confirm('Delete this folder? Its notes are kept.')) {
+      CIA.confirmRow(del, 'Delete this folder? Its notes are kept.', 'Delete folder', function () {
         run(function () { return CIA.api('DELETE', '/api/notes/folders/' + del.dataset.id); }, '/notes');
-      }
+      });
     });
   }
 })();

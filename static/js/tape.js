@@ -191,12 +191,14 @@
     var act = e.target.closest('[data-act]');
     if (act) {
       if (act.dataset.act === 'edit') edit(li);
-      else if (window.confirm('Delete this note?')) {
-        CIA.api('DELETE', '/api/tape/' + tapeId + '/notes/' + li.dataset.id).then(function () {
-          if (li === activeEl) activeEl = null;
-          li.remove();
-          empty.hidden = list.children.length > 0;
-        }).catch(function (x) { nerr.textContent = x.message; });
+      else {
+        CIA.confirmRow(act, 'Delete this note?', 'Delete', function () {
+          CIA.api('DELETE', '/api/tape/' + tapeId + '/notes/' + li.dataset.id).then(function () {
+            if (li === activeEl) activeEl = null;
+            li.remove();
+            empty.hidden = list.children.length > 0;
+          }).catch(function (x) { nerr.textContent = x.message; });
+        });
       }
       return;
     }
@@ -206,10 +208,12 @@
     }
   });
 
-  document.getElementById('tape-delete').addEventListener('click', function () {
-    if (!window.confirm('Delete this tape and its notes?')) return;
-    CIA.api('DELETE', '/api/tape/' + tapeId).then(function () {
-      window.location.href = '/tape';
-    }).catch(function (x) { nerr.textContent = x.message; });
+  var tdel = document.getElementById('tape-delete');
+  tdel.addEventListener('click', function () {
+    CIA.confirmRow(tdel, 'Delete this tape and its notes?', 'Delete tape', function () {
+      CIA.api('DELETE', '/api/tape/' + tapeId).then(function () {
+        window.location.href = '/tape';
+      }).catch(function (x) { nerr.textContent = x.message; });
+    });
   });
 })();

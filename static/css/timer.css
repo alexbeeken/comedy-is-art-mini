@@ -12,6 +12,7 @@
 .tpanel .tlog { padding: 16px 20px 20px; }
 .tpanel .thead { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .tpanel .tclose { padding: 2px 10px; font-size: 0.8rem; }
+.tpanel .clock .cn { font-size: 2.6rem; font-weight: 800; letter-spacing: -0.03em; color: var(--m-ink); }
 .tpanel .clock.hit .cn { background: var(--m-hi); padding: 0 6px; }
 .tpanel .tsound { font-size: 0.84rem; color: var(--m-muted); display: inline-flex; align-items: center; gap: 6px; }
 .tpanel .terr { color: #B00020; }

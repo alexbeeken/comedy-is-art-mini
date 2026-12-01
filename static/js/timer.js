@@ -206,7 +206,8 @@
   document.addEventListener('click', function (e) {
     if (!panel.hidden && !slot.contains(e.target)) { panel.hidden = true; btn.setAttribute('aria-expanded', 'false'); }
   });
-  document.addEventListener('cia:timer-open', openPanel);
+  /* deferred so the click that asked for it is not also counted as an outside click */
+  document.addEventListener('cia:timer-open', function () { setTimeout(openPanel, 0); });
   document.addEventListener('visibilitychange', function () { if (!document.hidden) { sync(); } });
 
   go.addEventListener('click', function () {

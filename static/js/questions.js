@@ -89,8 +89,9 @@
         qs.append(btn);
       });
     }
-    g.lastChild.prepend(e);
-    var n = g.lastChild.children.length;
+    var body = g.querySelector(':scope > div');
+    body.prepend(e);
+    var n = body.children.length;
     g.querySelector('summary .meta').textContent = n + (n === 1 ? ' answer' : ' answers');
     wireEntry(e);
     var empty = $('q-empty');
