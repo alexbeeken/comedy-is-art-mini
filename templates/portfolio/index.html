@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block head %}<link rel="stylesheet" href="{{ page.asset("css/portfolio.css") }}">{% endblock %}
+{% block scripts %}<script defer src="{{ page.asset("js/portfolio.js") }}"></script>{% endblock %}
+{% block content %}
+<h1 class="dt">Portfolio</h1>
+{% if entries.is_empty() %}
+<p class="kicker">No finalized scripts in the portfolio yet. Use "In portfolio" on a finalized script on the Scripts board.</p>
+{% else %}
+<ul class="pf-list" id="portfolio-list">
+  {% for e in entries %}
+  <li class="pf-item" data-id="{{ e.id }}">
+    <div class="pf-main">
+      <a class="pf-title" href="/sketch/portfolio/{{ e.id }}">{{ e.title }}</a>
+      <small class="meta">{% if !e.finalized.is_empty() %}{{ e.finalized }} · {% endif %}{{ e.pages_label }} · {{ e.days_label }}</small>
+    </div>
+    <div class="pf-actions">
+      <button type="button" class="btn" data-modal="/sketch/scripts/{{ e.id }}/modal">Open</button>
+      <a class="btn" href="/sketch/scripts/{{ e.id }}/print">Print</a>
+      <a class="btn" href="/sketch/scripts/{{ e.id }}/export.fountain">Export</a>
+      <button type="button" class="btn" data-remove="{{ e.id }}">Remove from portfolio</button>
+    </div>
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}
+<p class="kicker" role="status" data-status></p>
+{% endblock %}
