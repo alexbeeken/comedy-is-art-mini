@@ -5,3 +5,4 @@
 *.db-wal
 secret.key
 .DS_Store
+.claude/
