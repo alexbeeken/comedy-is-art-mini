@@ -4,3 +4,17 @@
 #q-manage .retired .qq { color: var(--m-muted); text-decoration: line-through; }
 #q-add { align-items: center; }
 #q-add .field { flex: 1; max-width: 38em; }
+
+/* Inspiration heading, mode dropdown and Random words. */
+.insp-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 14px; }
+.insp-modes { position: relative; }
+.insp-modes .picker { border: 1px solid var(--m-ink); padding: 6px 10px; font-weight: 700; display: flex; gap: 8px; cursor: pointer; list-style: none; }
+.insp-modes .picker::-webkit-details-marker { display: none; }
+.insp-modes .menu { position: absolute; z-index: 5; left: 0; top: 100%; min-width: 100%; white-space: nowrap; background: var(--m-bg); border: 1px solid var(--m-ink); border-top: 0; }
+.insp-modes .menu a { display: flex; justify-content: space-between; gap: 12px; padding: 6px 10px; text-decoration: none; }
+.insp-modes .menu a.cur { font-weight: 700; }
+.words { display: flex; flex-wrap: wrap; gap: 16px 40px; margin: 18px 0; }
+.words .word { font-size: 3rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; overflow-wrap: anywhere; }
+#w-form { flex-direction: column; align-items: flex-start; gap: 12px; max-width: 44em; margin-top: 16px; }
+#w-form .field { width: 100%; max-width: none; font-size: 1.25rem; padding: 14px 16px; }
+@media (max-width: 480px) { .words .word { font-size: 2.2rem; } }

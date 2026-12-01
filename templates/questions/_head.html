@@ -1,0 +1,10 @@
+<div class="insp-head">
+  <h1 class="dt">Inspiration</h1>
+  <details class="insp-modes" id="insp-modes">
+    <summary class="picker"><span>{% if mode == "words" %}Random words{% else %}Questions{% endif %}</span><span aria-hidden="true">▾</span></summary>
+    <div class="menu">
+      <a href="/inspiration/questions"{% if mode == "questions" %} class="cur" aria-current="true"{% endif %}><span>Questions</span><span aria-hidden="true">{% if mode == "questions" %}✓{% endif %}</span></a>
+      <a href="/inspiration/words"{% if mode == "words" %} class="cur" aria-current="true"{% endif %}><span>Random words</span><span aria-hidden="true">{% if mode == "words" %}✓{% endif %}</span></a>
+    </div>
+  </details>
+</div>

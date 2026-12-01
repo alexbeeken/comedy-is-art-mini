@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block head %}<link rel="stylesheet" href="{{ page.asset("css/questions.css") }}">{% endblock %}
+{% block scripts %}<script defer src="{{ page.asset("js/questions.js") }}"></script>{% endblock %}
+{% block content %}
+{% include "questions/_head.html" %}
+<div class="words" id="words" aria-live="polite">
+  <span class="word" id="word-a">{{ a }}</span>
+  <span class="word" id="word-b">{{ b }}</span>
+</div>
+<div class="ctl"><button type="button" class="btn primary" id="w-cycle">Cycle <small>(C)</small></button></div>
+<form class="add" id="w-form" autocomplete="off">
+  <textarea class="field" id="w-text" name="text" maxlength="255" data-max="255" rows="2" placeholder="Write whatever comes up, then Enter…" aria-label="Your idea"></textarea>
+  <div class="seg" role="group" aria-label="Type of idea">
+    <button type="button" data-kind="observation" aria-pressed="true">Observation</button>
+    <button type="button" data-kind="joke" aria-pressed="false">Joke</button>
+  </div>
+  <span class="meta" id="q-msg" role="status"></span>
+</form>
+<p class="meta" id="w-added" hidden><span>Added to <a href="/standup/ideas">today’s ideas</a></span> · <span id="w-count"></span></p>
+{% endblock %}

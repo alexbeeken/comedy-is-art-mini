@@ -63,7 +63,12 @@ const ROUTES: &[(&str, &str, For)] = &[
     // home
     ("GET", "/", For::Owner),
     // questions
+    ("GET", "/inspiration", For::Owner),
+    ("GET", "/inspiration/questions", For::Owner),
+    ("GET", "/inspiration/words", For::Owner),
+    ("GET", "/api/inspiration/words", For::Owner),
     ("GET", "/questions", For::Owner),
+    ("GET", "/inspiration/questions/manage", For::Owner),
     ("GET", "/questions/manage", For::Owner),
     ("POST", "/api/questions", For::Owner),
     ("GET", "/api/questions/next", For::Owner),

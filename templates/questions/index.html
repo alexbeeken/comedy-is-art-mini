@@ -2,6 +2,7 @@
 {% block head %}<link rel="stylesheet" href="{{ page.asset("css/questions.css") }}">{% endblock %}
 {% block scripts %}<script defer src="{{ page.asset("js/questions.js") }}"></script>{% endblock %}
 {% block content %}
+{% include "questions/_head.html" %}
 <p class="kicker" id="q-count" role="status" data-target="{{ target }}" data-n="{{ answered }}">{% if answered >= target %}{{ answered }} answered today. Today’s {{ target }} are done, and you can keep going.{% else %}{{ answered }} of {{ target }} answered today{% endif %}</p>
 {% match question %}
 {% when Some with (q) %}
@@ -16,7 +17,7 @@
 </div>
 {% when None %}
 <h1 class="qtext" id="q-text">There are no active questions.</h1>
-<p class="meta">Restore or add some on the <a href="/questions/manage">manage page</a>.</p>
+<p class="meta">Restore or add some on the <a href="/inspiration/questions/manage">manage page</a>.</p>
 {% endmatch %}
 <p class="meta" id="q-msg" role="status"></p>
 <h2 class="sec">Previous answers</h2>
@@ -44,5 +45,5 @@
 {% endfor %}
 </div>
 {% if groups.is_empty() %}<p class="meta" id="q-empty">Nothing yet. Your answers will collect here.</p>{% endif %}
-<p><a href="/questions/manage">Manage the question list</a></p>
+<p><a href="/inspiration/questions/manage">Manage the question list</a></p>
 {% endblock %}

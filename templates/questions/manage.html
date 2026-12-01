@@ -2,8 +2,9 @@
 {% block head %}<link rel="stylesheet" href="{{ page.asset("css/questions.css") }}">{% endblock %}
 {% block scripts %}<script defer src="{{ page.asset("js/questions.js") }}"></script>{% endblock %}
 {% block content %}
-<h1 class="dt">Manage questions</h1>
-<p class="kicker"><a href="/questions">Back to questions</a> · {{ active }} active of {{ rows.len() }}</p>
+{% include "questions/_head.html" %}
+<h2 class="sec">Manage questions</h2>
+<p class="kicker"><a href="/inspiration/questions">Back to questions</a> · {{ active }} active of {{ rows.len() }}</p>
 <form class="ctl" id="q-add">
   <input class="field" id="q-new" maxlength="255" data-max="255" placeholder="Write your own question" aria-label="New question">
   <button type="submit" class="btn primary">Add question</button>

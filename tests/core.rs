@@ -151,7 +151,13 @@ async fn owner_gets_every_nav_route() {
     let app = TestApp::new();
     let owner = app.owner();
     for path in all_nav_routes() {
-        let res = owner.get(path).await;
+        let mut res = owner.get(path).await;
+        if path == "/inspiration" {
+            // The nav entry redirects to the last-used mode.
+            assert!(res.status.is_redirection(), "{path}");
+            let to = res.location().unwrap().to_string();
+            res = owner.get(&to).await;
+        }
         assert_eq!(res.status, StatusCode::OK, "{path}");
         assert!(
             res.body.contains("id=\"timer-slot\""),
