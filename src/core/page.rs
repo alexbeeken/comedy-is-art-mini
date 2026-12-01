@@ -5,7 +5,7 @@
 //!
 //! ```ignore
 //! async fn index(_: Owner, page: Page) -> PageResult {
-//!     render(&IndexTpl { page: page.at("/notes", "Notes") })
+//!     render(&IndexTpl { page: page.at("/tape", "Tape") })
 //! }
 //! ```
 
@@ -106,7 +106,6 @@ pub const IMPROV_NAV: &[NavItem] = &[
 pub const SHARED_NAV: &[NavItem] = &[
     item("/", "Home"),
     item("/inspiration", "Inspiration"),
-    item("/notes", "Notes"),
     item("/tape", "Tape"),
     item("/calendar", "Calendar"),
 ];

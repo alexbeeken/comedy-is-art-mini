@@ -77,7 +77,7 @@ fn future(days: i64) -> String {
     time::fmt_utc(chrono::Utc::now() + chrono::Duration::days(days))
 }
 
-const OWNER_ROUTES: [&str; 5] = ["/", "/notes", "/settings", "/sketch/scripts", "/calendar"];
+const OWNER_ROUTES: [&str; 4] = ["/", "/settings", "/sketch/scripts", "/calendar"];
 
 // ------------------------------------------------------------------ first run
 
@@ -85,7 +85,7 @@ const OWNER_ROUTES: [&str; 5] = ["/", "/notes", "/settings", "/sketch/scripts", 
 async fn fresh_db_redirects_every_route_to_setup() {
     let app = TestApp::empty();
     let anon = app.anon();
-    for path in ["/", "/signin", "/settings", "/g", "/notes", "/api/timer"] {
+    for path in ["/", "/signin", "/settings", "/g", "/api/timer"] {
         assert!(anon.get(path).await.redirects_to("/setup"), "{path}");
     }
     assert!(anon

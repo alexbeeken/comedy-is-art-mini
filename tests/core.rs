@@ -32,8 +32,6 @@ fn migrations_apply_and_are_idempotent() {
         "guest_codes",
         "stickies",
         "scripts",
-        "notes",
-        "notes_fts",
         "tape_notes",
         "activity",
     ] {
@@ -71,7 +69,7 @@ fn comment_only_detection() {
 }
 
 #[test]
-fn schema_enforces_limits_and_fts() {
+fn schema_enforces_limits() {
     let db = Db::open_in_memory().unwrap();
     db.with(|c| {
         let now = time::now_utc();
@@ -81,29 +79,101 @@ fn schema_enforces_limits_and_fts() {
             (&long, &now),
         );
         assert!(err.is_err(), "pitch over 255 must fail");
-        c.execute(
-            "INSERT INTO notes (day, title, body, created_at, updated_at) VALUES ('2026-12-01', 'Dentist', 'questions with hands in mouth', ?1, ?1)",
-            [&now],
+    });
+}
+
+const NOTES_OBJECTS: [&str; 5] = ["notes", "notes_fts", "note_tags", "tags", "folders"];
+
+#[test]
+fn fresh_db_has_no_notes_tables() {
+    let db = Db::open_in_memory().unwrap();
+    for t in NOTES_OBJECTS {
+        let n = count(
+            &db,
+            &format!(
+                "SELECT count(*) FROM sqlite_master WHERE name = '{t}' OR name LIKE '{t}_fts_%'"
+            ),
+        );
+        assert_eq!(n, 0, "{t} should not exist");
+    }
+}
+
+#[test]
+fn old_database_loses_notes_tables_on_next_start() {
+    let db = Db::open_in_memory().unwrap();
+    db.with(|c| {
+        // Recreate what a database made before the Notes page was removed looked like.
+        c.execute_batch(
+            "DELETE FROM schema_migrations WHERE name = '120_notes.sql';
+             DROP TABLE activity;
+             CREATE TABLE activity (id INTEGER PRIMARY KEY, day TEXT NOT NULL, at TEXT NOT NULL,
+               kind TEXT NOT NULL, ref_id INTEGER);
+             INSERT INTO activity (day, at, kind, ref_id) VALUES ('2026-10-14', 'x', 'note_added', 1);
+             INSERT INTO activity (day, at, kind, ref_id) VALUES ('2026-10-14', 'x', 'memorized', 1);
+             CREATE TABLE folders (id INTEGER PRIMARY KEY, name TEXT NOT NULL,
+               parent_id INTEGER REFERENCES folders(id) ON DELETE CASCADE) STRICT;
+             CREATE INDEX folders_parent ON folders(parent_id);
+             CREATE TABLE notes (id INTEGER PRIMARY KEY, day TEXT NOT NULL, title TEXT,
+               body TEXT NOT NULL, folder_id INTEGER REFERENCES folders(id) ON DELETE SET NULL,
+               created_at TEXT NOT NULL, updated_at TEXT NOT NULL) STRICT;
+             CREATE INDEX notes_day ON notes(day);
+             CREATE TABLE tags (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE) STRICT;
+             CREATE TABLE note_tags (note_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+               tag_id INTEGER NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
+               PRIMARY KEY (note_id, tag_id)) STRICT;
+             CREATE VIRTUAL TABLE notes_fts USING fts5(title, body, content = 'notes', content_rowid = 'id');
+             CREATE TRIGGER notes_fts_insert AFTER INSERT ON notes BEGIN
+               INSERT INTO notes_fts(rowid, title, body) VALUES (new.id, new.title, new.body);
+             END;
+             CREATE TRIGGER notes_fts_delete AFTER DELETE ON notes BEGIN
+               INSERT INTO notes_fts(notes_fts, rowid, title, body) VALUES ('delete', old.id, old.title, old.body);
+             END;
+             CREATE TRIGGER notes_fts_update AFTER UPDATE ON notes BEGIN
+               INSERT INTO notes_fts(notes_fts, rowid, title, body) VALUES ('delete', old.id, old.title, old.body);
+               INSERT INTO notes_fts(rowid, title, body) VALUES (new.id, new.title, new.body);
+             END;
+             INSERT INTO notes (day, body, created_at, updated_at) VALUES ('2026-10-14', 'hi', 'x', 'x');",
         )
         .unwrap();
-        let hits: i64 = c
-            .query_row("SELECT count(*) FROM notes_fts WHERE notes_fts MATCH 'hands'", [], |r| r.get(0))
-            .unwrap();
-        assert_eq!(hits, 1);
-        c.execute("UPDATE notes SET body = 'nothing here'", []).unwrap();
-        let hits: i64 = c
-            .query_row("SELECT count(*) FROM notes_fts WHERE notes_fts MATCH 'hands'", [], |r| r.get(0))
-            .unwrap();
-        assert_eq!(hits, 0);
     });
+    assert_eq!(count(&db, "SELECT count(*) FROM notes"), 1);
+    db.with(migrate).unwrap();
+    for t in NOTES_OBJECTS {
+        let n = count(
+            &db,
+            &format!("SELECT count(*) FROM sqlite_master WHERE name = '{t}'"),
+        );
+        assert_eq!(n, 0, "{t} should be dropped");
+    }
+    assert_eq!(
+        count(
+            &db,
+            "SELECT count(*) FROM sqlite_master WHERE name LIKE 'notes%'"
+        ),
+        0
+    );
+    assert_eq!(
+        count(
+            &db,
+            "SELECT count(*) FROM activity WHERE kind = 'note_added'"
+        ),
+        0
+    );
+    assert_eq!(
+        count(
+            &db,
+            "SELECT count(*) FROM activity WHERE kind = 'memorized'"
+        ),
+        1
+    );
 }
 
 #[test]
 fn activity_log_is_idempotent() {
     let db = Db::open_in_memory().unwrap();
     db.with(|c| {
-        activity::log(c, activity::Kind::NoteAdded, Some(1)).unwrap();
-        activity::log(c, activity::Kind::NoteAdded, Some(1)).unwrap();
+        activity::log(c, activity::Kind::Memorized, Some(1)).unwrap();
+        activity::log(c, activity::Kind::Memorized, Some(1)).unwrap();
         activity::log(c, activity::Kind::Memorized, None).unwrap();
         activity::log(c, activity::Kind::Memorized, None).unwrap();
     });
@@ -114,7 +184,7 @@ fn activity_log_is_idempotent() {
 async fn no_owner_redirects_everything_to_setup() {
     let app = TestApp::empty();
     let anon = app.anon();
-    for path in ["/", "/notes", "/signin", "/api/timer"] {
+    for path in ["/", "/signin", "/api/timer"] {
         assert!(anon.get(path).await.redirects_to("/setup"), "{path}");
     }
     assert_eq!(anon.get("/setup").await.status, StatusCode::OK);
@@ -289,7 +359,7 @@ async fn csrf_rejects_cross_origin_writes() {
     // Cross-origin form posts to pages are refused too.
     let form = Request::builder()
         .method(Method::POST)
-        .uri("/notes")
+        .uri("/tape")
         .header(header::ORIGIN, "https://evil.example")
         .body(Body::empty())
         .unwrap();
@@ -456,4 +526,17 @@ fn owner_reads_everything() {
         assert!(access::can_read_script(c, &Viewer::Owner, f.first).unwrap());
         assert!(access::can_read_show(c, &Viewer::Owner, f.other_show).unwrap());
     });
+}
+
+#[tokio::test]
+async fn notes_routes_are_gone() {
+    let app = TestApp::new();
+    let owner = app.owner();
+    for path in ["/notes", "/api/notes", "/static/js/notes.js"] {
+        assert_eq!(
+            owner.get(path).await.status,
+            StatusCode::NOT_FOUND,
+            "{path}"
+        );
+    }
 }

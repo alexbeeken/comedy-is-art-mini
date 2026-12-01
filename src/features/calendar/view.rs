@@ -479,14 +479,13 @@ pub fn activity_sentence(kind: &str, n: i64) -> Option<String> {
         "script_edited" => format!("{} edited", plural(n, "script", "scripts")),
         "script_finalized" => format!("{} finalized", plural(n, "script", "scripts")),
         "answer_saved" => format!("{} saved", plural(n, "answer", "answers")),
-        "note_added" => format!("{} added", plural(n, "note", "notes")),
         "tape_note_added" => format!("{} added to tape", plural(n, "note", "notes")),
         "memorized" => format!("{} memorized", plural(n, "sketch", "sketches")),
         _ => return None,
     })
 }
 
-const ACTIVITY_ORDER: [&str; 10] = [
+const ACTIVITY_ORDER: [&str; 9] = [
     "sticky_added",
     "joke_tightened",
     "pitch_added",
@@ -494,7 +493,6 @@ const ACTIVITY_ORDER: [&str; 10] = [
     "script_edited",
     "script_finalized",
     "answer_saved",
-    "note_added",
     "tape_note_added",
     "memorized",
 ];

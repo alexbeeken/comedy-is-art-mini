@@ -451,7 +451,6 @@ async fn guests_are_kept_off_owner_routes() {
         "/sketch/shows".into(),
         "/sketch/pitches".into(),
         "/settings".into(),
-        "/notes".into(),
     ];
     for guest in [
         app.guest(GuestKind::Tech, Some(show), &[]),

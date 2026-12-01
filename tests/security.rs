@@ -76,14 +76,6 @@ const ROUTES: &[(&str, &str, For)] = &[
     ("POST", "/api/questions/answers/{id}/promote", For::Owner),
     ("POST", "/api/questions/{id}/retire", For::Owner),
     ("POST", "/api/questions/{id}/restore", For::Owner),
-    // notes
-    ("GET", "/notes", For::Owner),
-    ("POST", "/api/notes", For::Owner),
-    ("PATCH", "/api/notes/{id}", For::Owner),
-    ("DELETE", "/api/notes/{id}", For::Owner),
-    ("POST", "/api/notes/folders", For::Owner),
-    ("PATCH", "/api/notes/folders/{id}", For::Owner),
-    ("DELETE", "/api/notes/folders/{id}", For::Owner),
     // tape
     ("GET", "/tape", For::Owner),
     ("GET", "/tape/{id}", For::Owner),

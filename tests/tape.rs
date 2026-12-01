@@ -225,7 +225,7 @@ async fn csp_only_on_tape_view() {
     assert!(csp.contains("frame-src https://www.youtube-nocookie.com"));
     assert!(csp.contains("script-src 'self' https://www.youtube.com"));
     assert!(csp.contains("frame-ancestors 'none'"));
-    for path in ["/tape", "/notes", "/"] {
+    for path in ["/tape", "/"] {
         let r = c.get(path).await;
         let csp = r.header("content-security-policy").unwrap();
         assert!(!csp.contains("youtube"), "{path}");
