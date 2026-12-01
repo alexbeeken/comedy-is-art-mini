@@ -1,0 +1,5 @@
+/* Sign-in, setup and the one-time long code page. */
+.auth { display: flex; flex-direction: column; gap: 14px; max-width: 38em; }
+.auth-form { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.auth .once p { margin: 0; }
+.auth code { font-family: var(--m-script); }

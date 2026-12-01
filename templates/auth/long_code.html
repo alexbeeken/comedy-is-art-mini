@@ -1,0 +1,22 @@
+{% extends "guest_base.html" %}
+{% block head %}<link rel="stylesheet" href="{{ page.asset("css/auth.css") }}">{% endblock %}
+{% block scripts %}<script defer src="{{ page.asset("js/auth.js") }}"></script>{% endblock %}
+{% block content %}
+<section class="auth">
+  <h1 class="dt">You are the owner</h1>
+  <div class="once">
+    <span class="label">Your long code</span>
+    <span class="token" id="long-code">{{ code }}</span>
+    <div class="ctl">
+      <button class="btn" type="button" data-copy="long-code">Copy</button>
+      <span class="meta" data-copy-status aria-live="polite"></span>
+    </div>
+    <p><b>Save this in a password manager now.</b> This page is the only time it is shown. The app keeps only a fingerprint of it and cannot show it again. If you lose it, run <code>comedy reset-code</code> on the Pi.</p>
+  </div>
+  <p class="meta">This browser is signed in for 30 days.</p>
+  <div class="ctl">
+    <a class="btn primary" href="/settings">Add a passkey</a>
+    <a class="btn" href="/">Continue to the app</a>
+  </div>
+</section>
+{% endblock %}

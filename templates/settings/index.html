@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block head %}<link rel="stylesheet" href="{{ page.asset("css/settings.css") }}">{% endblock %}
+{% block content %}
+<h1 class="dt">Settings</h1>
+
+<section class="setting" aria-labelledby="goal-h">
+  <h2 class="sec" id="goal-h">Daily writing goal</h2>
+  <form method="post" action="/settings/goal" class="seg" aria-label="Daily writing goal">
+    <button type="submit" name="minutes" value="30" aria-pressed="{% if page.goal_minutes == 30 %}true{% else %}false{% endif %}">30 min</button>
+    <button type="submit" name="minutes" value="60" aria-pressed="{% if page.goal_minutes == 60 %}true{% else %}false{% endif %}">60 min</button>
+  </form>
+  <p class="meta">Home ticks the writing task when the timer reaches this.</p>
+</section>
+
+{% include "settings/_passkeys.html" %}
+
+<section class="setting" aria-labelledby="google-h">
+  <h2 class="sec" id="google-h">Google Calendar</h2>
+  <p><a href="/settings/google">Google Calendar connection</a></p>
+</section>
+
+<section class="setting" aria-labelledby="sessions-h">
+  <h2 class="sec" id="sessions-h">Sessions</h2>
+  <div class="ctl">
+    <form method="post" action="/signout"><button class="btn" type="submit">Sign out</button></form>
+    <form method="post" action="/settings/sign-out-everywhere"><button class="btn" type="submit">Sign out everywhere</button></form>
+  </div>
+  <p class="meta">Sign out everywhere ends every owner session, this one included. Guest codes are not affected.</p>
+</section>
+{% endblock %}
