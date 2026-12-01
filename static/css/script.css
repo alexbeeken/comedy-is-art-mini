@@ -1,7 +1,7 @@
 /* Script page rendering (fountain::render_html). Courier stack, no web fonts. */
 .page {
-  background: var(--m-bg, #fff);
-  border: 1px solid var(--m-line, #ddd);
+  background: var(--m-bg);
+  border: 1px solid var(--m-line);
   max-width: 44em;
   margin: 0 auto;
   padding: clamp(16px, 6%, 48px) clamp(12px, 7%, 56px);
@@ -20,7 +20,8 @@
 .page .transition { text-align: right; text-transform: uppercase; }
 .page .cue { font-family: var(--sans, system-ui, sans-serif); font-size: 0.8rem; line-height: 1.5; }
 .page .cue b {
-  background: var(--m-hi, #fff3a3);
+  background: var(--m-hi);
+  color: var(--m-hi-ink);
   padding: 1px 8px;
   margin-right: 8px;
   text-transform: uppercase;

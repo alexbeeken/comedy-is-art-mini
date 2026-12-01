@@ -18,7 +18,7 @@ dialog.modal:has(> .ed) { max-width: 64em; width: calc(100% - 20px); max-height:
 .ed-types button[aria-pressed="true"] { color: var(--m-ink); font-weight: 700; }
 .ed-types button:hover { color: var(--m-ink); }
 .ed-types button:focus-visible, .cuechip:focus-visible, .ed-addcue:focus-visible { outline: 2px solid var(--m-accent); outline-offset: 1px; }
-.cuechip { background: var(--m-hi); color: var(--m-ink); padding: 0 8px; font-weight: 700; cursor: grab; user-select: none; }
+.cuechip { background: var(--m-hi); color: var(--m-hi-ink); padding: 0 8px; font-weight: 700; cursor: grab; user-select: none; }
 
 /* ---------------------------------------------------------------- page */
 .ed-desk { position: relative; overflow: auto; max-height: 62vh; }
@@ -62,18 +62,25 @@ dialog.modal.ed-fs { max-width: none; width: 100vw; height: 100vh; max-height: n
 }
 
 /* ---------------------------------------------------------------- print page */
-.print-doc { margin: 0; background: var(--m-desk, #f5f5f5); color: #111; font-family: system-ui, sans-serif; }
+/* The print page stays light in every theme (this page does not load base.css). */
+.print-doc {
+  --m-bg: #FFFFFF; --m-ink: #111111; --m-muted: #6B6B6B; --m-line: #DDDDDD; --m-accent: #0058A3; --m-desk: #F5F5F5;
+  --m-sticky: #FFF1A0; --m-hi: #FFDB00; --m-hi-ink: #111111; --m-on-dark: #FFFFFF; --m-danger: #B00020;
+  color-scheme: light;
+}
+
+.print-doc { margin: 0; background: var(--m-desk); color: var(--m-ink); font-family: system-ui, sans-serif; }
 .print-bar { max-width: 44em; margin: 16px auto; padding: 0 12px; font-size: 0.9rem; }
 .print-bar button { font: inherit; }
 .sheet { max-width: 44em; margin: 0 auto 24px; position: relative; }
 .sheet .pn { position: absolute; top: 8px; right: 16px; margin: 0; font-family: "Courier Prime", "Courier New", Courier, monospace; font-size: 12pt; z-index: 1; }
-.title-sheet { background: #fff; border: 1px solid #ddd; padding: 30vh 24px; text-align: center; font-family: "Courier Prime", "Courier New", Courier, monospace; font-size: 12pt; }
+.title-sheet { background: var(--m-bg); border: 1px solid var(--m-line); padding: 30vh 24px; text-align: center; font-family: "Courier Prime", "Courier New", Courier, monospace; font-size: 12pt; }
 .title-sheet h1 { font-size: 12pt; text-transform: uppercase; text-decoration: underline; margin: 0 0 2em; }
 .title-sheet p { margin: 0.5em 0; }
 
 @page { size: letter; margin: 1in 1in 1in 1.5in; }
 @media print {
-  .print-doc { background: #fff; }
+  .print-doc { background: var(--m-bg); }
   .print-bar { display: none; }
   .sheet { max-width: none; margin: 0; break-after: page; }
   .sheet:last-child { break-after: auto; }

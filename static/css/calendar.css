@@ -15,7 +15,7 @@
 .evform label.chk { flex-direction: row; align-items: center; gap: 6px; color: var(--m-ink); }
 .evform .field { max-width: none; }
 .evform .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.evform .err { color: #B00020; }
+.evform .err { color: var(--m-danger); }
 .evrow > summary { cursor: pointer; padding: 4px 0; }
 .routine { display: flex; flex-direction: column; gap: 8px; }
 .routine .evform { border-bottom: 1px solid var(--m-line); }

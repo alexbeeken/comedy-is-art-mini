@@ -2,13 +2,27 @@
    Owned by the scaffold. Features put their own rules in static/css/<feature>.css. */
 
 :root {
-  --m-bg: #FFFFFF; --m-ink: #111111; --m-muted: #6B6B6B; --m-line: #E6E6E6; --m-accent: #0058A3; --m-desk: #F5F5F5;
-  --m-sticky: #FFF1A0; --m-sticky2: #DCEBFA; --m-hi: #FFDB00; --m-cut: #A9A9A9; --m-on-dark: #FFFFFF;
+  --m-bg: #FFFFFF; --m-ink: #111111; --m-muted: #5E5E5E; --m-sticky-meta: #4A4A4A; --m-line: #E6E6E6; --m-accent: #0058A3; --m-desk: #F5F5F5;
+  --m-sticky: #FFF1A0; --m-sticky2: #DCEBFA; --m-hi: #FFDB00; --m-hi-ink: #111111; --m-cut: #767676; --m-on-dark: #FFFFFF;
   --f-standup: #FFDB00; --f-sketch: #0058A3; --f-improv: #2E8B62; --f-none: #BDBDBD;
   --rule: #DFDFDF; --surface: #FFFFFF; --muted: #5E5E5E;
+  --m-danger: #B00020; --m-shadow: rgba(0, 0, 0, 0.18); --m-scrim: var(--m-scrim);
   --sans: "Noto Sans", "Helvetica Neue", Arial, sans-serif;
   --m-script: "Courier Prime", "Courier New", Courier, monospace;
   color-scheme: light;
+}
+
+/* Dark theme: follows the system setting. Near-black page, hairlines, lightened blue,
+   muted yellow and blue stickies with light text. Yellow highlights keep dark text. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --m-bg: #0F0F10; --m-ink: #ECECEC; --m-muted: #A6A6A6; --m-sticky-meta: #D6D6D6; --m-line: #2E2E31; --m-accent: #6DB3F2; --m-desk: #1A1A1D;
+    --m-sticky: #5A4C10; --m-sticky2: #1F3B58; --m-hi: #FFDB00; --m-hi-ink: #111111; --m-cut: #8C8C8C; --m-on-dark: #0F0F10;
+    --f-standup: #FFDB00; --f-sketch: #4A9BE0; --f-improv: #3FB683; --f-none: #6E6E73;
+    --rule: #333336; --surface: #161618; --muted: #A6A6A6;
+    --m-danger: #FF8A99; --m-shadow: rgba(0, 0, 0, 0.6); --m-scrim: rgba(0, 0, 0, 0.72);
+    color-scheme: dark;
+  }
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -63,7 +77,7 @@ a { color: var(--m-accent); }
 button.sticky { cursor: pointer; font-size: 0.86rem; }
 button.sticky:hover { box-shadow: inset 0 0 0 2px var(--m-ink); }
 .sk .sticky, .sticky.sk { background: var(--m-sticky2); }
-.sticky small { font-size: 0.7rem; opacity: 0.65; font-variant-numeric: tabular-nums; }
+.sticky small { font-size: 0.7rem; color: var(--m-sticky-meta); font-variant-numeric: tabular-nums; }
 .badge { position: absolute; top: -8px; right: -8px; background: var(--m-ink); color: var(--m-on-dark); font-size: 0.68rem; font-weight: 700; padding: 1px 8px; border-radius: 999px; font-variant-numeric: tabular-nums; }
 .bscroll { overflow-x: auto; }
 .board { display: grid; grid-template-columns: repeat(4, minmax(150px, 1fr)); gap: 16px; min-width: 660px; padding: 10px 10px 2px 0; }
@@ -73,11 +87,11 @@ button.sticky:hover { box-shadow: inset 0 0 0 2px var(--m-ink); }
 .col h5 span { color: var(--m-muted); font-weight: 400; }
 /* CIA.board */
 .board .sticky[data-id] { cursor: grab; user-select: none; }
-.board .sticky.dragging { position: fixed; z-index: 20; pointer-events: none; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18); cursor: grabbing; }
+.board .sticky.dragging { position: fixed; z-index: 20; pointer-events: none; box-shadow: 0 6px 18px var(--m-shadow); cursor: grabbing; }
 .board .drop-ph { border: 2px dashed var(--m-line); min-height: 60px; }
 .board .col.over h5 { border-bottom-color: var(--m-accent); }
 .moveto { position: relative; align-self: flex-end; }
-.moveto > button { background: none; border: 0; padding: 0 2px; font-size: 0.7rem; color: var(--m-muted); cursor: pointer; text-decoration: underline; }
+.moveto > button { background: none; border: 0; padding: 0 2px; font-size: 0.7rem; color: var(--m-sticky-meta); cursor: pointer; text-decoration: underline; }
 .moveto-menu { position: absolute; right: 0; top: 100%; z-index: 5; background: var(--m-bg); border: 1px solid var(--m-ink); display: flex; flex-direction: column; min-width: 9em; }
 .moveto-menu button { background: none; border: 0; text-align: left; padding: 5px 8px; cursor: pointer; font-size: 0.8rem; }
 .moveto-menu button:hover, .moveto-menu button:focus-visible { background: var(--m-desk); }
@@ -85,7 +99,7 @@ button.sticky:hover { box-shadow: inset 0 0 0 2px var(--m-ink); }
 /* modal (the shared <dialog id="modal">) */
 .modal { background: var(--m-bg); color: var(--m-ink); border: 1px solid var(--m-ink); padding: clamp(14px, 3vw, 26px); width: calc(100% - 20px); max-width: 46em; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 dialog.modal:not([open]) { display: none; }
-dialog.modal::backdrop { background: rgba(255, 255, 255, 0.78); }
+dialog.modal::backdrop { background: var(--m-scrim); }
 .mhead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; }
 .mhead h4 { margin: 0; font-size: 1.1rem; font-weight: 700; flex: 1 1 14em; min-width: 0; }
 .mhead .meta, .meta { color: var(--m-muted); font-size: 0.82rem; }
@@ -102,7 +116,7 @@ dialog.modal::backdrop { background: rgba(255, 255, 255, 0.78); }
 /* cut and edit */
 .score { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 24px; font-variant-numeric: tabular-nums; }
 .score .big { font-size: 3rem; font-weight: 800; line-height: 1; letter-spacing: -0.03em; padding: 0 6px; margin-left: -6px; }
-.score .big.hit { background: var(--m-hi); }
+.score .big.hit { background: var(--m-hi); color: var(--m-hi-ink); }
 .score span { color: var(--m-muted); }
 .score span b { color: var(--m-ink); }
 .joke { font-size: 1.25rem; line-height: 1.9; display: flex; flex-wrap: wrap; gap: 0 2px; }
@@ -123,9 +137,9 @@ dialog.modal::backdrop { background: rgba(255, 255, 255, 0.78); }
 .page .paren { margin-left: 16%; }
 .page .caret { display: inline-block; width: 2px; height: 1em; background: var(--m-accent); vertical-align: -2px; }
 .page .cue { font-family: var(--sans); font-size: 0.8rem; line-height: 1.5; }
-.page .cue b { background: var(--m-hi); padding: 1px 8px; margin-right: 8px; text-transform: uppercase; font-size: 0.7rem; letter-spacing: 0.06em; white-space: nowrap; }
+.page .cue b { background: var(--m-hi); color: var(--m-hi-ink); padding: 1px 8px; margin-right: 8px; text-transform: uppercase; font-size: 0.7rem; letter-spacing: 0.06em; white-space: nowrap; }
 .page mark { background: var(--m-sticky); color: inherit; }
-.cuechip { background: var(--m-hi); color: var(--m-ink); padding: 0 8px; font-weight: 700; cursor: grab; }
+.cuechip { background: var(--m-hi); color: var(--m-hi-ink); padding: 0 8px; font-weight: 700; cursor: grab; }
 .fsx { display: none; }
 .app.fs { grid-template-columns: minmax(0, 1fr); }
 .app.fs > .side { display: none; }
@@ -244,7 +258,7 @@ details.day .qa:last-child { border-bottom: 0; }
 .app.guest { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
 .gbar { display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: baseline; padding: 10px clamp(18px, 5vw, 48px); border-bottom: 1px solid var(--m-line); font-size: 0.82rem; color: var(--m-muted); }
 .gbar b { color: var(--m-ink); }
-.banner { background: var(--m-hi); color: var(--m-ink); padding: 8px 12px; font-weight: 700; font-size: 0.86rem; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.banner { background: var(--m-hi); color: var(--m-hi-ink); padding: 8px 12px; font-weight: 700; font-size: 0.86rem; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
 .banner .btn { font-weight: 400; }
 .cwgrid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 20px; }
 .cwgrid > div { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
@@ -297,7 +311,8 @@ td { font-variant-numeric: tabular-nums; }
 .cia-notice { margin: 0; padding: 10px 14px; background: var(--m-ink); color: var(--m-bg); font-size: 0.9rem; }
 .inrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 0; font-size: 0.9rem; flex-basis: 100%; }
 .inrow .field { width: auto; min-width: 12em; max-width: 100%; }
-.btn.danger { border-color: #B00020; color: #B00020; }
-.btn.danger:hover { background: #B00020; color: #fff; }
+.btn.danger { border-color: var(--m-danger); color: var(--m-danger); }
+.btn.danger:hover { background: var(--m-danger); color: var(--m-bg); }
 .modal .seg { align-self: flex-start; }
-.score .big { color: var(--m-ink); }
+.score .big, .score .big.hit { color: var(--m-ink); }
+.score .big.hit { color: var(--m-hi-ink); }
