@@ -17,6 +17,7 @@ use crate::core::fountain::{self, ElementKind, RenderOpts};
 use crate::core::limits;
 use crate::core::page::{render, Mode, Page};
 use crate::core::time;
+use crate::features::guests::{code_snapshot, day_of, drop_orphan_snapshots};
 
 /// Most comments one submit may carry.
 const MAX_BATCH: usize = 200;
@@ -80,6 +81,8 @@ struct GuestTpl {
     title: String,
     script_html: String,
     expires: String,
+    /// "Version N, as of MM-DD-YY" when the page is a frozen copy.
+    version_note: String,
     nav: Nav,
 }
 
@@ -100,7 +103,13 @@ async fn g_scripts_id_comment(
         let Some(pos) = ids.iter().position(|s| *s == id) else {
             return Err(PageError::not_found());
         };
-        let (title, body) = script_row(conn, id)?;
+        let (mut title, mut body) = script_row(conn, id)?;
+        let mut version_note = String::new();
+        if let Some(snap) = code_snapshot(conn, g.code_id, id)? {
+            version_note = format!("Version {}, as of {}", snap.version, snap.day);
+            title = snap.title;
+            body = snap.body;
+        }
         let expires: String = conn.query_row(
             "SELECT expires_at FROM guest_codes WHERE id = ?1",
             [g.code_id],
@@ -116,6 +125,7 @@ async fn g_scripts_id_comment(
             title,
             script_html: fountain::render_html(&fountain::parse(&body), RenderOpts { cues: false }),
             expires,
+            version_note,
             nav: Nav {
                 n: pos + 1,
                 of: ids.len(),
@@ -195,6 +205,15 @@ async fn submit(
             seen.push(c.script_id);
         }
         let tx = conn.transaction()?;
+        // The snapshot comes from the code's own link, never from the request.
+        let mut snaps: Vec<(i64, Option<i64>)> = Vec::new();
+        for c in &body.comments {
+            if snaps.iter().any(|(s, _)| *s == c.script_id) {
+                continue;
+            }
+            let snap = code_snapshot(&tx, g.code_id, c.script_id)?.map(|s| s.id);
+            snaps.push((c.script_id, snap));
+        }
         tx.execute(
             "INSERT INTO comment_sessions (guest_code_id, author, submitted_at) VALUES (?1, ?2, ?3)",
             (g.code_id, author, time::now_utc()),
@@ -202,9 +221,17 @@ async fn submit(
         let sid = tx.last_insert_rowid();
         for c in &body.comments {
             tx.execute(
-                "INSERT INTO comments (session_id, script_id, quote, start_offset, end_offset, text)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                (sid, c.script_id, &c.quote, c.start_offset, c.end_offset, &c.text),
+                "INSERT INTO comments (session_id, script_id, quote, start_offset, end_offset, text, snapshot_id)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                (
+                    sid,
+                    c.script_id,
+                    &c.quote,
+                    c.start_offset,
+                    c.end_offset,
+                    &c.text,
+                    snaps.iter().find(|(s, _)| *s == c.script_id).and_then(|(_, n)| *n),
+                ),
             )?;
         }
         tx.commit()?;
@@ -221,12 +248,20 @@ struct CommentRow {
     text: String,
     changed: bool,
     resolved: bool,
+    start: i64,
+    end: i64,
 }
 
 struct SessionGroup {
     label: String,
     count: usize,
     comments: Vec<CommentRow>,
+    /// "on version N (MM-DD-YY)", empty for a session with no snapshot.
+    version_note: String,
+    /// True when the live script is newer than the snapshot.
+    outdated: bool,
+    /// The snapshot rendered as HTML; empty for a session with no snapshot.
+    snapshot_html: String,
 }
 
 impl SessionGroup {
@@ -256,10 +291,16 @@ async fn sketch_scripts_id_comments(
 ) -> PageResult {
     let tpl = state.db.with(|conn| -> PageResult<OwnerTpl> {
         let (title, body) = script_row(conn, id)?;
+        let live_version: i64 =
+            conn.query_row("SELECT version FROM scripts WHERE id = ?1", [id], |r| {
+                r.get(0)
+            })?;
         let text = visible_text(&body);
         let mut st = conn.prepare(
-            "SELECT s.id, s.author, s.submitted_at, c.id, c.quote, c.text, c.resolved_at IS NOT NULL
+            "SELECT s.id, s.author, s.submitted_at, c.id, c.quote, c.text, c.resolved_at IS NOT NULL,
+                    c.start_offset, c.end_offset, c.snapshot_id, n.version, n.created_at, n.body
              FROM comments c JOIN comment_sessions s ON s.id = c.session_id
+             LEFT JOIN script_snapshots n ON n.id = c.snapshot_id
              WHERE c.script_id = ?1 ORDER BY s.submitted_at DESC, s.id DESC, c.id",
         )?;
         let rows = st.query_map([id], |r| {
@@ -273,15 +314,30 @@ async fn sketch_scripts_id_comments(
                     text: r.get(5)?,
                     changed: false,
                     resolved: r.get(6)?,
+                    start: r.get(7)?,
+                    end: r.get(8)?,
                 },
+                r.get::<_, Option<i64>>(9)?,
+                r.get::<_, Option<i64>>(10)?,
+                r.get::<_, Option<String>>(11)?,
+                r.get::<_, Option<String>>(12)?,
             ))
         })?;
         let mut groups: Vec<SessionGroup> = Vec::new();
         let mut last = None;
         for row in rows {
-            let (sid, author, at, mut c) = row?;
-            c.changed = !text.contains(&c.quote);
+            let (sid, author, at, mut c, snap_id, snap_version, snap_at, snap_body) = row?;
+            c.changed = snap_id.is_none() && !text.contains(&c.quote);
             if last != Some(sid) {
+                let (version_note, outdated, snapshot_html) = match (snap_version, snap_at, snap_body)
+                {
+                    (Some(v), Some(at), Some(b)) => (
+                        format!("on version {v} ({})", day_of(&at)),
+                        live_version > v,
+                        fountain::render_html(&fountain::parse(&b), RenderOpts { cues: false }),
+                    ),
+                    _ => (String::new(), false, String::new()),
+                };
                 last = Some(sid);
                 groups.push(SessionGroup {
                     label: format!(
@@ -291,6 +347,9 @@ async fn sketch_scripts_id_comments(
                     ),
                     count: 0,
                     comments: Vec::new(),
+                    version_note,
+                    outdated,
+                    snapshot_html,
                 });
             }
             let g = groups.last_mut().expect("group");
@@ -363,6 +422,7 @@ async fn remove(
                AND NOT EXISTS (SELECT 1 FROM comments WHERE session_id = ?1)",
             [sid],
         )?;
+        drop_orphan_snapshots(conn)?;
         Ok(())
     })?;
     Ok(Json(json!({ "ok": true })))

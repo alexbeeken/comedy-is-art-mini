@@ -7,8 +7,12 @@
   <details class="day">
     <summary><span>{{ g.label }}</span><span class="meta">{{ g.count }} {{ g.noun() }}</span></summary>
     <div>
+    {% if !g.version_note.is_empty() %}
+      <p class="meta">{{ g.version_note }}{% if g.outdated %} · Your script has changed since this version{% endif %}</p>
+      <div class="desk"><div class="page" data-snapshot>{{ g.snapshot_html|safe }}</div></div>
+    {% endif %}
     {% for c in g.comments %}
-      <div class="qa" data-row data-id="{{ c.id }}">
+      <div class="qa" data-row data-id="{{ c.id }}" data-start="{{ c.start }}" data-end="{{ c.end }}">
         <span class="meta">“{{ c.quote }}”{% if c.changed %} · text has changed{% endif %}{% if c.resolved %} · resolved{% endif %}</span>
         <button type="button" class="ans" data-reveal aria-expanded="false">{{ c.text }}</button>
         <div class="qs">

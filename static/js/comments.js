@@ -13,6 +13,13 @@
   /* ---------------------------------------------------------------- owner */
   var oc = $('oc-root');
   if (oc) {
+    /* Each session shows its snapshot with every comment's range highlighted. */
+    Array.prototype.forEach.call(document.querySelectorAll('[data-snapshot]'), function (snap) {
+      var rows = snap.closest('details').querySelectorAll('[data-start]');
+      Array.prototype.forEach.call(rows, function (row) {
+        highlightIn(snap, { id: row.dataset.id, start: Number(row.dataset.start), end: Number(row.dataset.end) });
+      });
+    });
     document.addEventListener('click', function (e) {
       var b = e.target.closest('[data-resolve], [data-delete]');
       if (!b) { return; }
@@ -59,8 +66,9 @@
   }
 
   /* Wraps the text in [start, end) of the page's text content in <mark> elements. */
-  function highlight(c) {
-    var walker = document.createTreeWalker(page, NodeFilter.SHOW_TEXT);
+  function highlight(c) { highlightIn(page, c); }
+  function highlightIn(root, c) {
+    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     var pos = 0, jobs = [], n;
     while ((n = walker.nextNode())) {
       var len = n.data.length, a = Math.max(c.start, pos), b = Math.min(c.end, pos + len);
