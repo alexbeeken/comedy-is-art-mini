@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block head %}<link rel="stylesheet" href="{{ page.asset("css/improv.css") }}">{% endblock %}
+{% block scripts %}<script defer src="{{ page.asset("js/improv.js") }}"></script>{% endblock %}
+{% block content %}
+<section class="improv" data-improv="suggestions" aria-labelledby="improv-title">
+  <h1 class="dt" id="improv-title">Suggestions</h1>
+  <p class="kicker">One prompt per category. Each category shuffles on its own. Nothing is saved.</p>
+  <div class="ctl">
+    <button type="button" class="btn primary big" data-shuffle-all>Shuffle all</button>
+  </div>
+  <ul class="sugg-list">
+    <li class="sugg-row" data-cat="locations">
+      <div><p class="label">Location</p><p class="sugg-value" data-value>Not drawn yet</p></div>
+      <button type="button" class="btn sm" data-shuffle>Shuffle</button>
+    </li>
+    <li class="sugg-row" data-cat="relationships">
+      <div><p class="label">Relationship</p><p class="sugg-value" data-value>Not drawn yet</p></div>
+      <button type="button" class="btn sm" data-shuffle>Shuffle</button>
+    </li>
+    <li class="sugg-row" data-cat="occupations">
+      <div><p class="label">Occupation</p><p class="sugg-value" data-value>Not drawn yet</p></div>
+      <button type="button" class="btn sm" data-shuffle>Shuffle</button>
+    </li>
+    <li class="sugg-row" data-cat="objects">
+      <div><p class="label">Object</p><p class="sugg-value" data-value>Not drawn yet</p></div>
+      <button type="button" class="btn sm" data-shuffle>Shuffle</button>
+    </li>
+    <li class="sugg-row" data-cat="emotions">
+      <div><p class="label">Emotion</p><p class="sugg-value" data-value>Not drawn yet</p></div>
+      <button type="button" class="btn sm" data-shuffle>Shuffle</button>
+    </li>
+    <li class="sugg-row" data-cat="first_lines">
+      <div><p class="label">First line</p><p class="sugg-value" data-value>Not drawn yet</p></div>
+      <button type="button" class="btn sm" data-shuffle>Shuffle</button>
+    </li>
+  </ul>
+</section>
+{% endblock %}

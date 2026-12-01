@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block head %}<link rel="stylesheet" href="{{ page.asset("css/improv.css") }}">{% endblock %}
+{% block scripts %}<script defer src="{{ page.asset("js/improv.js") }}"></script>{% endblock %}
+{% block content %}
+<section class="improv" data-improv="games" aria-labelledby="improv-title">
+  <h1 class="dt" id="improv-title">Games</h1>
+  <p class="kicker">One game at a time. Nothing is saved.</p>
+  <div class="card" data-card aria-live="polite">
+    <p class="meta">Press Shuffle to draw a game.</p>
+  </div>
+  <div class="ctl">
+    <button type="button" class="btn primary big" data-shuffle>Shuffle</button>
+    <span class="caption" data-left></span>
+  </div>
+  {% include "improv/_countdown.html" %}
+</section>
+{% endblock %}
