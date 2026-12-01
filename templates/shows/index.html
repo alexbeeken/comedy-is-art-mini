@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block head %}<link rel="stylesheet" href="{{ page.asset("css/shows.css") }}">{% endblock %}
+{% block scripts %}<script defer src="{{ page.asset("js/shows.js") }}"></script>{% endblock %}
+{% block content %}
+<div class="sk" id="shows">
+<h1 class="dt">Shows</h1>
+<form class="add" id="show-add">
+  <input class="field" id="show-name" name="name" data-max="{{ max }}" maxlength="{{ max }}" placeholder="New show name…" aria-label="Show name" autocomplete="off">
+  <input class="field date" id="show-day" type="date" aria-label="Show date, optional">
+  <button class="btn primary" type="submit">Create show</button>
+</form>
+<p class="meta" id="show-error" role="alert" hidden></p>
+{% for s in shows %}
+<div class="show" data-show="{{ s.id }}" data-name="{{ s.name }}" data-day="{{ s.day }}">
+  <p class="kicker">Show{% if !s.day_text.is_empty() %} · {{ s.day_text }}{% endif %}</p>
+  <h4>{{ s.name }}</h4>
+  <div class="run">
+  {% for l in s.lines %}
+    <div class="line" draggable="true" data-script="{{ l.id }}"><span class="n">{{ l.n }}</span><span>{{ l.title }}<small>{{ l.stage }}</small></span><span class="len">{{ l.pages }} page{% if l.pages != 1 %}s{% endif %}</span><button type="button" class="linkbtn" data-remove>Remove</button></div>
+  {% endfor %}
+    <div class="tot"><span></span><span>Running time, about {{ s.total }} minute{% if s.total != 1 %}s{% endif %}</span><span class="len">{{ s.total }} page{% if s.total != 1 %}s{% endif %}</span><span></span></div>
+  </div>
+  <div class="srow">
+    {% if !s.options.is_empty() %}
+    <select class="field" data-add-select aria-label="Add a script to {{ s.name }}">
+      <option value="">Add a script…</option>
+      {% for o in s.options %}<option value="{{ o.0 }}">{{ o.1 }}</option>{% endfor %}
+    </select>
+    <button type="button" class="btn sm" data-add>Add</button>
+    {% endif %}
+    <a class="btn sm" href="/sketch/shows/{{ s.id }}/tech">Tech view</a>
+    <button type="button" class="linkbtn" data-rename>Rename or change date</button>
+    <button type="button" class="linkbtn" data-delete>Delete show</button>
+  </div>
+</div>
+{% endfor %}
+<p class="kicker">Not in a show yet: {{ unplaced }} script{% if unplaced != 1 %}s{% endif %}</p>
+</div>
+{% endblock %}
