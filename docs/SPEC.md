@@ -1,0 +1,258 @@
+# Comedy is Art — build spec
+
+Single-user, self-hosted comedy writing practice app. Rust + SQLite, built for a Raspberry Pi Zero 2 W running DietPi next to other programs. Text and JSON only. License: AGPL-3.0.
+
+The approved designs are in [`docs/design/index.html`](design/index.html) (open it in a browser; several frames are working prototypes). Section anchors: `#signin #home #questions #modes #standup #sketch #cues #tech #memorizer #guests #casting #timer #calendar #limits`. The CSS in that file (the `--m-*` tokens and the `.app` frame rules) is the source for the app's look, called **Lagom**. When this spec and the design disagree, this spec wins.
+
+## 1. Principles
+
+- Comedy is a daily practice. The app opens on Home, which shows today's two tasks.
+- Everything is dated. Dates display as `MM-DD-YY` (`12-01-26`). An unnamed note is shown as its date.
+- Minimal, blog-like, light theme. White page, black text, hairlines, blue (`#0058A3`) for links and active items, yellow (`#FFDB00`) only for things worth marking (stickies use pale yellow `#FFF1A0`, sketch stickies pale blue `#DCEBFA`).
+- Left navigation on every owner page. Phone: nav folds to a top bar.
+- **Collapsed-list rule:** any page that is only a log or list (notes, question log, timer history, archive, comment sessions) renders as date groups using `<details class="day">`, closed by default, with a count in the summary. Pages you act on (boards, Home) stay open.
+- Row actions on log entries are hidden until the entry text is clicked.
+- Light footprint: no Node, no bundler, no JS framework, no background workers except where stated.
+
+## 2. Stack
+
+- Rust stable, edition 2021. Binary name `comedy`, crate `comedy-is-art`.
+- `axum` on a **current-thread** `tokio` runtime. `rusqlite` with `bundled` SQLite, WAL mode, `foreign_keys=ON`.
+- `askama` templates compiled into the binary. Static files embedded with `rust-embed` and served at `/static/…` with long cache headers and a build hash query string.
+- Plain JavaScript files loaded with `<script defer>`. No inline scripts or styles (CSP forbids them).
+- `chrono` for time. Timestamps are UTC ISO-8601 text (`2026-12-01T19:20:00Z`). `day` columns are local-date text `YYYY-MM-DD` from `core::time::today()`.
+- Targets: `aarch64-unknown-linux-gnu` (primary, DietPi 64-bit) and `armv7-unknown-linux-gnueabihf`. Never require system OpenSSL; use rustls or pure-Rust crypto.
+- Memory target: under ~20 MB resident. Avoid large in-memory caches.
+
+### Configuration (environment variables)
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `COMEDY_DATA_DIR` | `./data` | Holds `comedy.db` and `secret.key` (both created `0600`) |
+| `COMEDY_BIND` | `127.0.0.1:8087` | Listen address. Stays on localhost behind Caddy |
+| `COMEDY_PUBLIC_URL` | `http://localhost:8087` | Public origin. Drives `Secure` cookies, WebAuthn rpId, OAuth redirect |
+
+## 3. Repo layout and the parallel-work rules
+
+```
+Cargo.toml
+migrations/001_core.sql            full schema below
+migrations/1NN_<feature>.sql       one reserved file per feature (starts as a comment)
+seeds/                             questions.txt, improv.json
+src/main.rs                        CLI (serve | reset-code), startup
+src/app.rs                         AppState, router assembly, middleware
+src/core/                          db, time, auth extractors, page, activity, limits, error, testing
+src/features/<feature>/mod.rs      pub fn router() -> Router<AppState>
+templates/base.html                layout: nav, mode picker, timer slot
+templates/<feature>/*.html
+static/css/base.css                Lagom tokens + shared components
+static/css/<feature>.css
+static/js/core.js                  window.CIA helpers
+static/js/<feature>.js
+tests/<feature>.rs                 integration tests
+docs/
+```
+
+Feature modules: `auth, settings, home, questions, notes, tape, calendar, google, timer, standup, pitches, scripts, editor, shows, guests, comments, memorizer, improv, sets, archive, portfolio`.
+
+**Rules that keep parallel work from colliding. Follow them exactly.**
+
+1. A feature issue edits only: its `src/features/<feature>/`, `templates/<feature>/`, `static/css/<feature>.css`, `static/js/<feature>.js`, `tests/<feature>.rs`, its reserved migration file, and any seed file the issue names.
+2. Do not edit `Cargo.toml`, `Cargo.lock`, `src/app.rs`, `src/core/**`, `templates/base.html`, `static/css/base.css`, `static/js/core.js` or `migrations/001_core.sql` unless the issue says you own them. If you need a change there, make the smallest possible one and call it out at the top of the PR description.
+3. Every dependency a feature needs should already be in `Cargo.toml`. If one is missing, add it and say so in the PR.
+4. Every module, route and nav link already exists as a stub. Replace the stub; do not rename routes.
+5. Schema is fixed in `001_core.sql`. A feature that needs more tables puts them in its reserved migration file.
+
+## 4. HTTP conventions
+
+- HTML pages at the routes in section 7. JSON APIs under `/api/<feature>/…`. HTML fragments for modals under the feature's page prefix, ending in `/modal`.
+- JSON errors: `{"error":"human sentence"}` with 400/401/403/404/409/422. Validation failures are 422.
+- **Auth (default deny).** Every handler takes one of the extractors from `core::auth`:
+  - `Owner` — a valid owner session. Otherwise redirect to `/signin` (pages) or 401 (API).
+  - `Viewer` — `Viewer::Owner` or `Viewer::Guest(GuestCtx { code_id, kind })` where kind is `Tech | Cowriter | Cast`.
+  - `Public` — only for `/signin`, `/setup`, `/static`, `/healthz`.
+  - Script and show access for guests always goes through `core::auth::access` (`can_read_script`, `can_read_show`, `scripts_for_guest`). Never hand-roll a guest check.
+- **Sessions.** Cookie `cia_session` = 32 random bytes, base64url. DB stores only SHA-256 of it. `HttpOnly; SameSite=Lax; Path=/; Secure` when the public URL is https. Owner sessions last 30 days. Guest sessions end when their code expires or is revoked.
+- **CSRF.** Middleware rejects any non-GET/HEAD request whose `Origin` (or, if absent, `Sec-Fetch-Site`) is not same-origin. `CIA.api()` also sends `X-CIA: 1`, which the middleware requires on `/api/*`.
+- **Security headers** on every response: `Content-Security-Policy: default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`. Only the tape page widens CSP (YouTube).
+- Never log secrets, codes, tokens or cookie values.
+
+## 5. Front-end conventions
+
+`templates/base.html` gives every owner page: left nav, mode picker where the site title was, timer slot at the bottom of the nav, a `content` block, and `head`/`scripts` blocks for feature CSS/JS. Guest pages use `templates/guest_base.html`: a slim top bar, no nav.
+
+Every page template takes a `page: Page` (`core::page`) carrying the mode and the active nav item.
+
+**Modes.** `standup | sketch | improv`. The picker switches mode and remembers it in the `cia_mode` cookie. Mode nav:
+
+- Stand-up: Ideas `/standup/ideas`, Board `/standup/board`, Sets `/standup/sets`, Archive `/standup/archive`
+- Sketch: Pitches `/sketch/pitches`, Scripts `/sketch/scripts`, Shows `/sketch/shows`, Portfolio `/sketch/portfolio`, Guest codes `/sketch/guests`, Archive `/sketch/archive`
+- Improv: Games `/improv/games`, Warm-ups `/improv/warmups`, Suggestions `/improv/suggestions`
+- Every mode: Home `/`, Questions `/questions`, Notes `/notes`, Tape `/tape`, Calendar `/calendar`. Settings `/settings` is a small link under the timer.
+
+**Shared CSS components** in `base.css` (class names match the design file): `.btn`, `.btn.primary`, `.seg`, `.field`, `.sticky`, `.badge`, `.board`/`.col`, `.wall`, `.modal` (on `<dialog>`), `details.day`, `.banner`, `.tag`, `.meta`, `.sec`, `.track`, `.dt` (big date heading), `.kicker`.
+
+**`window.CIA` helpers** in `core.js`:
+
+- `CIA.api(method, url, body?)` → parsed JSON; throws `Error(message)` on non-2xx.
+- `CIA.openModal(url)` → fetches an HTML fragment into the shared `<dialog id="modal">`, returns the dialog. `CIA.closeModal()`. Dispatches `cia:modal-closed` on `document`.
+- `CIA.board(rootEl, { onMove(id, toCol, beforeId|null) })` → pointer-based drag and drop for `.sticky[data-id]` inside `.col[data-col]`, plus a "Move to" menu on each sticky for touch and keyboard.
+- `CIA.autosave(fn, ms = 3000)` → debounced saver that updates a `[data-save-status]` element with `Editing…` / `Saved HH:MM` / `Could not save, retrying`.
+- `CIA.counter(inputEl, max)` → shows `n / max` near the limit and enforces `maxlength`.
+- `CIA.fmtDay('2026-12-01')` → `12-01-26`.
+
+**Activity log.** When a feature changes something the calendar should mention, call `core::activity::log(conn, kind, ref_id)`. It is idempotent per `(day, kind, ref_id)`. Kinds: `sticky_added, joke_tightened, pitch_added, script_started, script_edited, script_finalized, answer_saved, note_added, tape_note_added, memorized`.
+
+## 6. Data model (`migrations/001_core.sql`)
+
+All tables `STRICT`. `id INTEGER PRIMARY KEY`. `created_at`/`updated_at` are UTC text. Text limits are enforced by `CHECK(length(col) <= N)`.
+
+```
+settings(key PK, value)                         -- daily_goal_minutes ('30'|'60'), setup_done, question_cycle_started_at, …
+auth_owner(id=1, code_hash BLOB, created_at)
+passkeys(id, credential_id BLOB UNIQUE, public_key BLOB, sign_count, label<=60, created_at, last_used_at)
+sessions(token_hash BLOB PK, role 'owner'|'tech'|'cowriter'|'cast', guest_code_id→guest_codes CASCADE NULL,
+         created_at, expires_at, last_seen_at)
+guest_codes(id, kind 'tech'|'cowriter'|'cast', code_hash BLOB UNIQUE, label<=60 NULL, show_id→shows CASCADE NULL,
+            created_at, expires_at, revoked_at NULL, last_used_at NULL)
+guest_code_scripts(guest_code_id→guest_codes CASCADE, script_id→scripts CASCADE, part<=255 NULL, PK(both))
+            -- cowriter: the hand-picked scripts. cast: the default part per script.
+secrets(name PK, nonce BLOB, ciphertext BLOB)   -- encrypted with data/secret.key
+
+stickies(id, kind 'observation'|'joke', col 'observation'|'joke'|'tightened'|'done', text<=500, position REAL,
+         day, created_at, updated_at, archived_at NULL, source_answer_id→answers SET NULL NULL)
+sticky_versions(id, sticky_id→stickies CASCADE, day, text<=500, word_count, created_at, UNIQUE(sticky_id, day))
+sets(id, name<=255, created_at)
+set_items(set_id→sets CASCADE, sticky_id→stickies CASCADE, position REAL, PK(both))
+
+pitches(id, text<=255, col 'ideas'|'legs'|'ready', position REAL, day, created_at, updated_at, archived_at NULL,
+        source_answer_id→answers SET NULL NULL)
+scripts(id, pitch_id→pitches SET NULL NULL, title<=255, body<=100000 DEFAULT '', stage 'first'|'middle'|'final',
+        position REAL, version INTEGER DEFAULT 1, first_draft_day, finalized_day NULL, in_portfolio 0|1,
+        created_at, updated_at, archived_at NULL)
+script_days(script_id→scripts CASCADE, day, PK(both))    -- the day-counter badge
+shows(id, name<=255, show_day NULL, created_at)
+show_scripts(show_id→shows CASCADE, script_id→scripts CASCADE, position REAL, PK(both))
+comment_sessions(id, guest_code_id→guest_codes SET NULL NULL, author<=60 NULL, submitted_at)
+comments(id, session_id→comment_sessions CASCADE, script_id→scripts CASCADE, quote<=1000, start_offset, end_offset,
+         text<=255, resolved_at NULL)
+memorizer_progress(script_id→scripts CASCADE, part<=255, target INTEGER, chunk INTEGER, updated_at, PK(script_id, part))
+
+questions(id, text<=255 UNIQUE, builtin 0|1, retired_at NULL, created_at)
+answers(id, question_id→questions SET NULL NULL, question_text<=255, text<=255, day, created_at,
+        promoted_to 'observation'|'idea' NULL, sticky_id→stickies SET NULL NULL, pitch_id→pitches SET NULL NULL)
+
+timer_sessions(id, day, started_at, ended_at NULL, last_heartbeat_at, focus 'standup'|'sketch'|'improv'|'none', seconds NULL)
+events(id, day, kind 'performance'|'practice', title<=255, minutes NULL, focus, notes<=2000 DEFAULT '', planned 0|1,
+       start_time NULL, created_at, updated_at)
+routine(id, weekday 0-6 (0=Sunday), start_time NULL, title<=255, minutes, focus, created_at)
+activity(id, day, at, kind, ref_id NULL, UNIQUE(day, kind, ref_id))
+
+folders(id, name<=255, parent_id→folders CASCADE NULL)
+notes(id, day, title<=255 NULL, body<=20000, folder_id→folders SET NULL NULL, created_at, updated_at)
+tags(id, name<=60 UNIQUE)
+note_tags(note_id→notes CASCADE, tag_id→tags CASCADE, PK(both))
+notes_fts  -- FTS5 over notes(title, body) kept in sync by triggers
+
+tapes(id, youtube_id, title<=255, day, created_at)
+tape_notes(id, tape_id→tapes CASCADE, seconds INTEGER, text<=1000, created_at, updated_at)
+```
+
+## 7. Features
+
+Each heading names the module and the design anchor.
+
+### auth + settings (`#signin`)
+- **First run.** With no `auth_owner` row, every route redirects to `/setup`. At startup the app generates a 12-digit setup code (shown as `4821-7390-1166`), keeps only its hash in memory, and prints it to stdout/journal: `Setup code: … (valid 15 minutes)`. It is single use, expires after 15 minutes (a restart makes a new one), and attempts are rate limited.
+- Entering it creates the owner: generate the **long code** `cia_` + 43 base62 chars (256 bits), store SHA-256, show it once, offer "Add a passkey". After setup `/setup` returns 404 forever.
+- **Sign-in page**: "Sign in with a passkey" button, and a single field that accepts the long code *or a guest code*. Owner → `/`. Guest → `/g`.
+- Compare hashes in constant time (`subtle`). Rate limit failures per IP (in memory): 5 free, then exponential backoff to 15 min. Behind Caddy the client IP is the last `X-Forwarded-For` entry; trust it only when the peer is loopback.
+- **Passkeys** (WebAuthn, ES256): register from Settings, many per owner, labelled, removable. Sign-in is discoverable-credential, user verification preferred. rpId = host of `COMEDY_PUBLIC_URL`. The long code keeps working.
+- `comedy reset-code` (CLI, run on the Pi): replaces the long code, prints the new one, deletes all owner sessions.
+- **Settings** `/settings`: daily goal (30/60), passkeys, "Sign out everywhere", link to `/settings/google`.
+
+### home (`#home`)
+Date heading; two tasks with progress bars (write `daily_goal_minutes` across all focuses; answer 3 questions) that tick themselves; stats (streak = consecutive days with both tasks done, last 7 days, this month, days at goal); last-7-days bars coloured by focus; in-progress counts for stand-up and sketch.
+
+### questions (`#questions`)
+One random active question at a time; answer box (255, counter); three saves: observation (creates a `stickies` row, kind+col `observation`), idea (creates a `pitches` row, col `ideas`), just log. All save an `answers` row. "Different question" swaps without counting. No repeats until every active question has been answered since `question_cycle_started_at`. Log below: date groups, closed; click an answer to reveal "Make it an observation / sketch idea" on logged ones. Manage list: add own questions, retire. Seed from `seeds/questions.txt`.
+
+### timer (`#timer`)
+Sidebar widget on every page showing today's total against the goal; click opens a panel with Start/Stop and focus (Stand-up, Sketch, Improv, No focus; default = current mode). One running session at most; state lives on the server so navigation never resets it. The page heartbeats every 60 s; a running session with no heartbeat for 5 minutes is closed at its last heartbeat. Changing focus ends the session and starts another. At goal: clock turns yellow, tab title changes, optional sound. API: `GET /api/timer`, `POST /api/timer/{start,stop,heartbeat,focus}`.
+
+### calendar (`#calendar`)
+Month grid, week starts Sunday. Per day: stacked bar of minutes by focus (stand-up `#FFDB00`, sketch `#0058A3`, improv `#2E8B62`, none `#BDBDBD`), bold day number at goal, performances and planned items beneath (planned = dotted edge). Click a day: sessions list and "what you touched" (aggregated from `activity`). "Log practice" and "Log a performance" forms write `events`; items can be planned ahead. `routine` rows appear as planned items on their weekday from today forward.
+
+### google
+One-way push into a calendar the app creates (scope `https://www.googleapis.com/auth/calendar.app.created`). The installer pastes their own OAuth client id/secret at `/settings/google`; secret and refresh token are stored only via `secrets` (ChaCha20-Poly1305, key in `data/secret.key`). Pushes: planned items and performances as events, routine as weekly recurring events, and one summary event per day for timer totals ("Wrote 42 min"). A small queue table with retry; run on a timer inside the process, never blocking requests. Uses `ureq` + rustls.
+
+### notes
+Capture box adds a small dated note to today. List is date groups (today open, the rest closed). Notes may have a title, folder and tags; untitled notes show as their date. Full-text search via `notes_fts`.
+
+### tape
+Paste a YouTube link → tape page with the embedded player (`youtube-nocookie.com`, IFrame API) and a notes column that follows playback. One key pauses and stamps a note at the current second; clicking a note seeks. Store only the video id and text.
+
+### improv
+Three pages, each a shuffle button over a deck from `seeds/improv.json` plus an optional countdown. Nothing saved.
+
+### standup (`#standup`)
+- **Ideas** `/standup/ideas`: wall for a day (`?day=`, default today): switch Observation|Joke (sticky), input (255), grid of stickies newest first, count toward 100.
+- **Board** `/standup/board`: columns Observation, Joke, Tightened, Set / Backlog (`done`). Same stickies as the wall. Drag between columns (`CIA.board`).
+- **Limits**: 255 while in Observation, 500 from Joke on. Moving back keeps longer text but blocks adding.
+- **Cut/edit modal** (`/standup/stickies/{id}/modal`): opens from a sticky in Joke or later. Cut mode: click words to strike/restore; live count, % cut, seconds at 150 wpm, goal = half the starting count (yellow when reached). Edit mode: textarea. Toggle freely; Undo; Start over. Autosaves (3 s) the kept text to the sticky and upserts today's `sticky_versions` row. Close, or "Close and move to Tightened". Observation stickies open a plain edit box.
+
+### pitches (`#sketch`)
+Board with columns Ideas, Legs, Ready; add box (255); drag. A Ready pitch has "Start first draft": creates a `scripts` row (title = pitch text, stage `first`, `first_draft_day` = today) and logs `script_started`.
+
+### scripts (`#sketch`)
+Board with columns First draft, Middle draft, Finalized. Sticky = title, started/finalized date, page count, and a badge "N days" = count of `script_days`. Clicking a sticky calls `CIA.openModal('/sketch/scripts/{id}/modal')` (served by `editor`). Moving to Finalized sets `finalized_day`; moving out clears it. Finalized stickies offer "Memorize" (`/sketch/scripts/{id}/memorize`) and "Add to portfolio".
+
+### editor (`#sketch`, `#cues`)
+- Modal fragment with the script editor: Courier page, one block per line, each block typed as scene / action / character / dialogue / parenthetical / transition / cue. Type is inferred by Fountain rules and can be forced with Tab (cycles) or the type row; Enter picks the natural next type. Body is saved as **Fountain** text; forced types use Fountain's forced markers. Cues are stored as `[[CUE: text]]` on their own line, numbered by order.
+- `PUT /api/scripts/{id}` `{body, title, base_version}` → bumps `version`, inserts today into `script_days` (unless finalized), logs `script_edited`. Autosave 3 s after the last change; on failure keep text in `sessionStorage` and retry.
+- **Full screen**: same element expanded to the viewport; Exit button or Esc returns to the modal. No navigation.
+- **Cues**: drag the cue chip between lines, then type a description (255). Drag to move. Phone: "Add cue here".
+- **Print** `/sketch/scripts/{id}/print` (with/without cues): 12 pt Courier, standard margins, title page, page numbers, `break-inside: avoid` on speeches. **Export** `/sketch/scripts/{id}/export.fountain`.
+- "Comments (n)" link to `/sketch/scripts/{id}/comments`.
+
+### fountain (`src/core/fountain.rs`, owned by its own issue)
+`parse(&str) -> Vec<Element>`, `parts(&str) -> Vec<String>` (distinct character labels above dialogue; normalise by trim, uppercase, and stripping one trailing `(…)`; otherwise exact), `dialogue(&str) -> Vec<Line{part,text}>` (spoken text only: no headings, action, parentheticals, transitions or cues), `paginate(&[Element]) -> Vec<Page>` (about 55 lines a page), `page_count`, `render_html(&[Element], RenderOpts{cues})` (escaped; classes match the editor CSS).
+
+### shows (`#sketch`, `#tech`)
+Shows page: create a show (name, date), add scripts, drag to reorder; each line shows the script's stage and pages; total pages ≈ minutes. **Tech view** `/sketch/shows/{id}/tech` (owner) and `/g/shows/{id}/tech` (tech guest, finalized scripts only): one script page at a time via `fountain::paginate`, cues marked, prev/next (buttons and arrow keys), sketch N of M. Polls `GET /api/shows/{id}/versions` every 30 s; if a script's `version` changed, show the yellow "edited since you opened it — Refresh" bar. No live update.
+
+### guests (`#guests`, `#casting`)
+`/sketch/guests`: create and revoke guest codes. Code = `cg_` + 40 base62 chars, shown once, only its hash stored.
+- **Tech**: 30 days, one show, finalized scripts only; read scripts, tech view.
+- **Cowriter**: 1 day, hand-picked scripts (any stage); read, comment.
+- **Cast**: 30 days, one show, finalized scripts only; read, memorizer. Optional name and a default part per script, chosen from `fountain::parts` of each script.
+Revoking deletes the code's sessions. Guest home `/g` lists what the guest may open; `/g/scripts/{id}` is a read-only rendering. Guests never receive owner pages.
+
+### comments (`#guests`)
+Cowriter page `/g/scripts/{id}/comment`: warning banner (exact text: "Comments will be lost forever if you close the page without submitting. Refreshing is ok."), optional name, select text → comment (255) attached to the highlight, list of own comments with Delete, bottom bar Submit / Start over / Cancel. Unsent comments live in `sessionStorage`. Submit posts the batch as one `comment_sessions` row; submitted comments are final for the guest. Cowriters never see anyone else's comments. Owner page `/sketch/scripts/{id}/comments`: sessions as collapsed groups ("Sam · 12-01-26 14:10 · 2 comments", or "(anonymous)"), each comment with its quote; same name twice = two sessions. Owner can resolve or delete.
+
+### memorizer (`#memorizer`)
+For one finalized script and one part. Uses `fountain::dialogue` (spoken lines only). Owner: `/sketch/scripts/{id}/memorize`, progress in `memorizer_progress`. Cast guest: `/g/scripts/{id}/memorize`, default part from `guest_code_scripts.part`, progress in `localStorage`. The design prototype's script is the reference for behaviour:
+- Pyramid: learn my line 1; restart from the chunk start through line 2; and so on.
+- **Text mode**: others' lines shown, click Next. My lines: type from memory (must be non-empty, never checked), then the real line is revealed. A brand-new line is shown first with "Hide it and try". At the newest line: **Have it** (add next line, restart run), **Don't have it** (restart same run), **Practice again** (repeat only this line from its cue).
+- **Spoken mode**: `speechSynthesis` reads others' lines and advances by itself; my lines show the text and wait in silence (2 s + 70 ms per character), then advance automatically or on click (toggle). Stops at the newest line for the same three choices.
+- "Start a chunk at this line" / "Chunk from the top" change where restarts go back to.
+- Log `memorized` once per day per script.
+
+### later (`sets`, `archive`, `portfolio`, dark theme)
+Sets: ordered sets of tightened jokes with running time. Archive: archived stickies and pitches, date groups, restore. Portfolio: finalized scripts flagged `in_portfolio`. Dark theme via `prefers-color-scheme`.
+
+## 8. Text limits
+
+Enforce in three places: `maxlength`/`CIA.counter` in the browser, validation in the handler (422), `CHECK` in the schema. Question 255, answer 255, observation/idea sticky 255, joke 500, pitch 255, cue 255, comment 255, script 100,000 (no counter shown). Use `core::limits` constants.
+
+## 9. Testing and definition of done
+
+- Integration tests in `tests/<feature>.rs` using `core::testing` (`TestApp::new()` → temp DB; `.owner()` and `.guest(kind, …)` give authenticated clients). Cover the happy path, each validation limit, and that every route rejects an unauthenticated request and the wrong role.
+- `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` all pass. CI runs the same.
+- Pages work at 400 px wide and with keyboard only. No inline JS or CSS.
+- One branch per issue named `issue-<n>-<slug>`, one PR whose description starts with `Closes #<n>`, lists anything touched outside the owned files, and says what was and was not verified.
+
+## 10. Deployment
+
+One binary, one systemd unit (`comedy.service`, runs as its own user, `MemoryMax`, hardening flags), one Caddy snippet (reverse proxy + automatic HTTPS). Release builds for both targets come from GitHub Actions. The install guide's order: install → run setup on the home network using the setup code from `journalctl -u comedy` → then expose through Caddy. Backups: `comedy backup <file>` using SQLite's online backup.
