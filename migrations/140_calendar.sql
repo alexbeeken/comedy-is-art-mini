@@ -1,0 +1,2 @@
+-- Reserved for the calendar feature. Put any extra tables or indexes here.
+-- A file containing only comments is skipped and not marked applied.

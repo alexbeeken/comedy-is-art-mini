@@ -1,0 +1,8 @@
+/target
+/data
+*.db
+*.db-shm
+*.db-wal
+secret.key
+.DS_Store
+.claude/

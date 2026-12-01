@@ -1,0 +1,49 @@
+{#- Owner layout. A feature page template:
+      {% extends "base.html" %}
+      {% block head %}<link rel="stylesheet" href="{{ page.asset("css/notes.css") }}">{% endblock %}
+      {% block scripts %}<script defer src="{{ page.asset("js/notes.js") }}"></script>{% endblock %}
+      {% block content %}...{% endblock %}
+    and its struct has a `page: Page` field (core::page). No inline JS or CSS. -#}
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ page.title }} · Comedy is Art</title>
+<link rel="stylesheet" href="{{ page.asset("css/base.css") }}">
+<link rel="stylesheet" href="{{ page.asset("css/timer.css") }}">
+{% block head %}{% endblock %}
+<script defer src="{{ page.asset("js/core.js") }}"></script>
+<script defer src="{{ page.asset("js/timer.js") }}"></script>
+{% block scripts %}{% endblock %}
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="app" data-mode="{{ page.mode.as_str() }}">
+  <nav class="side" aria-label="Main">
+    <details class="modes">
+      <summary class="picker"><span>{{ page.mode.label() }}</span><span aria-hidden="true">▾</span></summary>
+      <div class="menu">
+        {% for m in page.modes() %}
+        <a href="/mode/{{ m.as_str() }}"{% if m == page.mode %} class="cur" aria-current="true"{% endif %}><span>{{ m.label() }}</span><span aria-hidden="true">{% if m == page.mode %}✓{% endif %}</span></a>
+        {% endfor %}
+      </div>
+    </details>
+    {% for item in page.mode_nav() %}
+    <a href="{{ item.href }}"{% if page.is_active(item.href) %} class="on" aria-current="page"{% endif %}>{{ item.label }}</a>
+    {% endfor %}
+    <span class="sub">Every mode</span>
+    {% for item in page.shared_nav() %}
+    <a href="{{ item.href }}"{% if page.is_active(item.href) %} class="on" aria-current="page"{% endif %}>{{ item.label }}</a>
+    {% endfor %}
+    <span class="sub">Writing timer</span>
+    <div id="timer-slot" data-mode="{{ page.mode.as_str() }}" data-goal="{{ page.goal_minutes }}"></div>
+    <a href="/settings" class="settings{% if page.is_active("/settings") %} on{% endif %}"{% if page.is_active("/settings") %} aria-current="page"{% endif %}>Settings</a>
+  </nav>
+  <main class="post" id="main">
+{% block content %}{% endblock %}
+  </main>
+</div>
+<dialog id="modal" class="modal" aria-label="Dialog"></dialog>
+</body>
+</html>

@@ -1,0 +1,48 @@
+# Core API quick reference for feature work
+
+Read this with `docs/SPEC.md`. It lists what the scaffold already gives you. Open the files for exact signatures.
+
+## Handlers and pages (`core::page`, `core::error`)
+
+```rust
+async fn page(_: Owner, page: Page) -> PageResult {
+    render(&Tpl { page: page.at("/notes", "Notes") /* route, title */ })
+}
+```
+
+- `Page` is an extractor with `mode`, `active`, `title`, `goal_minutes` and `page.asset("css/x.css")` (cache-busted URL).
+- Templates: `{% extends "base.html" %}` with blocks `head`, `content`, `scripts`; the struct needs `page: Page`. Guest pages extend `guest_base.html` (extra block `bar`).
+- `render(&impl Template) -> PageResult`. Errors: `ApiError` / `PageError` with `bad_request, unauthorized, forbidden, not_found, conflict, invalid (422), internal`; both convert from `rusqlite::Error` (no rows → 404). Result types `ApiResult<T>`, `PageResult`.
+- Replace the stub helpers (`not_built…`) in your module; unbuilt APIs currently return 501.
+
+## Auth (`core::auth`)
+
+- Extractors: `Owner`, `Public`, `Viewer` (`Viewer::Owner` | `Viewer::Guest(GuestCtx { code_id, kind })`, `GuestKind::{Tech, Cowriter, Cast}`). A guest hitting an owner page is redirected to `/g`; an owner API returns 403.
+- `hash_token`, `new_token(prefix, len)`, `new_session_token`, `hashes_equal` (constant time), `create_session(conn, viewer) -> token`, `delete_sessions(conn, SessionScope::{Token, AllOwner, GuestCode(id)})`, `session_cookie`, `clear_session_cookie`, `client_ip`.
+- Guest access: `access::can_read_script`, `access::can_read_show`, `access::scripts_for_guest`. Archived scripts are hidden from guests.
+
+## Data (`core::db`, `core::time`, `core::limits`, `core::activity`)
+
+- `state.db.with(|conn| …)`.
+- `time::today()`, `now_utc()`, `fmt_day()` (`MM-DD-YY`), `parse_day`, `parse_utc`, `fmt_utc`.
+- `limits::` constants plus `max_len(field, value, max)` and `required(field, value, max)` → `Result<(), ApiError>`.
+- `activity::log(conn, Kind, Option<ref_id>)`.
+
+## Tests (`core::testing`)
+
+- `TestApp::new()` (has an owner) / `TestApp::empty()` (no owner). Clients: `.anon()`, `.owner()`, `.guest(kind, Option<show_id>, &[script_ids])`.
+- Fixtures: `.add_script(title, stage, body)`, `.add_show(name, &[ids])`, `.guest_code(kind, show, scripts, expires_at)`, `.db()`.
+- `Client`: `.get(path)`, `.post_form(path, &[(k, v)])`, `.api(Method, path, Option<Value>)` (sends `Origin` and `X-CIA` like `CIA.api`). Responses: `status`, `.json()`, `.location()`, `.header()`, `.redirects_to()`, `.is_denied()`.
+- `TestApp` runs startup hooks, so a hook must not spawn tasks unless a tokio runtime is present.
+
+## Front-end rules forced by the CSP
+
+- No inline `<script>`, no `style=""` attributes. Progress bars take `data-w="62"` (percent).
+- Board stickies are `div.sticky[data-id]` inside `.col[data-col]`, never `<button>` (`CIA.board` adds a "Move to" control inside each).
+- `core.js` auto-wires: `data-modal="url"` (opens the shared `<dialog id="modal">`), `[data-close]`, `[data-reveal]` inside `[data-row]` (click a row to show its actions), `data-max="255"` (counter). Events on `document`: `cia:modal-opened`, `cia:modal-closed`.
+- Fonts are system fallbacks; no web fonts.
+- `X-CIA: 1` is required on non-GET `/api/*`; use `CIA.api`.
+
+## Routes that belong to core
+
+`/mode/{mode}` (sets `cia_mode`, redirects), `/healthz`, `/static/*`, and in debug builds only `/dev/signin`.
