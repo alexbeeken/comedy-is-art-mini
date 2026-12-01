@@ -1,0 +1,12 @@
+<div class="sticky" data-id="{{ c.id }}" data-stage="{{ c.stage }}" tabindex="0" role="button" aria-label="Open {{ c.title }}">
+  <span class="badge">{{ c.badge() }}</span>
+  <span class="s-title">{{ c.title }}</span>
+  <small>{{ c.date_label }} · {{ c.pages_label() }}</small>
+  {% if c.is_final() %}
+  <div class="s-actions">
+    <a class="btn" href="/sketch/scripts/{{ c.id }}/memorize">Memorize</a>
+    <label class="s-port"><input type="checkbox" data-portfolio{% if c.in_portfolio %} checked{% endif %}> In portfolio</label>
+  </div>
+  {% endif %}
+  <div class="s-actions"><button type="button" class="btn" data-archive>Archive</button></div>
+</div>

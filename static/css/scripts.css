@@ -1,0 +1,7 @@
+.s-new { display: flex; gap: 8px; margin: 0 0 18px; max-width: 520px; }
+.s-new .field { flex: 1; min-width: 0; }
+.sk .sticky[data-id] { padding-top: 14px; }
+.sk .s-title { overflow-wrap: anywhere; }
+.s-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 0.75rem; }
+.s-actions .btn { font-size: 0.72rem; padding: 2px 8px; }
+.s-port { display: inline-flex; gap: 4px; align-items: center; cursor: pointer; }
