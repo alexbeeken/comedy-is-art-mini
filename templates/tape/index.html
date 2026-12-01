@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block head %}<link rel="stylesheet" href="{{ page.asset("css/tape.css") }}">{% endblock %}
+{% block scripts %}<script defer src="{{ page.asset("js/tape.js") }}"></script>{% endblock %}
+{% block content %}
+<h1 class="dt">Tape</h1>
+<p class="kicker">Paste a YouTube link, then take notes that follow the video.</p>
+<form id="tape-form" class="tape-add">
+  <label class="label" for="tape-url">YouTube link</label>
+  <div class="tape-add-row">
+    <input class="field" id="tape-url" name="url" type="url" placeholder="https://www.youtube.com/watch?v=..." autocomplete="off" required>
+    <input class="field" id="tape-title" name="title" type="text" placeholder="Title (optional)" maxlength="255" autocomplete="off">
+    <button class="btn primary" type="submit">Open tape</button>
+  </div>
+  <p class="meta" id="tape-error" role="alert"></p>
+</form>
+<section aria-label="Past tapes">
+{% for g in groups %}
+<details class="day">
+  <summary><span>{{ g.label }}</span><span class="meta">{{ g.tapes.len() }}</span></summary>
+  <div>
+  {% for t in g.tapes %}
+    <p class="tape-item"><a href="/tape/{{ t.id }}">{{ t.title }}</a> <span class="meta">{{ t.notes }} note{% if t.notes != 1 %}s{% endif %}</span></p>
+  {% endfor %}
+  </div>
+</details>
+{% endfor %}
+{% if groups.is_empty() %}<p class="meta">No tapes yet.</p>{% endif %}
+</section>
+{% endblock %}
