@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block head %}<link rel="stylesheet" href="{{ page.asset("css/google.css") }}">{% endblock %}
+{% block content %}
+<h1 class="dt">Google Calendar</h1>
+<p class="kicker">One-way push of your routine, planned items, performances and daily writing totals into a calendar called "Comedy is Art". Nothing is read back.</p>
+
+<section class="gsec" aria-labelledby="status-h">
+  <h2 class="sec" id="status-h">Status</h2>
+  {% if connected %}
+  <p><strong>Connected</strong> to the calendar "Comedy is Art".</p>
+  {% else %}
+  <p><strong>Not connected.</strong></p>
+  {% endif %}
+  <p class="meta">Last sync: {% if last_sync.is_empty() %}never{% else %}{{ last_sync }}{% endif %}.
+    {% if connected %}Waiting to send: {{ pending }}.{% endif %}</p>
+  {% if !last_error.is_empty() %}<p class="gerr" role="alert">Last error: {{ last_error }}</p>{% endif %}
+  {% if connected %}
+  <div class="ctl">
+    <form method="post" action="/settings/google/sync"><button class="btn primary" type="submit">Sync now</button></form>
+    <form method="post" action="/settings/google/disconnect"><button class="btn" type="submit">Disconnect</button></form>
+  </div>
+  <p class="meta">Disconnect revokes the access Google gave this app and deletes the stored secret and token. Events already in your calendar stay there.</p>
+  {% endif %}
+</section>
+
+<section class="gsec" aria-labelledby="creds-h">
+  <h2 class="sec" id="creds-h">{% if connected %}Client details{% else %}Connect{% endif %}</h2>
+  <form method="post" action="/settings/google/credentials" class="gform">
+    <label class="label" for="gcid">Client ID</label>
+    <input class="field" id="gcid" name="client_id" type="text" required maxlength="255" autocomplete="off" value="{{ client_id }}">
+    <label class="label" for="gcs">Client secret</label>
+    <input class="field" id="gcs" name="client_secret" type="password" maxlength="255" autocomplete="off"
+      placeholder="{% if has_secret %}Saved. Leave blank to keep it.{% else %}Paste the secret{% endif %}">
+    <div class="ctl"><button class="btn" type="submit">Save</button>
+    {% if has_secret && !client_id.is_empty() %}<a class="btn primary" href="/settings/google/connect">{% if connected %}Reconnect{% else %}Connect to Google{% endif %}</a>{% endif %}</div>
+  </form>
+  <p class="meta">The secret is stored encrypted and never shown again.</p>
+</section>
+
+<section class="gsec" aria-labelledby="how-h">
+  <h2 class="sec" id="how-h">Set up your own Google client</h2>
+  <ol class="gsteps">
+    <li>In the <a href="https://console.cloud.google.com/projectcreate" rel="noopener noreferrer">Google Cloud console</a>, create a project.</li>
+    <li>Open "APIs &amp; Services", then "Library", and enable the <strong>Google Calendar API</strong>.</li>
+    <li>Under "OAuth consent screen", set it up for your own Google account, then <strong>publish it: set the status to "In production"</strong>. If you leave it in "Testing", Google expires the refresh token after 7 days and sync stops.</li>
+    <li>Under "Credentials", create an <strong>OAuth client ID</strong> of type <strong>Web application</strong>.</li>
+    <li>Add this as an authorised redirect URI: <code>{{ redirect_uri }}</code></li>
+    <li>Copy the client ID and client secret into the form above, press Save, then Connect to Google. Google will warn that the app is unverified; continue, it is your own app.</li>
+  </ol>
+  <p class="meta">The app asks only for the <code>calendar.app.created</code> scope: it can touch calendars it created and nothing else.</p>
+</section>
+{% endblock %}
