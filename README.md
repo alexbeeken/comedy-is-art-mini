@@ -5,6 +5,7 @@ Raspberry Pi Zero 2 W. AGPL-3.0.
 
 - Build spec: [`docs/SPEC.md`](docs/SPEC.md)
 - Approved designs: [`docs/design/index.html`](docs/design/index.html)
+- Running it on a Raspberry Pi: [`docs/INSTALL.md`](docs/INSTALL.md) (release binaries, systemd unit, Caddy, backups)
 
 ## Run
 

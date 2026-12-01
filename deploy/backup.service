@@ -1,0 +1,18 @@
+[Unit]
+Description=Comedy is Art nightly backup
+
+[Service]
+Type=oneshot
+User=comedy
+Group=comedy
+EnvironmentFile=/etc/comedy/env
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/comedy /var/backups/comedy
+ProtectHome=true
+PrivateTmp=true
+UMask=0077
+ExecStartPre=/bin/rm -f /var/backups/comedy/new.tmp
+ExecStart=/usr/local/bin/comedy backup /var/backups/comedy/new.tmp
+# Name the finished file by date, then keep the newest 7. (%% is a literal % in a unit.)
+ExecStartPost=/bin/sh -c 'cd /var/backups/comedy && mv new.tmp "comedy-$(date +%%F).db" && ls -1t comedy-*.db | tail -n +8 | xargs -r rm --'

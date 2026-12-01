@@ -1,0 +1,153 @@
+# Installing on a Raspberry Pi
+
+This guide is for a Raspberry Pi Zero 2 W running DietPi (64-bit) that you can reach over SSH. Run everything as root (`sudo -i`) unless a step says otherwise. It assumes a hostname or IP for the Pi; below it is `pi.local`.
+
+Use the `aarch64` download on a 64-bit system. Use `armv7-unknown-linux-gnueabihf` only on a 32-bit one (`uname -m` says `armv7l`).
+
+## 1. Download and verify
+
+Pick the release you want from the project's GitHub Releases page, then:
+
+```sh
+cd /tmp
+VER=v0.1.0            # the release tag
+T=aarch64-unknown-linux-gnu
+BASE=https://github.com/alexbeeken/comedy-is-art-mini/releases/download/$VER
+curl -fLO $BASE/comedy-$T.tar.gz
+curl -fLO $BASE/SHA256SUMS
+sha256sum --ignore-missing -c SHA256SUMS     # must print "comedy-...: OK"
+tar xzf comedy-$T.tar.gz
+cd comedy-$T
+```
+
+If the check does not say `OK`, stop and download again.
+
+## 2. Create the user and directories
+
+```sh
+install -m 0755 comedy /usr/local/bin/comedy
+useradd --system --home-dir /var/lib/comedy --shell /usr/sbin/nologin comedy
+install -d -o comedy -g comedy -m 0700 /var/lib/comedy
+install -d -o comedy -g comedy -m 0700 /var/backups/comedy
+install -d -m 0755 /etc/comedy
+install -m 0640 -g comedy env.example /etc/comedy/env
+```
+
+## 3. Install the service
+
+For now leave `COMEDY_PUBLIC_URL` pointing at the Pi on your home network, for example:
+
+```sh
+nano /etc/comedy/env
+#   COMEDY_BIND=0.0.0.0:8087
+#   COMEDY_PUBLIC_URL=http://pi.local:8087
+```
+
+Binding to `0.0.0.0` is only for this first setup on your home network. You will put it back in step 6.
+
+```sh
+install -m 0644 comedy.service /etc/systemd/system/comedy.service
+systemctl daemon-reload
+systemctl enable --now comedy
+systemctl status comedy
+```
+
+## 4. Read the setup code and finish setup at home
+
+On first start the app prints a one-time setup code. It is valid for 15 minutes; restarting the service makes a new one.
+
+```sh
+journalctl -u comedy | grep 'Setup code'
+```
+
+From a computer on the same network, open `http://pi.local:8087`. You are sent to the setup page. Enter the code. The app then shows your **long code** once. Save it in a password manager now. It is your way in if a passkey is lost. You can add a passkey right after.
+
+Do this before the site is reachable from the internet. Anyone who reaches the setup page first with the code owns the site, and only you can read the code.
+
+Passkeys only work on the final HTTPS address, so add them after step 6, from Settings.
+
+## 5. Install Caddy and point a domain at it
+
+Install Caddy (`apt install caddy` on DietPi, or follow the Caddy docs). Create a DNS record for your domain pointing at your home's public IP, and forward ports 80 and 443 on your router to the Pi. Then:
+
+```sh
+cp Caddyfile.example /etc/caddy/Caddyfile
+nano /etc/caddy/Caddyfile        # put your domain in place of comedy.example.com
+systemctl reload caddy
+```
+
+Caddy gets a certificate on its own the first time someone visits.
+
+## 6. Switch the app to the public address
+
+```sh
+nano /etc/comedy/env
+#   COMEDY_BIND=127.0.0.1:8087
+#   COMEDY_PUBLIC_URL=https://your.domain
+systemctl restart comedy
+```
+
+Now only Caddy can reach the app. Open `https://your.domain`, sign in with the long code, and add a passkey from Settings. Do not skip the `COMEDY_PUBLIC_URL` change: it makes cookies `Secure` and sets the passkey domain.
+
+## Updating
+
+```sh
+# download and verify the new release as in step 1, then:
+install -m 0755 comedy /usr/local/bin/comedy
+systemctl restart comedy
+```
+
+Take a backup first (below). If the new version misbehaves, put the old binary back and restart. Updating the unit files is the same: copy them over, then `systemctl daemon-reload`.
+
+## Backup and restore
+
+One-off backup, safe while the app runs:
+
+```sh
+sudo -u comedy env COMEDY_DATA_DIR=/var/lib/comedy comedy backup /var/backups/comedy/now.db
+```
+
+Nightly backups at about 03:30, keeping the newest 7 in `/var/backups/comedy`:
+
+```sh
+install -m 0644 backup.service backup.timer /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now backup.timer
+systemctl list-timers backup.timer
+```
+
+These files live on the same SD card as the app, so copy them somewhere else now and then (`scp pi.local:/var/backups/comedy/comedy-*.db .`). Also copy `/var/lib/comedy/secret.key` once. It does not change, and saved Google connections cannot be read without it.
+
+Restore:
+
+```sh
+systemctl stop comedy
+rm -f /var/lib/comedy/comedy.db-wal /var/lib/comedy/comedy.db-shm
+install -m 0600 -o comedy -g comedy /var/backups/comedy/comedy-2026-12-01.db /var/lib/comedy/comedy.db
+systemctl start comedy
+```
+
+On a new Pi, also put the saved `secret.key` back in `/var/lib/comedy` (mode 0600, owner `comedy`) before starting.
+
+## Lost your long code
+
+On the Pi:
+
+```sh
+sudo -u comedy env COMEDY_DATA_DIR=/var/lib/comedy comedy reset-code
+```
+
+It prints a new long code and signs out every owner session. Passkeys keep working.
+
+## Uninstall
+
+```sh
+systemctl disable --now comedy backup.timer
+rm /etc/systemd/system/comedy.service /etc/systemd/system/backup.service /etc/systemd/system/backup.timer
+systemctl daemon-reload
+rm /usr/local/bin/comedy
+rm -r /etc/comedy
+userdel comedy
+```
+
+Your notes are in `/var/lib/comedy` and `/var/backups/comedy`. Delete them too only if you are sure you do not want them. Remove the Caddy site block and reload Caddy to stop serving the domain.
