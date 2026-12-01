@@ -1,5 +1,7 @@
 {% extends "base.html" %}
 {% block head %}<link rel="stylesheet" href="{{ page.asset("css/settings.css") }}">{% endblock %}
+{% block scripts %}<script defer src="{{ page.asset("js/auth.js") }}"></script>
+<script defer src="{{ page.asset("js/settings.js") }}"></script>{% endblock %}
 {% block content %}
 <h1 class="dt">Settings</h1>
 

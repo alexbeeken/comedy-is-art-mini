@@ -14,9 +14,18 @@
     <p><b>Save this in a password manager now.</b> This page is the only time it is shown. The app keeps only a fingerprint of it and cannot show it again. If you lose it, run <code>comedy reset-code</code> on the Pi.</p>
   </div>
   <p class="meta">This browser is signed in for 30 days.</p>
+  <form class="auth-form" data-passkey-register hidden>
+    <span class="label">Add a passkey for this device</span>
+    <p class="meta">Next time, sign in with your fingerprint, face or screen lock instead of the code.</p>
+    <label class="label" for="passkey-label">Name this passkey</label>
+    <input class="field" id="passkey-label" name="label" type="text" required maxlength="60"
+           value="This device" autocomplete="off">
+    <button class="btn primary" type="submit">Add a passkey</button>
+    <p class="meta" data-passkey-status role="status" aria-live="polite"></p>
+  </form>
   <div class="ctl">
-    <a class="btn primary" href="/settings">Add a passkey</a>
     <a class="btn" href="/">Continue to the app</a>
+    <a class="btn" href="/settings">Passkeys in Settings</a>
   </div>
 </section>
 {% endblock %}

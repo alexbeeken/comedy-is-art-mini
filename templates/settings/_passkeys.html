@@ -1,1 +1,26 @@
-{#- Passkeys section of Settings. Filled by the passkeys issue. -#}
+{#- Passkeys section of Settings. Add is wired by auth.js, Remove by settings.js. -#}
+<section class="setting" aria-labelledby="passkeys-h">
+  <h2 class="sec" id="passkeys-h">Passkeys</h2>
+  {% if passkeys.is_empty() %}
+  <p class="meta">No passkeys yet. The long code signs you in.</p>
+  {% else %}
+  <ul class="passkeys">
+    {% for p in passkeys %}
+    <li data-passkey-row="{{ p.id }}">
+      <span class="pk-label">{{ p.label }}</span>
+      <span class="meta">Added {{ p.created }} · {% if let Some(u) = p.last_used %}last used {{ u }}{% else %}never used{% endif %}</span>
+      <button class="btn" type="button" data-passkey-remove="{{ p.id }}" data-label="{{ p.label }}">Remove</button>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  <p class="meta" data-passkey-list-status role="status" aria-live="polite"></p>
+  <form class="passkey-add" data-passkey-register data-after="reload" hidden>
+    <label class="label" for="passkey-label">Name this passkey</label>
+    <input class="field" id="passkey-label" name="label" type="text" required maxlength="60" data-max="60"
+           placeholder="Phone, laptop…" autocomplete="off">
+    <button class="btn primary" type="submit">Add a passkey</button>
+    <p class="meta" data-passkey-status role="status" aria-live="polite"></p>
+  </form>
+  <p class="meta" data-passkey-unsupported hidden>This browser cannot create passkeys. The long code keeps working.</p>
+</section>

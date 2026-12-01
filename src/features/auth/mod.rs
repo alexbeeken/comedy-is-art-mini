@@ -1,9 +1,12 @@
-//! First-run setup, sign-in with the long code or a guest code, sign-out, and the
-//! in-memory state behind them (setup-code hash, per-IP rate limiter). SPEC section 7.
+//! First-run setup, sign-in with the long code, a guest code or a passkey, sign-out,
+//! and the in-memory state behind them (setup-code hash, per-IP rate limiter, WebAuthn
+//! challenges). SPEC section 7.
 //!
 //! Secrets never touch the database or the log in usable form: the setup code lives
 //! only as a SHA-256 in memory, and the long code, guest codes and session tokens are
 //! stored as SHA-256 only.
+
+pub mod passkeys;
 
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
@@ -51,11 +54,13 @@ const BAD_SETUP_CODE: &str =
 
 // ------------------------------------------------------------------ state
 
-/// In-memory auth state: the setup code's hash and expiry, and the rate limiter.
+/// In-memory auth state: the setup code's hash and expiry, the rate limiter, and the
+/// outstanding passkey challenges.
 #[derive(Default)]
 pub struct AuthState {
     setup: Mutex<Option<SetupCode>>,
     limiter: Mutex<HashMap<IpAddr, Failures>>,
+    challenges: Mutex<passkeys::Challenges>,
 }
 
 impl std::fmt::Debug for AuthState {
@@ -259,6 +264,7 @@ pub fn router() -> Router<AppState> {
         .route("/signin", get(signin_page).post(signin))
         .route("/setup", get(setup_page).post(setup))
         .route("/signout", post(signout))
+        .merge(passkeys::router())
 }
 
 #[derive(Deserialize)]

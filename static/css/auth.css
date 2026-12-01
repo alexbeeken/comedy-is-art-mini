@@ -3,3 +3,5 @@
 .auth-form { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 .auth .once p { margin: 0; }
 .auth code { font-family: var(--m-script); }
+.passkey-signin { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.passkey-signin p { margin: 0; }
