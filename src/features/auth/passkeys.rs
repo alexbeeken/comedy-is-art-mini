@@ -55,8 +55,10 @@ pub const RP_NAME: &str = "Comedy is Art";
 pub const USER_HANDLE: &[u8] = b"comedy-is-art-owner";
 /// COSE algorithm id for ES256.
 pub const COSE_ES256: i128 = -7;
-/// Outstanding challenges kept at most; the oldest is dropped beyond this.
-const MAX_CHALLENGES: usize = 64;
+/// Outstanding challenges kept at most per ceremony; the oldest of that ceremony is
+/// dropped beyond this. Counted per ceremony so that anonymous sign-in starts can never
+/// push out the owner's registration challenge.
+pub const MAX_CHALLENGES: usize = 64;
 /// WebAuthn caps credential ids at 1023 bytes.
 const MAX_CREDENTIAL_ID_LEN: usize = 1023;
 
@@ -93,8 +95,12 @@ impl AuthState {
         let now = Instant::now();
         let mut map = lock(&self.challenges);
         map.retain(|_, c| c.expires > now);
-        while map.len() >= MAX_CHALLENGES {
-            let oldest = map.iter().min_by_key(|(_, c)| c.expires).map(|(k, _)| *k);
+        while map.values().filter(|c| c.ceremony == ceremony).count() >= MAX_CHALLENGES {
+            let oldest = map
+                .iter()
+                .filter(|(_, c)| c.ceremony == ceremony)
+                .min_by_key(|(_, c)| c.expires)
+                .map(|(k, _)| *k);
             match oldest {
                 Some(k) => map.remove(&k),
                 None => break,

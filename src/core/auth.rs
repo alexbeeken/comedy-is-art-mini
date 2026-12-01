@@ -194,9 +194,15 @@ pub fn lookup_session(conn: &Connection, token: &str) -> rusqlite::Result<Option
     })
 }
 
-/// The `cia_session` cookie: HttpOnly, SameSite=Lax, Path=/, Secure on https.
+/// The `cia_session` cookie: HttpOnly, SameSite=Lax, Path=/, Secure on https, and a
+/// 30-day Max-Age so a 30-day owner session outlives a browser restart. The server-side
+/// expiry still rules: a guest session ends with its code whatever the cookie says.
 pub fn session_cookie(state: &AppState, token: String) -> Cookie<'static> {
-    let mut c = Cookie::new(SESSION_COOKIE, token);
+    // `Max-Age` is parsed rather than set so the `time` crate need not be a dependency.
+    // The token is base64url, so it cannot break out of the cookie value.
+    let max_age = OWNER_SESSION_DAYS * 24 * 60 * 60;
+    let mut c = Cookie::parse(format!("{SESSION_COOKIE}={token}; Max-Age={max_age}"))
+        .unwrap_or_else(|_| Cookie::new(SESSION_COOKIE, token));
     c.set_http_only(true);
     c.set_same_site(SameSite::Lax);
     c.set_path("/");

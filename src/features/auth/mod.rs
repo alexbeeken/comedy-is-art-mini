@@ -45,6 +45,8 @@ pub const BACKOFF_MAX: Duration = Duration::from_secs(15 * 60);
 const FAILURE_MEMORY: Duration = Duration::from_secs(24 * 60 * 60);
 /// Above this many tracked IPs, stale entries are pruned.
 const LIMITER_PRUNE_AT: usize = 1024;
+/// Hard cap on tracked IPs, so a flood of addresses cannot grow memory without bound.
+const LIMITER_MAX: usize = 4096;
 /// Inputs longer than this are failures without further work (still hashed, see `check_code`).
 const MAX_CODE_LEN: usize = 200;
 
@@ -126,6 +128,7 @@ impl AuthState {
 
     /// `Some(wait)` while `ip` is backing off.
     pub fn blocked_for(&self, ip: IpAddr) -> Option<Duration> {
+        let ip = limiter_key(ip);
         let now = Instant::now();
         let map = lock(&self.limiter);
         map.get(&ip)
@@ -137,12 +140,21 @@ impl AuthState {
     /// Records a failed attempt from `ip`. After [`FREE_FAILURES`] failures each one
     /// blocks the IP for `BACKOFF_BASE * 2^(n - FREE_FAILURES)`, capped at [`BACKOFF_MAX`].
     pub fn record_failure(&self, ip: IpAddr) {
+        let ip = limiter_key(ip);
         let now = Instant::now();
         let mut map = lock(&self.limiter);
-        if map.len() >= LIMITER_PRUNE_AT {
+        if map.len() >= LIMITER_PRUNE_AT && !map.contains_key(&ip) {
             map.retain(|_, f| {
                 f.blocked_until.is_some_and(|u| u > now) || now - f.last < FAILURE_MEMORY
             });
+            // Still full: forget the address that has been quiet longest.
+            while map.len() >= LIMITER_MAX {
+                let oldest = map.iter().min_by_key(|(_, f)| f.last).map(|(k, _)| *k);
+                match oldest {
+                    Some(k) => map.remove(&k),
+                    None => break,
+                };
+            }
         }
         let f = map.entry(ip).or_insert(Failures {
             count: 0,
@@ -163,7 +175,27 @@ impl AuthState {
 
     /// Clears `ip`'s failures after a successful sign-in.
     pub fn record_success(&self, ip: IpAddr) {
-        lock(&self.limiter).remove(&ip);
+        lock(&self.limiter).remove(&limiter_key(ip));
+    }
+
+    /// How many addresses the limiter tracks right now (for tests).
+    pub fn tracked_ips(&self) -> usize {
+        lock(&self.limiter).len()
+    }
+}
+
+/// The key an address is rate limited under: IPv4 as is (also when IPv4-mapped), IPv6
+/// by its /64. One client usually holds a whole /64 and could otherwise rotate through
+/// it for unlimited attempts and unbounded limiter memory.
+pub fn limiter_key(ip: IpAddr) -> IpAddr {
+    match ip {
+        IpAddr::V4(_) => ip,
+        IpAddr::V6(v6) => match v6.to_ipv4_mapped() {
+            Some(v4) => IpAddr::V4(v4),
+            None => IpAddr::V6(std::net::Ipv6Addr::from(
+                u128::from(v6) & !((1u128 << 64) - 1),
+            )),
+        },
     }
 }
 
