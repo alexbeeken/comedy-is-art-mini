@@ -8,11 +8,11 @@
   <div class="count"><b><span id="idea-count">{{ count }}</span> of 100</b><div class="track"><i id="idea-bar" data-w="{{ pct }}"></i></div></div>
   {% if is_today %}
   <form class="add" id="idea-form" autocomplete="off">
+    <input class="field" id="idea-text" name="text" data-max="255" placeholder="Next idea, then Enter…" aria-label="Next idea" required>
     <div class="seg" role="group" aria-label="Type of idea">
       <button type="button" data-kind="observation" aria-pressed="true">Observation</button>
       <button type="button" data-kind="joke" aria-pressed="false">Joke</button>
     </div>
-    <input class="field" id="idea-text" name="text" data-max="255" placeholder="Next idea, then Enter…" aria-label="Next idea" required>
     <span class="meta" id="idea-error" role="status"></span>
   </form>
   {% else %}
