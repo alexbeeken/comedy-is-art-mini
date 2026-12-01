@@ -1,0 +1,608 @@
+//! Reading side of the calendar: month grid, day detail, routine rows.
+
+use std::collections::HashMap;
+
+use chrono::{DateTime, Datelike, Duration, Local, NaiveDate, Utc};
+use rusqlite::Connection;
+
+use crate::core::time;
+
+pub const FOCI: [(&str, &str); 4] = [
+    ("standup", "Stand-up"),
+    ("sketch", "Sketch"),
+    ("improv", "Improv"),
+    ("none", "No focus"),
+];
+pub const WEEKDAYS: [&str; 7] = [
+    "Sunday",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+];
+
+pub fn focus_label(focus: &str) -> &'static str {
+    FOCI.iter()
+        .find(|(k, _)| *k == focus)
+        .map_or("No focus", |(_, l)| l)
+}
+
+fn focus_index(focus: &str) -> usize {
+    FOCI.iter().position(|(k, _)| *k == focus).unwrap_or(3)
+}
+
+// ------------------------------------------------------------------ dates
+
+pub fn month_start(d: NaiveDate) -> NaiveDate {
+    d.with_day(1).expect("day 1 exists")
+}
+
+/// `2026-12` → 2026-12-01.
+pub fn parse_month(s: &str) -> Option<NaiveDate> {
+    let (y, m) = s.split_once('-')?;
+    if y.len() != 4 || m.len() != 2 {
+        return None;
+    }
+    NaiveDate::from_ymd_opt(y.parse().ok()?, m.parse().ok()?, 1)
+}
+
+fn month_key(first: NaiveDate) -> String {
+    first.format("%Y-%m").to_string()
+}
+
+fn next_month(first: NaiveDate) -> NaiveDate {
+    (first + Duration::days(31)).with_day(1).expect("day 1")
+}
+
+fn prev_month(first: NaiveDate) -> NaiveDate {
+    month_start(first - Duration::days(1))
+}
+
+/// The Sunday-first grid covering the month: first Sunday on or before the 1st, last
+/// Saturday on or after the month's last day.
+pub fn grid_range(first: NaiveDate) -> (NaiveDate, NaiveDate) {
+    let last = next_month(first) - Duration::days(1);
+    let start = first - Duration::days(i64::from(first.weekday().num_days_from_sunday()));
+    let end = last + Duration::days(i64::from(6 - last.weekday().num_days_from_sunday()));
+    (start, end)
+}
+
+fn local_hhmm(ts: &str) -> String {
+    time::parse_utc(ts)
+        .map(|t: DateTime<Utc>| t.with_timezone(&Local).format("%H:%M").to_string())
+        .unwrap_or_default()
+}
+
+fn hours_minutes(minutes: i64) -> String {
+    if minutes >= 60 {
+        format!("{} h {} min", minutes / 60, minutes % 60)
+    } else {
+        format!("{minutes} min")
+    }
+}
+
+fn plural(n: i64, one: &str, many: &str) -> String {
+    format!("{n} {}", if n == 1 { one } else { many })
+}
+
+// ------------------------------------------------------------------ month
+
+pub struct Seg {
+    pub focus: &'static str,
+    pub label: &'static str,
+    pub w: i64,
+}
+
+pub struct Ev {
+    pub label: String,
+    pub plan: bool,
+    pub perf: bool,
+}
+
+pub struct Cell {
+    pub day: String,
+    pub num: u32,
+    pub href: String,
+    pub out: bool,
+    pub today: bool,
+    pub goal: bool,
+    pub sel: bool,
+    pub minutes: i64,
+    pub bar_title: String,
+    pub segs: Vec<Seg>,
+    pub events: Vec<Ev>,
+}
+
+pub struct LegendItem {
+    pub focus: &'static str,
+    pub label: &'static str,
+    pub total: String,
+}
+
+pub struct Month {
+    pub title: String,
+    pub key: String,
+    pub prev_key: String,
+    pub next_key: String,
+    pub prev_name: String,
+    pub next_name: String,
+    pub summary: String,
+    pub legend: Vec<LegendItem>,
+    pub cells: Vec<Cell>,
+}
+
+struct EventRow {
+    day: String,
+    kind: String,
+    title: String,
+    planned: bool,
+    start_time: Option<String>,
+}
+
+struct RoutineRow {
+    weekday: u32,
+    start_time: Option<String>,
+    title: String,
+}
+
+fn session_seconds(seconds: Option<i64>, started: &str, heartbeat: &str) -> i64 {
+    if let Some(s) = seconds {
+        return s.max(0);
+    }
+    match (time::parse_utc(started), time::parse_utc(heartbeat)) {
+        (Some(a), Some(b)) => (b - a).num_seconds().max(0),
+        _ => 0,
+    }
+}
+
+fn event_label(start_time: &Option<String>, title: &str) -> String {
+    match start_time {
+        Some(t) if !t.is_empty() => format!("{t} {title}"),
+        _ => title.to_string(),
+    }
+}
+
+pub fn build_month(
+    conn: &Connection,
+    first: NaiveDate,
+    today: NaiveDate,
+    goal_minutes: u32,
+    selected: Option<NaiveDate>,
+) -> rusqlite::Result<Month> {
+    let (start, end) = grid_range(first);
+    let (a, b) = (
+        start.format("%Y-%m-%d").to_string(),
+        end.format("%Y-%m-%d").to_string(),
+    );
+
+    // seconds per day per focus
+    let mut secs: HashMap<String, [i64; 4]> = HashMap::new();
+    let mut stmt = conn.prepare(
+        "SELECT day, focus, seconds, started_at, last_heartbeat_at FROM timer_sessions
+         WHERE day BETWEEN ?1 AND ?2",
+    )?;
+    let rows = stmt.query_map([&a, &b], |r| {
+        Ok((
+            r.get::<_, String>(0)?,
+            r.get::<_, String>(1)?,
+            r.get::<_, Option<i64>>(2)?,
+            r.get::<_, String>(3)?,
+            r.get::<_, String>(4)?,
+        ))
+    })?;
+    for row in rows {
+        let (day, focus, s, started, hb) = row?;
+        secs.entry(day).or_default()[focus_index(&focus)] += session_seconds(s, &started, &hb);
+    }
+
+    let mut events: HashMap<String, Vec<EventRow>> = HashMap::new();
+    let mut stmt = conn.prepare(
+        "SELECT day, kind, title, planned, start_time FROM events
+         WHERE day BETWEEN ?1 AND ?2 ORDER BY ifnull(start_time, '99:99'), id",
+    )?;
+    let rows = stmt.query_map([&a, &b], |r| {
+        Ok(EventRow {
+            day: r.get(0)?,
+            kind: r.get(1)?,
+            title: r.get(2)?,
+            planned: r.get::<_, i64>(3)? != 0,
+            start_time: r.get(4)?,
+        })
+    })?;
+    for row in rows {
+        let row = row?;
+        events.entry(row.day.clone()).or_default().push(row);
+    }
+
+    let mut stmt = conn.prepare(
+        "SELECT weekday, start_time, title FROM routine ORDER BY ifnull(start_time, '99:99'), id",
+    )?;
+    let routine: Vec<RoutineRow> = stmt
+        .query_map([], |r| {
+            Ok(RoutineRow {
+                weekday: r.get(0)?,
+                start_time: r.get(1)?,
+                title: r.get(2)?,
+            })
+        })?
+        .collect::<Result<_, _>>()?;
+
+    let goal_secs = i64::from(goal_minutes) * 60;
+    let mut cells = Vec::new();
+    let mut wrote_days = 0;
+    let mut month_days = 0;
+    let mut goal_days = 0;
+    let mut performances = 0;
+    let mut totals = [0i64; 4];
+
+    let mut d = start;
+    while d <= end {
+        let key = d.format("%Y-%m-%d").to_string();
+        let in_month = d.month() == first.month() && d.year() == first.year();
+        let per = secs.get(&key).copied().unwrap_or_default();
+        let total: i64 = per.iter().sum();
+        let is_goal = total > 0 && total >= goal_secs;
+
+        let mut evs = Vec::new();
+        for e in events.get(&key).into_iter().flatten() {
+            evs.push(Ev {
+                label: event_label(&e.start_time, &e.title),
+                plan: e.planned,
+                perf: e.kind == "performance",
+            });
+            if in_month && e.kind == "performance" && !e.planned {
+                performances += 1;
+            }
+        }
+        if d >= today {
+            for r in routine
+                .iter()
+                .filter(|r| r.weekday == d.weekday().num_days_from_sunday())
+            {
+                evs.push(Ev {
+                    label: event_label(&r.start_time, &r.title),
+                    plan: true,
+                    perf: false,
+                });
+            }
+        }
+
+        if in_month {
+            if d <= today {
+                month_days += 1;
+            }
+            if total > 0 {
+                wrote_days += 1;
+            }
+            if is_goal {
+                goal_days += 1;
+            }
+            for (t, s) in totals.iter_mut().zip(per) {
+                *t += s;
+            }
+        }
+
+        let scale = total.max(3600);
+        let segs = FOCI
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| per[*i] > 0)
+            .map(|(i, (focus, label))| Seg {
+                focus,
+                label,
+                w: per[i] * 100 / scale,
+            })
+            .collect();
+        let minutes = (total + 30) / 60;
+        cells.push(Cell {
+            href: format!("/calendar?month={}&day={key}", month_key(first)),
+            num: d.day(),
+            out: !in_month,
+            today: d == today,
+            goal: is_goal,
+            sel: selected == Some(d),
+            minutes,
+            bar_title: format!("{minutes} min"),
+            segs,
+            events: evs,
+            day: key,
+        });
+        d += Duration::days(1);
+    }
+
+    let total_min: i64 = totals.iter().sum::<i64>() / 60;
+    let summary = format!(
+        "Wrote on {wrote_days} of {month_days} days · hit goal on {goal_days} · {} in total · {}",
+        hours_minutes(total_min),
+        plural(performances, "performance", "performances"),
+    );
+    let legend = FOCI
+        .iter()
+        .enumerate()
+        .map(|(i, (focus, label))| LegendItem {
+            focus,
+            label,
+            total: hours_minutes(totals[i] / 60),
+        })
+        .collect();
+    let (prev, next) = (prev_month(first), next_month(first));
+    Ok(Month {
+        title: first.format("%B %Y").to_string(),
+        key: month_key(first),
+        prev_key: month_key(prev),
+        next_key: month_key(next),
+        prev_name: prev.format("%B").to_string(),
+        next_name: next.format("%B").to_string(),
+        summary,
+        legend,
+        cells,
+    })
+}
+
+// ------------------------------------------------------------------ forms
+
+pub struct EventForm {
+    /// 0 for the "new" forms.
+    pub id: i64,
+    pub kind: String,
+    pub day: String,
+    pub title: String,
+    pub minutes: String,
+    pub focus: String,
+    pub notes: String,
+    pub planned: bool,
+    pub start_time: String,
+    pub summary: String,
+}
+
+impl EventForm {
+    pub fn blank(kind: &str, day: NaiveDate, today: NaiveDate) -> EventForm {
+        EventForm {
+            id: 0,
+            kind: kind.to_string(),
+            day: day.format("%Y-%m-%d").to_string(),
+            title: String::new(),
+            minutes: String::new(),
+            focus: "none".into(),
+            notes: String::new(),
+            planned: day > today,
+            start_time: String::new(),
+            summary: String::new(),
+        }
+    }
+
+    pub fn focus_options(&self) -> Vec<(&'static str, &'static str, bool)> {
+        FOCI.iter()
+            .map(|(k, l)| (*k, *l, *k == self.focus))
+            .collect()
+    }
+
+    pub fn kind_label(&self) -> &'static str {
+        if self.kind == "performance" {
+            "performance"
+        } else {
+            "practice"
+        }
+    }
+}
+
+pub struct RoutineForm {
+    pub id: i64,
+    pub weekday: i64,
+    pub start_time: String,
+    pub title: String,
+    pub minutes: String,
+    pub focus: String,
+}
+
+impl RoutineForm {
+    pub fn blank() -> RoutineForm {
+        RoutineForm {
+            id: 0,
+            weekday: 1,
+            start_time: String::new(),
+            title: String::new(),
+            minutes: "30".into(),
+            focus: "none".into(),
+        }
+    }
+
+    pub fn weekday_options(&self) -> Vec<(i64, &'static str, bool)> {
+        WEEKDAYS
+            .iter()
+            .enumerate()
+            .map(|(i, n)| (i as i64, *n, i as i64 == self.weekday))
+            .collect()
+    }
+
+    pub fn focus_options(&self) -> Vec<(&'static str, &'static str, bool)> {
+        FOCI.iter()
+            .map(|(k, l)| (*k, *l, *k == self.focus))
+            .collect()
+    }
+}
+
+pub fn routine_rows(conn: &Connection) -> rusqlite::Result<Vec<RoutineForm>> {
+    let mut stmt = conn.prepare(
+        "SELECT id, weekday, start_time, title, minutes, focus FROM routine
+         ORDER BY weekday, ifnull(start_time, '99:99'), id",
+    )?;
+    let rows = stmt.query_map([], |r| {
+        Ok(RoutineForm {
+            id: r.get(0)?,
+            weekday: r.get(1)?,
+            start_time: r.get::<_, Option<String>>(2)?.unwrap_or_default(),
+            title: r.get(3)?,
+            minutes: r.get::<_, i64>(4)?.to_string(),
+            focus: r.get(5)?,
+        })
+    })?;
+    rows.collect()
+}
+
+// ------------------------------------------------------------------ day detail
+
+pub struct SessionRow {
+    pub start: String,
+    pub end: String,
+    pub focus: &'static str,
+    pub label: &'static str,
+    pub minutes: i64,
+}
+
+pub struct RoutineItem {
+    pub time: String,
+    pub title: String,
+    pub minutes: i64,
+    pub label: &'static str,
+}
+
+pub struct DayDetail {
+    pub day: String,
+    pub day_fmt: String,
+    pub sessions: Vec<SessionRow>,
+    pub session_minutes: i64,
+    pub touched: Vec<String>,
+    pub events: Vec<EventForm>,
+    pub routine: Vec<RoutineItem>,
+}
+
+/// One sentence per activity kind, e.g. 7 × `sticky_added` → "7 stickies added to Ideas".
+pub fn activity_sentence(kind: &str, n: i64) -> Option<String> {
+    Some(match kind {
+        "sticky_added" => format!("{} added to Ideas", plural(n, "sticky", "stickies")),
+        "joke_tightened" => format!("{} moved to Tightened", plural(n, "joke", "jokes")),
+        "pitch_added" => format!("{} added", plural(n, "pitch", "pitches")),
+        "script_started" => format!("{} started", plural(n, "script", "scripts")),
+        "script_edited" => format!("{} edited", plural(n, "script", "scripts")),
+        "script_finalized" => format!("{} finalized", plural(n, "script", "scripts")),
+        "answer_saved" => format!("{} saved", plural(n, "answer", "answers")),
+        "note_added" => format!("{} added", plural(n, "note", "notes")),
+        "tape_note_added" => format!("{} added to tape", plural(n, "note", "notes")),
+        "memorized" => format!("{} memorized", plural(n, "sketch", "sketches")),
+        _ => return None,
+    })
+}
+
+const ACTIVITY_ORDER: [&str; 10] = [
+    "sticky_added",
+    "joke_tightened",
+    "pitch_added",
+    "script_started",
+    "script_edited",
+    "script_finalized",
+    "answer_saved",
+    "note_added",
+    "tape_note_added",
+    "memorized",
+];
+
+pub fn build_day(
+    conn: &Connection,
+    day: NaiveDate,
+    today: NaiveDate,
+) -> rusqlite::Result<DayDetail> {
+    let key = day.format("%Y-%m-%d").to_string();
+
+    let mut stmt = conn.prepare(
+        "SELECT focus, seconds, started_at, ended_at, last_heartbeat_at FROM timer_sessions
+         WHERE day = ?1 ORDER BY started_at, id",
+    )?;
+    let sessions: Vec<SessionRow> = stmt
+        .query_map([&key], |r| {
+            let focus: String = r.get(0)?;
+            let started: String = r.get(2)?;
+            let ended: Option<String> = r.get(3)?;
+            let hb: String = r.get(4)?;
+            let secs = session_seconds(r.get(1)?, &started, &hb);
+            let end = ended.clone().unwrap_or_else(|| hb.clone());
+            Ok(SessionRow {
+                start: local_hhmm(&started),
+                end: local_hhmm(&end),
+                focus: FOCI[focus_index(&focus)].0,
+                label: focus_label(&focus),
+                minutes: (secs + 30) / 60,
+            })
+        })?
+        .collect::<Result<_, _>>()?;
+    let session_minutes = sessions.iter().map(|s| s.minutes).sum();
+
+    let mut stmt =
+        conn.prepare("SELECT kind, count(*) FROM activity WHERE day = ?1 GROUP BY kind")?;
+    let counts: HashMap<String, i64> = stmt
+        .query_map([&key], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<Result<_, _>>()?;
+    let touched = ACTIVITY_ORDER
+        .iter()
+        .filter_map(|k| counts.get(*k).and_then(|n| activity_sentence(k, *n)))
+        .collect();
+
+    let mut stmt = conn.prepare(
+        "SELECT id, kind, title, minutes, focus, notes, planned, start_time FROM events
+         WHERE day = ?1 ORDER BY ifnull(start_time, '99:99'), id",
+    )?;
+    let events: Vec<EventForm> = stmt
+        .query_map([&key], |r| {
+            let kind: String = r.get(1)?;
+            let title: String = r.get(2)?;
+            let minutes: Option<i64> = r.get(3)?;
+            let planned = r.get::<_, i64>(6)? != 0;
+            let start_time: Option<String> = r.get(7)?;
+            let mut summary = format!(
+                "{}{} · {}",
+                if kind == "performance" {
+                    "Performance"
+                } else {
+                    "Practice"
+                },
+                if planned { " (planned)" } else { "" },
+                event_label(&start_time, &title),
+            );
+            if let Some(m) = minutes {
+                summary.push_str(&format!(" · {m} min"));
+            }
+            Ok(EventForm {
+                id: r.get(0)?,
+                kind,
+                day: key.clone(),
+                title,
+                minutes: minutes.map(|m| m.to_string()).unwrap_or_default(),
+                focus: r.get(4)?,
+                notes: r.get(5)?,
+                planned,
+                start_time: start_time.unwrap_or_default(),
+                summary,
+            })
+        })?
+        .collect::<Result<_, _>>()?;
+
+    let routine = if day >= today {
+        let mut stmt = conn.prepare(
+            "SELECT start_time, title, minutes, focus FROM routine WHERE weekday = ?1
+             ORDER BY ifnull(start_time, '99:99'), id",
+        )?;
+        let rows = stmt.query_map([day.weekday().num_days_from_sunday()], |r| {
+            Ok(RoutineItem {
+                time: r.get::<_, Option<String>>(0)?.unwrap_or_default(),
+                title: r.get(1)?,
+                minutes: r.get(2)?,
+                label: focus_label(&r.get::<_, String>(3)?),
+            })
+        })?;
+        rows.collect::<Result<_, _>>()?
+    } else {
+        Vec::new()
+    };
+
+    Ok(DayDetail {
+        day_fmt: time::fmt_day(&key),
+        day: key,
+        sessions,
+        session_minutes,
+        touched,
+        events,
+        routine,
+    })
+}

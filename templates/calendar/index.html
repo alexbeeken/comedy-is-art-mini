@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block head %}<link rel="stylesheet" href="{{ page.asset("css/calendar.css") }}">{% endblock %}
+{% block scripts %}<script defer src="{{ page.asset("js/calendar.js") }}"></script>{% endblock %}
+{% block content %}
+<div class="calhead">
+  <h1 class="dt">{{ month.title }}</h1>
+  <span class="meta">
+    <a href="/calendar?month={{ month.prev_key }}" rel="prev">‹ {{ month.prev_name }}</a>
+    ·
+    <a href="/calendar?month={{ month.next_key }}" rel="next">{{ month.next_name }} ›</a>
+  </span>
+  <span class="sp"></span>
+  <a class="btn" href="/calendar/routine">Weekly routine</a>
+</div>
+<div class="logbar">
+  {% for f in new_forms %}
+  <details class="logform">
+    <summary class="btn">{% if f.kind == "performance" %}Log a performance{% else %}Log practice{% endif %}</summary>
+    {% include "calendar/event_form.html" %}
+  </details>
+  {% endfor %}
+</div>
+<p class="kicker" id="cal-sum">{{ month.summary }}</p>
+<div class="legend" id="cal-legend">
+  {% for l in month.legend %}
+  <span><i class="dot {{ l.focus }}"></i>{{ l.label }} {{ l.total }}</span>
+  {% endfor %}
+</div>
+<div class="cal" id="cal" data-month="{{ month.key }}" role="grid" aria-label="{{ month.title }}">
+  <div class="wd" role="columnheader">Sun</div><div class="wd" role="columnheader">Mon</div><div class="wd" role="columnheader">Tue</div><div class="wd" role="columnheader">Wed</div><div class="wd" role="columnheader">Thu</div><div class="wd" role="columnheader">Fri</div><div class="wd" role="columnheader">Sat</div>
+  {% for c in month.cells %}
+  <div class="cell{% if c.out %} out{% endif %}{% if c.today %} today{% endif %}{% if c.goal %} goal{% endif %}{% if c.sel %} sel{% endif %}" data-day="{{ c.day }}" role="gridcell">
+    <a class="num" href="{{ c.href }}"{% if c.today %} aria-current="date"{% endif %}><b>{{ c.num }}</b>{% if c.minutes > 0 %}<span class="min">{{ c.minutes }} min</span>{% endif %}</a>
+    <div class="cbar" title="{{ c.bar_title }}">{% for s in c.segs %}<i class="{{ s.focus }}" data-w="{{ s.w }}" title="{{ s.label }}"></i>{% endfor %}</div>
+    {% for e in c.events %}<div class="ev{% if e.plan %} plan{% endif %}{% if e.perf %} perf{% endif %}" title="{{ e.label }}">{{ e.label }}</div>{% endfor %}
+  </div>
+  {% endfor %}
+</div>
+<div id="day-detail" data-month="{{ month.key }}">
+{% if let Some(detail) = detail %}
+{% include "calendar/day.html" %}
+{% endif %}
+</div>
+{% endblock %}

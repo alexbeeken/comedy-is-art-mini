@@ -1,0 +1,39 @@
+<p class="kicker">Selected day</p>
+<h2 class="dt dsel" data-day="{{ detail.day }}">{{ detail.day_fmt }}</h2>
+<div class="daydetail">
+  <div>
+    <h5>Sessions · {{ detail.session_minutes }} min</h5>
+    {% if detail.sessions.is_empty() %}
+    <p class="meta">No timer sessions.</p>
+    {% else %}
+    <div class="sess">
+      {% for s in detail.sessions %}
+      <div><span>{{ s.start }} – {{ s.end }}</span><span class="f"><i class="dot {{ s.focus }}"></i>{{ s.label }}</span><span>{{ s.minutes }} min</span></div>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+  <div>
+    <h5>What you touched</h5>
+    {% if detail.touched.is_empty() %}
+    <p class="meta">Nothing recorded.</p>
+    {% else %}
+    <ul>{% for t in detail.touched %}<li>{{ t }}</li>{% endfor %}</ul>
+    {% endif %}
+  </div>
+  <div>
+    <h5>Logged and planned</h5>
+    {% if detail.events.is_empty() && detail.routine.is_empty() %}
+    <p class="meta">Nothing logged.</p>
+    {% endif %}
+    {% for f in detail.events %}
+    <details class="evrow">
+      <summary>{{ f.summary }}</summary>
+      {% include "calendar/event_form.html" %}
+    </details>
+    {% endfor %}
+    {% for r in detail.routine %}
+    <p class="ev plan">Routine · {% if !r.time.is_empty() %}{{ r.time }} {% endif %}{{ r.title }} · {{ r.minutes }} min · {{ r.label }}</p>
+    {% endfor %}
+  </div>
+</div>
