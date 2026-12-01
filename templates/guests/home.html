@@ -1,0 +1,23 @@
+{% extends "guest_base.html" %}
+{% block head %}<link rel="stylesheet" href="{{ page.asset("css/guests.css") }}">{% endblock %}
+{% block bar %}{% include "guests/_bar.html" %}{% endblock %}
+{% block content %}
+<h1 class="dt">Your scripts</h1>
+<p class="kicker">{{ kind_label }} code{% if !show_name.is_empty() %} · {{ show_name }}{% endif %} · expires {{ expires }}</p>
+{% if let Some(sid) = show_id %}
+<p><a class="btn" href="/g/shows/{{ sid }}/tech">Tech view</a></p>
+{% endif %}
+{% if scripts.is_empty() %}
+<p class="meta">Nothing to open right now.{% if kind != "cowriter" %} Scripts appear here once they are finalized.{% endif %}</p>
+{% else %}
+<div class="codes">
+{% for s in scripts %}
+  <div><span><a href="/g/scripts/{{ s.id }}">{{ s.title }}</a></span><span class="ctl">
+    {% if kind == "cowriter" %}<a class="btn sm" href="/g/scripts/{{ s.id }}/comment">Comment</a>{% endif %}
+    {% if kind == "cast" %}<a class="btn sm" href="/g/scripts/{{ s.id }}/memorize">Memorize</a>{% endif %}
+  </span></div>
+{% endfor %}
+</div>
+{% endif %}
+<form method="post" action="/signout"><button class="btn" type="submit">Sign out</button></form>
+{% endblock %}

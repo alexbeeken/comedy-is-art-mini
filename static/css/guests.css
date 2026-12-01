@@ -1,0 +1,7 @@
+#guests [hidden], .guest [hidden] { display: none !important; }
+#guests .gform { display: flex; flex-direction: column; gap: 12px; align-items: flex-start; max-width: 40em; }
+#guests .gform > * { max-width: 100%; }
+#guests .gform .codes { align-self: stretch; }
+#guests .castmenu select.field { width: auto; max-width: 14em; }
+#guests #g-scripts label { display: flex; gap: 8px; align-items: baseline; }
+#guests .once .token { user-select: all; }

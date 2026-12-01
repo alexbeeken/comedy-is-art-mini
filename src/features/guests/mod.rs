@@ -1,28 +1,592 @@
-//! Guest codes and the guest pages. Stub: replace the handlers, keep the routes.
+//! Guest codes (create, list, revoke, remove) and the guest home and read view.
+//!
+//! Guest access to scripts always goes through `core::auth::access`. A script a guest
+//! may not open is a 404, the same as one that does not exist.
 
-use axum::routing::get;
-use axum::Router;
+use askama::Template;
+use axum::extract::{Path, State};
+use axum::response::{IntoResponse, Redirect};
+use axum::routing::{delete, get, post};
+use axum::{Json, Router};
+use chrono::{Duration, Utc};
+use rusqlite::{Connection, OptionalExtension};
+use serde::Deserialize;
+use serde_json::{json, Value};
 
 use crate::app::AppState;
-use crate::core::auth::{Owner, Viewer};
-use crate::core::error::PageResult;
-use crate::core::page::{not_built, not_built_guest, Page};
+use crate::core::auth::{self, access, GuestCtx, GuestKind, Owner, SessionScope, Viewer};
+use crate::core::error::{ApiError, ApiResult, PageError, PageResult};
+use crate::core::fountain::{self, RenderOpts};
+use crate::core::limits;
+use crate::core::page::{render, Mode, Page};
+use crate::core::time;
+
+const TECH_CAST_DAYS: i64 = 30;
+const COWRITER_DAYS: i64 = 1;
 
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/sketch/guests", get(sketch_guests))
+        .route("/api/guests", post(create))
+        .route("/api/guests/{id}/revoke", post(revoke))
+        .route("/api/guests/{id}", delete(remove))
         .route("/g", get(g))
         .route("/g/scripts/{id}", get(g_scripts_id))
 }
 
-async fn sketch_guests(_: Owner, page: Page) -> PageResult {
-    not_built(page.at("/sketch/guests", "Guest codes"))
+// ---------------------------------------------------------------- owner page
+
+struct ShowOpt {
+    id: i64,
+    name: String,
+    scripts: Vec<CastScript>,
 }
 
-async fn g(_: Viewer) -> PageResult {
-    not_built_guest("Your scripts")
+struct CastScript {
+    id: i64,
+    title: String,
+    parts: Vec<String>,
 }
 
-async fn g_scripts_id(_: Viewer) -> PageResult {
-    not_built_guest("Script")
+struct ScriptOpt {
+    id: i64,
+    title: String,
+    stage: &'static str,
+}
+
+struct CodeRow {
+    id: i64,
+    kind: &'static str,
+    scope: String,
+    detail: String,
+    live: bool,
+}
+
+#[derive(Template)]
+#[template(path = "guests/index.html")]
+struct IndexTpl {
+    page: Page,
+    shows: Vec<ShowOpt>,
+    scripts: Vec<ScriptOpt>,
+    codes: Vec<CodeRow>,
+    label_max: usize,
+}
+
+fn stage_label(stage: &str) -> &'static str {
+    match stage {
+        "first" => "First draft",
+        "middle" => "Middle",
+        _ => "Final",
+    }
+}
+
+fn kind_label(kind: &str) -> &'static str {
+    match kind {
+        "tech" => "Tech person",
+        "cowriter" => "Cowriter",
+        _ => "Cast",
+    }
+}
+
+/// `MAUD` -> `Maud` for display only; the stored part keeps its exact value.
+fn nice(part: &str) -> String {
+    let mut out = String::new();
+    let mut start = true;
+    for c in part.chars() {
+        if start {
+            out.extend(c.to_uppercase());
+        } else {
+            out.extend(c.to_lowercase());
+        }
+        start = c == ' ';
+    }
+    out
+}
+
+fn join_and(items: &[String]) -> String {
+    match items {
+        [] => String::new(),
+        [a] => a.clone(),
+        [rest @ .., last] => format!("{} and {}", rest.join(", "), last),
+    }
+}
+
+fn plural(n: usize, one: &str, many: &str) -> String {
+    format!("{n} {}", if n == 1 { one } else { many })
+}
+
+fn day_of(utc: &str) -> String {
+    time::fmt_day(utc.get(..10).unwrap_or(utc))
+}
+
+type PageData = (Vec<ShowOpt>, Vec<ScriptOpt>, Vec<CodeRow>);
+
+fn load_shows(conn: &Connection) -> rusqlite::Result<Vec<ShowOpt>> {
+    let mut shows = Vec::new();
+    let mut st = conn.prepare("SELECT id, name FROM shows ORDER BY id DESC")?;
+    let rows: Vec<(i64, String)> = st
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<Result<_, _>>()?;
+    let mut sc = conn.prepare(
+        "SELECT s.id, s.title, s.body FROM show_scripts ss JOIN scripts s ON s.id = ss.script_id
+         WHERE ss.show_id = ?1 AND s.archived_at IS NULL ORDER BY ss.position, s.id",
+    )?;
+    for (id, name) in rows {
+        let scripts = sc
+            .query_map([id], |r| {
+                let body: String = r.get(2)?;
+                Ok(CastScript {
+                    id: r.get(0)?,
+                    title: r.get(1)?,
+                    parts: fountain::parts(&body),
+                })
+            })?
+            .collect::<Result<_, _>>()?;
+        shows.push(ShowOpt { id, name, scripts });
+    }
+    Ok(shows)
+}
+
+fn load_scripts(conn: &Connection) -> rusqlite::Result<Vec<ScriptOpt>> {
+    let mut st = conn.prepare(
+        "SELECT id, title, stage FROM scripts WHERE archived_at IS NULL
+         ORDER BY updated_at DESC, id DESC",
+    )?;
+    let v = st
+        .query_map([], |r| {
+            let stage: String = r.get(2)?;
+            Ok(ScriptOpt {
+                id: r.get(0)?,
+                title: r.get(1)?,
+                stage: stage_label(&stage),
+            })
+        })?
+        .collect::<Result<_, _>>()?;
+    Ok(v)
+}
+
+struct CodeRecord {
+    id: i64,
+    kind: String,
+    label: Option<String>,
+    expires: String,
+    revoked: Option<String>,
+    last_used: Option<String>,
+    show: Option<String>,
+    sessions: usize,
+}
+
+fn load_codes(conn: &Connection) -> rusqlite::Result<Vec<CodeRow>> {
+    let now = time::now_utc();
+    let today = time::fmt_day(&time::today());
+    let mut st = conn.prepare(
+        "SELECT g.id, g.kind, g.label, g.expires_at, g.revoked_at, g.last_used_at, sh.name,
+                (SELECT count(*) FROM comment_sessions c WHERE c.guest_code_id = g.id)
+         FROM guest_codes g LEFT JOIN shows sh ON sh.id = g.show_id
+         ORDER BY g.id DESC",
+    )?;
+    let records: Vec<CodeRecord> = st
+        .query_map([], |r| {
+            Ok(CodeRecord {
+                id: r.get(0)?,
+                kind: r.get(1)?,
+                label: r.get(2)?,
+                expires: r.get(3)?,
+                revoked: r.get(4)?,
+                last_used: r.get(5)?,
+                show: r.get(6)?,
+                sessions: r.get::<_, i64>(7)? as usize,
+            })
+        })?
+        .collect::<Result<_, _>>()?;
+
+    let mut codes = Vec::new();
+    for c in records {
+        let live = c.revoked.is_none() && c.expires > now;
+        let mut detail: Vec<String> = Vec::new();
+        let scope;
+        if c.kind == "cowriter" {
+            let mut t = conn.prepare(
+                "SELECT s.title FROM guest_code_scripts gs JOIN scripts s ON s.id = gs.script_id
+                 WHERE gs.guest_code_id = ?1 ORDER BY s.id",
+            )?;
+            let titles: Vec<String> = t
+                .query_map([c.id], |r| r.get(0))?
+                .collect::<Result<_, _>>()?;
+            scope = plural(titles.len(), "script", "scripts");
+            if !titles.is_empty() {
+                detail.push(titles.join(", "));
+            }
+        } else {
+            let mut s = c.show.clone().unwrap_or_else(|| "Deleted show".to_string());
+            if let Some(l) = c.label.as_deref().filter(|l| !l.is_empty()) {
+                s = format!("{s} · {l}");
+            }
+            scope = s;
+            if c.kind == "cast" {
+                let mut t = conn.prepare(
+                    "SELECT DISTINCT part FROM guest_code_scripts
+                     WHERE guest_code_id = ?1 AND part IS NOT NULL ORDER BY part",
+                )?;
+                let parts: Vec<String> = t
+                    .query_map([c.id], |r| r.get::<_, String>(0).map(|p| nice(&p)))?
+                    .collect::<Result<_, _>>()?;
+                if !parts.is_empty() {
+                    detail.push(format!("Plays {}", join_and(&parts)));
+                }
+            }
+            detail.push("Finalized scripts only".to_string());
+        }
+        if let Some(r) = &c.revoked {
+            detail.push(format!("Revoked {}", day_of(r)));
+        } else if live {
+            detail.push(format!("expires {}", day_of(&c.expires)));
+        } else {
+            detail.push(format!("Expired {}", day_of(&c.expires)));
+        }
+        detail.push(match &c.last_used {
+            Some(u) if day_of(u) == today => "last used today".to_string(),
+            Some(u) => format!("last used {}", day_of(u)),
+            None => "not used yet".to_string(),
+        });
+        if c.kind == "cowriter" || c.sessions > 0 {
+            detail.push(format!(
+                "{} received",
+                plural(c.sessions, "comment session", "comment sessions")
+            ));
+        }
+        codes.push(CodeRow {
+            id: c.id,
+            kind: kind_label(&c.kind),
+            scope,
+            detail: detail.join(" · "),
+            live,
+        });
+    }
+    Ok(codes)
+}
+
+fn load_page(conn: &Connection) -> rusqlite::Result<PageData> {
+    Ok((load_shows(conn)?, load_scripts(conn)?, load_codes(conn)?))
+}
+
+async fn sketch_guests(_: Owner, page: Page, State(state): State<AppState>) -> PageResult {
+    let (shows, scripts, codes) = state.db.with(|conn| load_page(conn))?;
+    render(&IndexTpl {
+        page: page.at("/sketch/guests", "Guest codes"),
+        shows,
+        scripts,
+        codes,
+        label_max: limits::LABEL,
+    })
+}
+
+// ---------------------------------------------------------------- create
+
+#[derive(Deserialize)]
+struct PartPick {
+    script_id: i64,
+    part: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct CreateBody {
+    kind: String,
+    show_id: Option<i64>,
+    #[serde(default)]
+    script_ids: Vec<i64>,
+    label: Option<String>,
+    #[serde(default)]
+    parts: Vec<PartPick>,
+}
+
+async fn create(
+    _: Owner,
+    State(state): State<AppState>,
+    Json(body): Json<CreateBody>,
+) -> ApiResult<Json<Value>> {
+    let kind = GuestKind::parse(&body.kind)
+        .ok_or_else(|| ApiError::invalid("Choose tech person, cowriter or cast."))?;
+    let label = body
+        .label
+        .as_deref()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .map(str::to_string);
+    if let Some(l) = &label {
+        limits::max_len("Who it is for", l, limits::LABEL)?;
+    }
+    let days = if kind == GuestKind::Cowriter {
+        COWRITER_DAYS
+    } else {
+        TECH_CAST_DAYS
+    };
+    let expires_at = time::fmt_utc(Utc::now() + Duration::days(days));
+    let code = auth::new_token("cg_", 40);
+    let hash = auth::hash_token(&code);
+
+    let id = state.db.with(|conn| -> ApiResult<i64> {
+        let tx = conn.transaction()?;
+        let mut show_id = None;
+        let mut picks: Vec<(i64, Option<String>)> = Vec::new();
+        match kind {
+            GuestKind::Tech | GuestKind::Cast => {
+                let sid = body
+                    .show_id
+                    .ok_or_else(|| ApiError::invalid("Choose a show."))?;
+                let n: i64 =
+                    tx.query_row("SELECT count(*) FROM shows WHERE id = ?1", [sid], |r| {
+                        r.get(0)
+                    })?;
+                if n == 0 {
+                    return Err(ApiError::invalid("That show no longer exists."));
+                }
+                show_id = Some(sid);
+                if kind == GuestKind::Cast {
+                    for p in &body.parts {
+                        let Some(part) = p.part.as_deref().map(str::trim).filter(|s| !s.is_empty())
+                        else {
+                            continue;
+                        };
+                        limits::max_len("Part", part, limits::PART)?;
+                        let script: Option<String> = tx
+                            .query_row(
+                                "SELECT s.body FROM show_scripts ss JOIN scripts s ON s.id = ss.script_id
+                                 WHERE ss.show_id = ?1 AND ss.script_id = ?2 AND s.archived_at IS NULL",
+                                (sid, p.script_id),
+                                |r| r.get(0),
+                            )
+                            .optional()?;
+                        let Some(script) = script else {
+                            return Err(ApiError::invalid(
+                                "A part was set for a script that is not in the show.",
+                            ));
+                        };
+                        if !fountain::parts(&script).iter().any(|x| x == part) {
+                            return Err(ApiError::invalid(format!(
+                                "{part} is not a part in that script."
+                            )));
+                        }
+                        picks.retain(|(s, _)| *s != p.script_id);
+                        picks.push((p.script_id, Some(part.to_string())));
+                    }
+                }
+            }
+            GuestKind::Cowriter => {
+                if body.script_ids.is_empty() {
+                    return Err(ApiError::invalid("Tick at least one script."));
+                }
+                for sid in &body.script_ids {
+                    let n: i64 = tx.query_row(
+                        "SELECT count(*) FROM scripts WHERE id = ?1 AND archived_at IS NULL",
+                        [sid],
+                        |r| r.get(0),
+                    )?;
+                    if n == 0 {
+                        return Err(ApiError::invalid("One of those scripts no longer exists."));
+                    }
+                    if !picks.iter().any(|(s, _)| s == sid) {
+                        picks.push((*sid, None));
+                    }
+                }
+            }
+        }
+        let label = if kind == GuestKind::Cast {
+            label.clone()
+        } else {
+            None
+        };
+        tx.execute(
+            "INSERT INTO guest_codes (kind, code_hash, label, show_id, created_at, expires_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            (
+                kind.as_str(),
+                &hash,
+                label,
+                show_id,
+                time::now_utc(),
+                &expires_at,
+            ),
+        )?;
+        let id = tx.last_insert_rowid();
+        for (sid, part) in picks {
+            tx.execute(
+                "INSERT INTO guest_code_scripts (guest_code_id, script_id, part) VALUES (?1, ?2, ?3)",
+                (id, sid, part),
+            )?;
+        }
+        tx.commit()?;
+        Ok(id)
+    })?;
+
+    Ok(Json(json!({
+        "id": id,
+        "kind": kind.as_str(),
+        "code": code,
+        "expires_at": expires_at,
+    })))
+}
+
+// ---------------------------------------------------------------- revoke, remove
+
+async fn revoke(
+    _: Owner,
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+) -> ApiResult<Json<Value>> {
+    state.db.with(|conn| -> ApiResult<()> {
+        let n = conn.execute(
+            "UPDATE guest_codes SET revoked_at = COALESCE(revoked_at, ?1) WHERE id = ?2",
+            (time::now_utc(), id),
+        )?;
+        if n == 0 {
+            return Err(ApiError::not_found());
+        }
+        auth::delete_sessions(conn, SessionScope::GuestCode(id))?;
+        Ok(())
+    })?;
+    Ok(Json(json!({ "ok": true })))
+}
+
+async fn remove(
+    _: Owner,
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+) -> ApiResult<Json<Value>> {
+    state.db.with(|conn| -> ApiResult<()> {
+        let row: Option<(String, Option<String>)> = conn
+            .query_row(
+                "SELECT expires_at, revoked_at FROM guest_codes WHERE id = ?1",
+                [id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        let Some((expires, revoked)) = row else {
+            return Err(ApiError::not_found());
+        };
+        if revoked.is_none() && expires > time::now_utc() {
+            return Err(ApiError::conflict(
+                "Revoke an active code before removing it.",
+            ));
+        }
+        auth::delete_sessions(conn, SessionScope::GuestCode(id))?;
+        conn.execute("DELETE FROM guest_codes WHERE id = ?1", [id])?;
+        Ok(())
+    })?;
+    Ok(Json(json!({ "ok": true })))
+}
+
+// ---------------------------------------------------------------- guest side
+
+struct GuestScript {
+    id: i64,
+    title: String,
+}
+
+#[derive(Template)]
+#[template(path = "guests/home.html")]
+struct HomeTpl {
+    page: Page,
+    kind: &'static str,
+    kind_label: &'static str,
+    expires: String,
+    show_id: Option<i64>,
+    show_name: String,
+    scripts: Vec<GuestScript>,
+}
+
+#[derive(Template)]
+#[template(path = "guests/script.html")]
+struct ScriptTpl {
+    page: Page,
+    kind: &'static str,
+    kind_label: &'static str,
+    expires: String,
+    id: i64,
+    title: String,
+    body_html: String,
+}
+
+fn guest_code_info(
+    conn: &Connection,
+    g: &GuestCtx,
+) -> rusqlite::Result<(String, Option<i64>, String)> {
+    conn.query_row(
+        "SELECT g.expires_at, g.show_id, COALESCE(s.name, '') FROM guest_codes g
+         LEFT JOIN shows s ON s.id = g.show_id WHERE g.id = ?1",
+        [g.code_id],
+        |r| Ok((day_of(&r.get::<_, String>(0)?), r.get(1)?, r.get(2)?)),
+    )
+}
+
+async fn g(viewer: Viewer, State(state): State<AppState>) -> PageResult {
+    let Viewer::Guest(guest) = viewer else {
+        return Ok(Redirect::to("/").into_response());
+    };
+    let (expires, show_id, show_name, scripts) = state.db.with(|conn| -> rusqlite::Result<_> {
+        let (expires, show_id, show_name) = guest_code_info(conn, &guest)?;
+        let mut scripts = Vec::new();
+        for id in access::scripts_for_guest(conn, &guest)? {
+            let title: String =
+                conn.query_row("SELECT title FROM scripts WHERE id = ?1", [id], |r| {
+                    r.get(0)
+                })?;
+            scripts.push(GuestScript { id, title });
+        }
+        // The tech link goes only to a tech guest whose own show it is.
+        let show_id = match (guest.kind, show_id) {
+            (GuestKind::Tech, Some(sid)) if access::can_read_show(conn, &viewer, sid)? => Some(sid),
+            _ => None,
+        };
+        Ok((expires, show_id, show_name, scripts))
+    })?;
+    Ok(render(&HomeTpl {
+        page: Page::new(Mode::default()).at("", "Your scripts"),
+        kind: guest.kind.as_str(),
+        kind_label: kind_label(guest.kind.as_str()),
+        expires,
+        show_id,
+        show_name,
+        scripts,
+    })?
+    .into_response())
+}
+
+async fn g_scripts_id(
+    viewer: Viewer,
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+) -> PageResult {
+    let Viewer::Guest(guest) = viewer else {
+        return Ok(Redirect::to("/").into_response());
+    };
+    let found = state.db.with(|conn| -> rusqlite::Result<_> {
+        if !access::can_read_script(conn, &viewer, id)? {
+            return Ok(None);
+        }
+        let row: Option<(String, String)> = conn
+            .query_row("SELECT title, body FROM scripts WHERE id = ?1", [id], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .optional()?;
+        let Some((title, body)) = row else {
+            return Ok(None);
+        };
+        let (expires, _, _) = guest_code_info(conn, &guest)?;
+        Ok(Some((title, body, expires)))
+    })?;
+    let Some((title, body, expires)) = found else {
+        return Err(PageError::not_found());
+    };
+    let body_html = fountain::render_html(&fountain::parse(&body), RenderOpts { cues: false });
+    Ok(render(&ScriptTpl {
+        page: Page::new(Mode::default()).at("", title.clone()),
+        kind: guest.kind.as_str(),
+        kind_label: kind_label(guest.kind.as_str()),
+        expires,
+        id,
+        title,
+        body_html,
+    })?
+    .into_response())
 }
