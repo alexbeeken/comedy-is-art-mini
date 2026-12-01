@@ -19,5 +19,7 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
+      - name: Front-end unit tests
+        run: node --test tests/js
       - name: No OpenSSL in the dependency tree
         run: "! cargo tree | grep -i -E 'openssl|native-tls'"
