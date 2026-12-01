@@ -279,3 +279,151 @@ async fn owner_routes_reject_unauthenticated_and_guests() {
         assert_eq!(g.api(m, &p, None).await.status, 403, "{p}");
     }
 }
+
+// ------------------------------------------------------------------ snapshots
+
+async fn make_cowriter(
+    app: &TestApp,
+    scripts: &[i64],
+) -> (i64, comedy_is_art::core::testing::Client) {
+    let r = app
+        .owner()
+        .api(
+            Method::POST,
+            "/api/guests",
+            Some(json!({"kind": "cowriter", "script_ids": scripts})),
+        )
+        .await;
+    assert_eq!(r.status, 200, "{}", r.body);
+    let id = r.json()["id"].as_i64().unwrap();
+    let g = app.guest_client(comedy_is_art::core::auth::GuestCtx {
+        code_id: id,
+        kind: GuestKind::Cowriter,
+    });
+    (id, g)
+}
+
+fn bump(app: &TestApp, script: i64, body: &str) {
+    app.db().with(|c| {
+        c.execute(
+            "UPDATE scripts SET body = ?2, title = 'Renamed', version = version + 1 WHERE id = ?1",
+            (script, body),
+        )
+        .unwrap()
+    });
+}
+
+const CHANGED: &str = "INT. ROOM - DAY\n\nDANA\nChanged text.\n";
+
+#[tokio::test]
+async fn cowriter_codes_snapshot_scripts_and_share_by_version() {
+    let app = TestApp::new();
+    let s = app.add_script("Alpha", "first", BODY);
+    let t = app.add_script("Beta", "first", "Other.\n");
+    let (c1, g1) = make_cowriter(&app, &[s, t]).await;
+    let (_c2, g2) = make_cowriter(&app, &[s]).await;
+    assert_eq!(count(&app, "SELECT count(*) FROM script_snapshots"), 2);
+    assert_eq!(count(&app, "SELECT count(*) FROM guest_code_snapshots"), 3);
+    // Editing afterwards changes nothing the cowriter is served.
+    bump(&app, s, CHANGED);
+    for path in [format!("/g/scripts/{s}"), format!("/g/scripts/{s}/comment")] {
+        let html = g1.get(&path).await.body.clone();
+        assert!(html.contains("Hello there."), "{path}");
+        assert!(!html.contains("Changed text."), "{path}");
+        assert!(
+            html.contains("Alpha") && !html.contains("Renamed"),
+            "{path}"
+        );
+        assert!(html.contains("Version 1, as of "), "{path}");
+    }
+    // A new code at the new version gets a second snapshot of that script.
+    let (_c3, g3) = make_cowriter(&app, &[s]).await;
+    assert_eq!(count(&app, "SELECT count(*) FROM script_snapshots"), 3);
+    let html = g3.get(&format!("/g/scripts/{s}")).await.body.clone();
+    assert!(html.contains("Changed text.") && html.contains("Version 2, as of "));
+    assert!(g2
+        .get(&format!("/g/scripts/{s}"))
+        .await
+        .body
+        .contains("Hello there."));
+    // Removing a code drops the snapshot only it used.
+    let o = app.owner();
+    o.api(Method::POST, &format!("/api/guests/{c1}/revoke"), None)
+        .await;
+    o.api(Method::DELETE, &format!("/api/guests/{c1}"), None)
+        .await;
+    assert_eq!(count(&app, "SELECT count(*) FROM script_snapshots"), 2);
+}
+
+#[tokio::test]
+async fn comments_record_server_side_snapshot_and_owner_view_uses_it() {
+    let app = TestApp::new();
+    let s = app.add_script("Alpha", "first", BODY);
+    let (code, g) = make_cowriter(&app, &[s]).await;
+    let mut it = item(s, "nice");
+    // A client-supplied snapshot id is ignored.
+    it["snapshot_id"] = json!(9999);
+    assert_eq!(
+        submit(&app, &g, json!({"author": "Sam", "comments": [it]})).await,
+        200
+    );
+    let snap = count(&app, "SELECT snapshot_id FROM comments");
+    assert_eq!(
+        snap,
+        count(
+            &app,
+            &format!("SELECT snapshot_id FROM guest_code_snapshots WHERE guest_code_id = {code}")
+        )
+    );
+    let o = app.owner();
+    let path = format!("/sketch/scripts/{s}/comments");
+    let html = o.get(&path).await.body.clone();
+    assert!(html.contains("on version 1 ("));
+    assert!(html.contains("Hello there."));
+    assert!(html.contains("data-start=\"22\" data-end=\"27\""));
+    assert!(!html.contains("text has changed"));
+    assert!(!html.contains("Your script has changed since this version"));
+    bump(&app, s, CHANGED);
+    let html = o.get(&path).await.body.clone();
+    assert!(html.contains("Your script has changed since this version"));
+    assert!(html.contains("Hello there.") && !html.contains("Changed text."));
+    assert!(!html.contains("text has changed"));
+    // Deleting the comment, then the code, leaves no orphan snapshot.
+    let id = count(&app, "SELECT id FROM comments");
+    o.api(Method::DELETE, &format!("/api/comments/{id}"), None)
+        .await;
+    assert_eq!(count(&app, "SELECT count(*) FROM script_snapshots"), 1);
+    o.api(Method::POST, &format!("/api/guests/{code}/revoke"), None)
+        .await;
+    o.api(Method::DELETE, &format!("/api/guests/{code}"), None)
+        .await;
+    assert_eq!(count(&app, "SELECT count(*) FROM script_snapshots"), 0);
+}
+
+#[tokio::test]
+async fn snapshot_outlives_its_code_while_a_comment_uses_it() {
+    let app = TestApp::new();
+    let s = app.add_script("Alpha", "final", BODY);
+    let show = app.add_show("Show", &[s]);
+    let (code, g) = make_cowriter(&app, &[s]).await;
+    assert_eq!(
+        submit(&app, &g, json!({"comments": [item(s, "x")]})).await,
+        200
+    );
+    let o = app.owner();
+    o.api(Method::POST, &format!("/api/guests/{code}/revoke"), None)
+        .await;
+    o.api(Method::DELETE, &format!("/api/guests/{code}"), None)
+        .await;
+    assert_eq!(count(&app, "SELECT count(*) FROM script_snapshots"), 1);
+    let path = format!("/sketch/scripts/{s}/comments");
+    assert!(o.get(&path).await.body.contains("on version 1 ("));
+    // Tech and cast codes make no snapshots and read the live script.
+    bump(&app, s, CHANGED);
+    for kind in [GuestKind::Tech, GuestKind::Cast] {
+        let t = app.guest(kind, Some(show), &[]);
+        let html = t.get(&format!("/g/scripts/{s}")).await.body.clone();
+        assert!(html.contains("Changed text.") && !html.contains("Version "));
+    }
+    assert_eq!(count(&app, "SELECT count(*) FROM script_snapshots"), 1);
+}

@@ -34,6 +34,77 @@ pub fn router() -> Router<AppState> {
         .route("/g/scripts/{id}", get(g_scripts_id))
 }
 
+// ---------------------------------------------------------------- snapshots
+
+/// A frozen copy of a script that a cowriter code serves.
+pub struct Snapshot {
+    pub id: i64,
+    pub version: i64,
+    pub title: String,
+    pub body: String,
+    pub day: String,
+}
+
+/// The snapshot of `script_id` at its current version, created if it does not exist yet.
+fn snapshot_script(conn: &Connection, script_id: i64) -> rusqlite::Result<i64> {
+    let (version, title, body): (i64, String, String) = conn.query_row(
+        "SELECT version, title, body FROM scripts WHERE id = ?1",
+        [script_id],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+    )?;
+    conn.execute(
+        "INSERT OR IGNORE INTO script_snapshots (script_id, version, title, body, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5)",
+        (script_id, version, title, body, time::now_utc()),
+    )?;
+    conn.query_row(
+        "SELECT id FROM script_snapshots WHERE script_id = ?1 AND version = ?2",
+        (script_id, version),
+        |r| r.get(0),
+    )
+}
+
+/// What this code serves for a script, or `None` for a code with no snapshot of it
+/// (codes made before snapshots existed).
+pub fn code_snapshot(
+    conn: &Connection,
+    code_id: i64,
+    script_id: i64,
+) -> rusqlite::Result<Option<Snapshot>> {
+    conn.query_row(
+        "SELECT n.id, n.version, n.title, n.body, n.created_at
+         FROM guest_code_snapshots g JOIN script_snapshots n ON n.id = g.snapshot_id
+         WHERE g.guest_code_id = ?1 AND g.script_id = ?2",
+        (code_id, script_id),
+        |r| {
+            Ok(Snapshot {
+                id: r.get(0)?,
+                version: r.get(1)?,
+                title: r.get(2)?,
+                body: r.get(3)?,
+                day: day_of(&r.get::<_, String>(4)?),
+            })
+        },
+    )
+    .optional()
+}
+
+/// Deletes snapshots that no guest code and no comment refers to.
+pub fn drop_orphan_snapshots(conn: &Connection) -> rusqlite::Result<()> {
+    conn.execute(
+        "DELETE FROM script_snapshots
+         WHERE id NOT IN (SELECT snapshot_id FROM guest_code_snapshots)
+           AND id NOT IN (SELECT snapshot_id FROM comments WHERE snapshot_id IS NOT NULL)",
+        [],
+    )?;
+    Ok(())
+}
+
+/// "12-01-26" from a stored UTC timestamp.
+pub fn day_of(utc: &str) -> String {
+    time::fmt_day(utc.get(..10).unwrap_or(utc))
+}
+
 // ---------------------------------------------------------------- owner page
 
 struct ShowOpt {
@@ -113,10 +184,6 @@ fn join_and(items: &[String]) -> String {
 
 fn plural(n: usize, one: &str, many: &str) -> String {
     format!("{n} {}", if n == 1 { one } else { many })
-}
-
-fn day_of(utc: &str) -> String {
-    time::fmt_day(utc.get(..10).unwrap_or(utc))
 }
 
 type PageData = (Vec<ShowOpt>, Vec<ScriptOpt>, Vec<CodeRow>);
@@ -414,6 +481,14 @@ async fn create(
                 "INSERT INTO guest_code_scripts (guest_code_id, script_id, part) VALUES (?1, ?2, ?3)",
                 (id, sid, part),
             )?;
+            if kind == GuestKind::Cowriter {
+                let snap = snapshot_script(&tx, sid)?;
+                tx.execute(
+                    "INSERT INTO guest_code_snapshots (guest_code_id, script_id, snapshot_id)
+                     VALUES (?1, ?2, ?3)",
+                    (id, sid, snap),
+                )?;
+            }
         }
         tx.commit()?;
         Ok(id)
@@ -471,6 +546,7 @@ async fn remove(
         }
         auth::delete_sessions(conn, SessionScope::GuestCode(id))?;
         conn.execute("DELETE FROM guest_codes WHERE id = ?1", [id])?;
+        drop_orphan_snapshots(conn)?;
         Ok(())
     })?;
     Ok(Json(json!({ "ok": true })))
@@ -505,6 +581,8 @@ struct ScriptTpl {
     id: i64,
     title: String,
     body_html: String,
+    /// "Version N, as of MM-DD-YY" for a cowriter's frozen copy, else empty.
+    version_note: String,
 }
 
 fn guest_code_info(
@@ -564,18 +642,33 @@ async fn g_scripts_id(
         if !access::can_read_script(conn, &viewer, id)? {
             return Ok(None);
         }
-        let row: Option<(String, String)> = conn
-            .query_row("SELECT title, body FROM scripts WHERE id = ?1", [id], |r| {
-                Ok((r.get(0)?, r.get(1)?))
-            })
-            .optional()?;
-        let Some((title, body)) = row else {
-            return Ok(None);
+        let snap = if guest.kind == GuestKind::Cowriter {
+            code_snapshot(conn, guest.code_id, id)?
+        } else {
+            None
+        };
+        let (title, body, note) = match snap {
+            Some(s) => (
+                s.title,
+                s.body,
+                format!("Version {}, as of {}", s.version, s.day),
+            ),
+            None => {
+                let row: Option<(String, String)> = conn
+                    .query_row("SELECT title, body FROM scripts WHERE id = ?1", [id], |r| {
+                        Ok((r.get(0)?, r.get(1)?))
+                    })
+                    .optional()?;
+                let Some((title, body)) = row else {
+                    return Ok(None);
+                };
+                (title, body, String::new())
+            }
         };
         let (expires, _, _) = guest_code_info(conn, &guest)?;
-        Ok(Some((title, body, expires)))
+        Ok(Some((title, body, expires, note)))
     })?;
-    let Some((title, body, expires)) = found else {
+    let Some((title, body, expires, version_note)) = found else {
         return Err(PageError::not_found());
     };
     let body_html = fountain::render_html(&fountain::parse(&body), RenderOpts { cues: false });
@@ -587,6 +680,7 @@ async fn g_scripts_id(
         id,
         title,
         body_html,
+        version_note,
     })?
     .into_response())
 }

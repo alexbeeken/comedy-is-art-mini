@@ -1,7 +1,7 @@
 {% extends "guest_base.html" %}
 {% block head %}<link rel="stylesheet" href="{{ page.asset("css/comments.css") }}">{% endblock %}
 {% block scripts %}<script defer src="{{ page.asset("js/comments.js") }}"></script>{% endblock %}
-{% block bar %}<b>Comedy is Art</b><span>Guest: cowriter</span>{% if !expires.is_empty() %}<span>Code expires {{ expires }}</span>{% endif %}<span>Script {{ nav.n }} of {{ nav.of }}</span>{% match nav.prev %}{% when Some with (p) %}<a href="/g/scripts/{{ p }}/comment">Previous</a>{% when None %}{% endmatch %}{% match nav.next %}{% when Some with (n) %}<a href="/g/scripts/{{ n }}/comment">Next</a>{% when None %}{% endmatch %}{% endblock %}
+{% block bar %}<b>Comedy is Art</b><span>Guest: cowriter</span>{% if !expires.is_empty() %}<span>Code expires {{ expires }}</span>{% endif %}<span>Script {{ nav.n }} of {{ nav.of }}</span>{% if !version_note.is_empty() %}<span>{{ version_note }}</span>{% endif %}{% match nav.prev %}{% when Some with (p) %}<a href="/g/scripts/{{ p }}/comment">Previous</a>{% when None %}{% endmatch %}{% match nav.next %}{% when Some with (n) %}<a href="/g/scripts/{{ n }}/comment">Next</a>{% when None %}{% endmatch %}{% endblock %}
 {% block content %}
 <div id="cw-root" data-script="{{ script_id }}" data-code="{{ code_id }}">
   <div class="banner">Comments will be lost forever if you close the page without submitting. Refreshing is ok.</div>
