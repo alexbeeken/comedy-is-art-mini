@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block head %}<link rel="stylesheet" href="{{ page.asset("css/pitches.css") }}">{% endblock %}
+{% block scripts %}<script defer src="{{ page.asset("js/pitches.js") }}"></script>{% endblock %}
+{% block content %}
+<div class="sk">
+<h1 class="dt">Pitches</h1>
+<form class="add" id="pitch-add">
+  <input class="field" id="pitch-text" name="text" data-max="{{ max }}" maxlength="{{ max }}" placeholder="New pitch, then Enter…" aria-label="New pitch" autocomplete="off">
+  <button class="btn primary" type="submit">Add</button>
+</form>
+<p class="meta" id="pitch-error" role="alert" hidden></p>
+<div class="bscroll"><div class="board b3" id="pitch-board">
+{% for col in cols %}
+  <div class="col" data-col="{{ col.key }}"><h5>{{ col.label }} <span data-count>{{ col.cards.len() }}</span></h5>
+  {% for c in col.cards %}
+    <div class="sticky" data-id="{{ c.id }}">
+      <span class="ptext">{{ c.text }}</span>
+      <small>{{ c.day }}{% if c.ready %} · {% if c.started %}<a href="/sketch/scripts">script started</a>{% else %}<button type="button" class="linkbtn" data-start>Start first draft</button>{% endif %}{% endif %}</small>
+      <span class="prow"><button type="button" class="linkbtn" data-edit>Edit</button> <button type="button" class="linkbtn" data-archive>Archive</button></span>
+    </div>
+  {% endfor %}
+  </div>
+{% endfor %}
+</div></div>
+</div>
+{% endblock %}

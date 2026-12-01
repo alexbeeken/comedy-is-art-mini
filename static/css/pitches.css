@@ -1,0 +1,5 @@
+.sk .prow { display: flex; gap: 10px; }
+.sk .linkbtn { background: none; border: 0; padding: 0; font: inherit; font-size: 0.72rem; color: var(--m-accent); text-decoration: underline; cursor: pointer; }
+.sk .sticky small .linkbtn { font-size: inherit; }
+.sk .sticky .pedit { width: 100%; max-width: none; }
+#pitch-add { margin: 12px 0; }
