@@ -20,6 +20,6 @@ jobs:
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
       - name: Front-end unit tests
-        run: node --test tests/js
+        run: node --test "tests/js/*.test.mjs"  # Node 24 does not expand a bare directory
       - name: No OpenSSL in the dependency tree
         run: "! cargo tree | grep -i -E 'openssl|native-tls'"
