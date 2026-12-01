@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block head %}<link rel="stylesheet" href="{{ page.asset("css/home.css") }}">{% endblock %}
+{% block scripts %}<script defer src="{{ page.asset("js/home.js") }}"></script>{% endblock %}
+{% block content %}
+<div class="post">
+  <p class="kicker">{{ kicker }}</p>
+  <h1 class="dt">{{ date }}</h1>
+  <div class="todo">
+    <div class="task"><span class="chk{% if write_done %} done{% endif %}" aria-hidden="true"></span><div><b>Write for {{ goal }} minutes</b><small>Any kind of comedy. {{ write_so_far }} so far today.{% if write_done %} Done.{% endif %}</small><div class="track"><i data-w="{{ write_pct }}"></i></div></div><button type="button" class="btn" id="home-start-timer">Start timer</button></div>
+    <div class="task"><span class="chk{% if answers_done %} done{% endif %}" aria-hidden="true"></span><div><b>Answer 3 questions</b><small>{{ answered }} of 3 answered.{% if answers_done %} Done.{% endif %}</small><div class="track"><i data-w="{{ answers_pct }}"></i></div></div><a class="btn" href="/questions">Next question</a></div>
+  </div>
+  <h2 class="sec">Your practice</h2>
+  <dl class="stats">
+    <div><dt>Streak</dt><dd>{{ streak }} day{% if streak != 1 %}s{% endif %}</dd></div>
+    <div><dt>Last 7 days</dt><dd>{{ week_total }}</dd></div>
+    <div><dt>{{ month_name }}</dt><dd>{{ month_total }}</dd></div>
+    <div><dt>Days at {{ goal }} minutes</dt><dd>{{ days_at_goal }}</dd></div>
+  </dl>
+  <h2 class="sec">Last 7 days</h2>
+  <div class="week">
+    {% for d in days %}<div><span>{{ d.label }}</span><div class="cbar">{% for s in d.segments %}<i class="{{ s.0 }}" data-w="{{ s.1 }}"></i>{% endfor %}</div><span>{{ d.minutes }}</span></div>
+    {% endfor %}
+  </div>
+  <h2 class="sec">In progress</h2>
+  <p>Stand-up: {{ observations }} observation{% if observations != 1 %}s{% endif %}, {{ jokes }} joke{% if jokes != 1 %}s{% endif %}, {{ tightened }} tightened.</p>
+  <p>Sketch: {{ pitches }} pitch{% if pitches != 1 %}es{% endif %}, {{ drafts }} script{% if drafts != 1 %}s{% endif %} in draft, {{ finalized }} finalized.</p>
+</div>
+{% endblock %}
