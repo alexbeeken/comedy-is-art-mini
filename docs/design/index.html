@@ -1,0 +1,1392 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Comedy Practice Pitch</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;700;800&family=Courier+Prime:wght@400;700&display=swap">
+<style>
+/* Layout: one left-aligned column of full-width Lagom app frames in flow order: mode picker, stand-up (Ideas, Board with cut modal), sketch (Pitches, Scripts with script modal, Shows), then the timer and the writing calendar. */
+:root {
+  /* page chrome */
+  --bg: #F5F5F5; --surface: #FFFFFF; --ink: #111111; --muted: #5E5E5E; --rule: #DFDFDF;
+  --blue: #0058A3; --yellow: #FFDB00; --on-yellow: #111111;
+  --sans: "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+  /* Lagom app tokens: a light-only look, the same in both page themes */
+  --m-bg: #FFFFFF; --m-ink: #111111; --m-muted: #6B6B6B; --m-line: #E6E6E6; --m-accent: #0058A3; --m-desk: #F5F5F5;
+  --m-sticky: #FFF1A0; --m-sticky2: #DCEBFA; --m-hi: #FFDB00; --m-cut: #A9A9A9; --m-on-dark: #FFFFFF;
+  --f-standup: #FFDB00; --f-sketch: #0058A3; --f-improv: #2E8B62; --f-none: #BDBDBD;
+  --m-script: "Courier Prime", "Courier New", Courier, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --bg: #15181C; --surface: #1E2227; --ink: #ECEEF0; --muted: #A2A8AF; --rule: #343A41; --blue: #7FB2E8; color-scheme: dark; }
+}
+:root[data-theme="dark"] { --bg: #15181C; --surface: #1E2227; --ink: #ECEEF0; --muted: #A2A8AF; --rule: #343A41; --blue: #7FB2E8; color-scheme: dark; }
+
+body { background: var(--bg); color: var(--ink); font-family: var(--sans); font-size: 16px; line-height: 1.55; }
+.wrap { max-width: 1040px; margin: 0 auto; padding-block: 40px 72px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: flex; flex-direction: column; gap: 52px; }
+h1, h2, h3 { margin: 0; line-height: 1.12; text-wrap: balance; font-weight: 800; letter-spacing: -0.015em; }
+h1 { font-size: clamp(1.9rem, 4.6vw, 2.8rem); max-width: 21ch; }
+h2 { font-size: 1.6rem; padding-top: 20px; border-top: 3px solid var(--ink); }
+h3 { font-size: 1.15rem; margin-top: 14px; }
+p { margin: 0; max-width: 66ch; }
+.lede { font-size: 1.08rem; color: var(--muted); }
+.label { font-size: 0.72rem; letter-spacing: 0.09em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+section, header { display: flex; flex-direction: column; gap: 16px; }
+.caption { font-size: 0.82rem; color: var(--muted); }
+.notes { margin: 0; padding-left: 1.1em; display: flex; flex-direction: column; gap: 8px; max-width: 68ch; }
+.try { align-self: flex-start; background: var(--yellow); color: var(--on-yellow); font-weight: 700; font-size: 0.8rem; padding: 2px 10px; }
+
+/* Lagom app frame */
+.app { display: grid; grid-template-columns: 184px minmax(0, 1fr); background: var(--m-bg); color: var(--m-ink);
+  border: 1px solid var(--rule); font-size: 0.9rem; line-height: 1.5; overflow: hidden; }
+.app button { font: inherit; color: inherit; border-radius: 0; }
+.app button:focus-visible, .app textarea:focus-visible { outline: 2px solid var(--m-accent); outline-offset: 1px; }
+.side { background: var(--m-bg); color: var(--m-ink); border-right: 1px solid var(--m-line); padding: 18px 14px; display: flex; flex-direction: column; gap: 2px; font-size: 0.9rem; line-height: 1.5; min-width: 0; }
+.side .site { font-size: 0.68rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--m-muted); padding: 0 8px 4px; }
+.side .picker { border: 1px solid var(--m-ink); padding: 6px 8px; font-weight: 700; display: flex; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.side .menu { border: 1px solid var(--m-ink); margin: -11px 0 10px; display: flex; flex-direction: column; }
+.side .menu span { padding: 5px 8px; display: flex; justify-content: space-between; }
+.side .menu .cur { background: var(--m-desk); font-weight: 700; }
+.side a { padding: 5px 8px; }
+.side a.on { color: var(--m-accent); font-weight: 700; }
+.side .sub { font-size: 0.68rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--m-muted); padding: 14px 8px 4px; }
+.side .timer { padding: 0 8px; display: flex; flex-direction: column; gap: 6px; }
+.side .timer b { font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+.side .timer b span { font-size: 0.8rem; font-weight: 400; color: var(--m-muted); }
+.track { height: 5px; background: var(--m-line); }
+.track i { display: block; height: 100%; background: var(--m-accent); }
+.navs { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; }
+.navs .side { border: 1px solid var(--rule); }
+.stack { display: grid; min-width: 0; }
+.stack > * { grid-area: 1 / 1; min-width: 0; }
+.post { padding: 28px clamp(18px, 5vw, 48px) 34px; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+.dt { margin: 0; font-size: 2rem; line-height: 1.1; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.kicker { color: var(--m-muted); font-size: 0.82rem; max-width: none; }
+.count { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.count b { font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+.count .track { flex: 1 1 160px; max-width: 320px; }
+.add { display: flex; flex-wrap: wrap; gap: 8px; max-width: 62ch; }
+.write { border: 1px solid var(--m-line); padding: 8px 12px; color: var(--m-muted); flex: 1 1 200px; min-width: 0; }
+.seg { display: inline-flex; border: 1px solid var(--m-ink); }
+.seg > * { padding: 6px 12px; background: var(--m-bg); border: 0; cursor: pointer; font-size: 0.86rem; }
+.seg > .on, .seg > [aria-pressed="true"] { background: var(--m-ink); color: var(--m-on-dark); font-weight: 700; }
+.wall { display: grid; grid-template-columns: repeat(auto-fill, minmax(126px, 1fr)); gap: 10px; }
+.sticky { position: relative; background: var(--m-sticky); padding: 10px 11px; min-height: 104px; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; font-size: 0.86rem; line-height: 1.3; min-width: 0; text-align: left; border: 0; }
+button.sticky { cursor: pointer; font-size: 0.86rem; }
+button.sticky:hover { box-shadow: inset 0 0 0 2px var(--m-ink); }
+.sk .sticky { background: var(--m-sticky2); }
+.sticky small { font-size: 0.7rem; opacity: 0.65; font-variant-numeric: tabular-nums; }
+.badge { position: absolute; top: -8px; right: -8px; background: var(--m-ink); color: var(--m-on-dark); font-size: 0.68rem; font-weight: 700; padding: 1px 8px; border-radius: 999px; font-variant-numeric: tabular-nums; }
+.bscroll { overflow-x: auto; }
+.board { display: grid; grid-template-columns: repeat(4, minmax(150px, 1fr)); gap: 16px; min-width: 660px; padding: 10px 10px 2px 0; }
+.board.b3 { grid-template-columns: repeat(3, minmax(160px, 1fr)); min-width: 540px; }
+.col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.col h5 { margin: 0; font-size: 0.8rem; font-weight: 700; display: flex; justify-content: space-between; padding-bottom: 6px; border-bottom: 2px solid var(--m-ink); }
+.col h5 span { color: var(--m-muted); font-weight: 400; }
+
+/* modals */
+.stack > .post { position: relative; z-index: 0; }
+.overlay { position: relative; z-index: 2; background: color-mix(in srgb, var(--m-bg) 78%, transparent); padding: clamp(10px, 3vw, 28px); display: flex; align-items: flex-start; justify-content: center; }
+.modal { background: var(--m-bg); border: 1px solid var(--m-ink); padding: clamp(14px, 3vw, 26px); width: 100%; max-width: 46em; display: flex; flex-direction: column; gap: 14px; min-width: 0; box-sizing: border-box; }
+.mhead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; }
+.mhead h4 { margin: 0; font-size: 1.1rem; font-weight: 700; flex: 1 1 14em; min-width: 0; }
+.mhead .meta, .meta { color: var(--m-muted); font-size: 0.82rem; }
+.btn { font-size: 0.86rem; background: var(--m-bg); color: var(--m-ink); border: 1px solid var(--m-ink); padding: 6px 14px; cursor: pointer; }
+.btn.primary { background: var(--m-accent); border-color: var(--m-accent); color: var(--m-on-dark); font-weight: 700; }
+.btn:disabled { opacity: 0.4; cursor: default; }
+.ctl { display: flex; flex-wrap: wrap; gap: 8px; }
+.ctl .sp { flex: 1; }
+.score { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 24px; font-variant-numeric: tabular-nums; }
+.score .big { font-size: 3rem; font-weight: 800; line-height: 1; letter-spacing: -0.03em; padding: 0 6px; margin-left: -6px; }
+.score .big.hit { background: var(--m-hi); }
+.score span { color: var(--m-muted); }
+.score span b { color: var(--m-ink); }
+.joke { font-size: 1.25rem; line-height: 1.9; display: flex; flex-wrap: wrap; gap: 0 2px; }
+.joke button { background: none; border: 0; padding: 0 4px; margin: 0; cursor: pointer; }
+.joke button:hover { background: var(--m-sticky); }
+.joke button[aria-pressed="true"] { color: var(--m-cut); text-decoration: line-through; text-decoration-thickness: 2px; }
+#cut-text { font: inherit; font-size: 1.05rem; line-height: 1.6; width: 100%; min-height: 9em; box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--m-ink); background: var(--m-bg); color: var(--m-ink); }
+.els { display: flex; flex-wrap: wrap; gap: 2px 16px; font-size: 0.8rem; color: var(--m-muted); border-block: 1px solid var(--m-line); padding: 8px 0; }
+.els .on { color: var(--m-ink); font-weight: 700; }
+.desk { background: var(--m-desk); padding: clamp(8px, 2.5vw, 22px); }
+.page { background: var(--m-bg); border: 1px solid var(--m-line); max-width: 44em; margin: 0 auto; padding: clamp(16px, 6%, 48px) clamp(12px, 7%, 56px); font-family: var(--m-script); font-size: 0.95rem; line-height: 1.25; display: flex; flex-direction: column; gap: 1.25em; }
+.page p { max-width: none; }
+.page .scene { font-weight: 700; text-transform: uppercase; }
+.page .speech { margin-left: 17%; width: 62%; }
+.page .who { margin-left: 33%; text-transform: uppercase; }
+.page .paren { margin-left: 16%; }
+.page .caret { display: inline-block; width: 2px; height: 1em; background: var(--m-accent); vertical-align: -2px; }
+
+/* shows */
+.show { display: flex; flex-direction: column; gap: 8px; }
+.show h4 { margin: 0; font-size: 1.35rem; font-weight: 700; letter-spacing: -0.01em; }
+.run { display: flex; flex-direction: column; border-top: 2px solid var(--m-ink); }
+.run > div { display: grid; grid-template-columns: 2em minmax(0, 1fr) auto; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--m-line); align-items: baseline; }
+.run .n { color: var(--m-muted); font-variant-numeric: tabular-nums; }
+.run small { display: block; color: var(--m-muted); font-size: 0.76rem; }
+.run .len { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.run .tot { font-weight: 700; border-bottom: 0; }
+
+/* timer */
+.tdemo { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 0; background: var(--m-bg); color: var(--m-ink); border: 1px solid var(--rule); font-size: 0.9rem; }
+.tpop { padding: 20px; display: flex; flex-direction: column; gap: 14px; border-right: 1px solid var(--m-line); min-width: 0; }
+.tpop .clock { font-size: 2.6rem; font-weight: 800; line-height: 1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.tpop .clock span { font-size: 0.9rem; font-weight: 400; letter-spacing: 0; color: var(--m-muted); }
+.focus { display: flex; flex-wrap: wrap; gap: 6px; }
+.focus button { background: var(--m-bg); border: 1px solid var(--m-line); padding: 5px 10px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; font-size: 0.84rem; }
+.focus button[aria-pressed="true"] { border-color: var(--m-ink); font-weight: 700; }
+.dot { width: 9px; height: 9px; display: inline-block; flex: none; }
+.dot.standup { background: var(--f-standup); } .dot.sketch { background: var(--f-sketch); } .dot.improv { background: var(--f-improv); } .dot.none { background: var(--f-none); }
+.tlog { padding: 20px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.tlog h4 { margin: 0; font-size: 0.8rem; font-weight: 700; padding-bottom: 6px; border-bottom: 2px solid var(--m-ink); }
+.sess { display: flex; flex-direction: column; }
+.sess > div { display: grid; grid-template-columns: 7.5em minmax(0, 1fr) auto; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--m-line); font-variant-numeric: tabular-nums; align-items: center; }
+.sess .f { display: inline-flex; align-items: center; gap: 6px; }
+
+/* calendar */
+.calhead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; }
+.calhead h4 { margin: 0; font-size: 2rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
+.calhead .sp { flex: 1; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 0.82rem; font-variant-numeric: tabular-nums; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-top: 2px solid var(--m-ink); border-left: 1px solid var(--m-line); }
+.cal .wd { font-size: 0.7rem; color: var(--m-muted); padding: 4px 6px; border-right: 1px solid var(--m-line); border-bottom: 1px solid var(--m-line); }
+.cell { min-height: 76px; padding: 5px 6px; border-right: 1px solid var(--m-line); border-bottom: 1px solid var(--m-line); display: flex; flex-direction: column; gap: 4px; min-width: 0; font-variant-numeric: tabular-nums; }
+.cell .num { font-size: 0.8rem; color: var(--m-muted); display: flex; justify-content: space-between; gap: 4px; }
+.cell.goal .num b { color: var(--m-ink); }
+.cell .num b { font-weight: 700; }
+.cell.out { background: var(--m-desk); }
+.cell.sel { box-shadow: inset 0 0 0 2px var(--m-accent); }
+.cell.today .num b { background: var(--m-ink); color: var(--m-on-dark); padding: 0 5px; }
+.cbar { display: flex; height: 6px; background: var(--m-line); }
+.cbar i { display: block; height: 100%; }
+.ev { font-size: 0.68rem; line-height: 1.2; border-left: 2px solid var(--m-ink); padding-left: 4px; overflow-wrap: anywhere; }
+.ev.plan { border-left-style: dotted; color: var(--m-muted); }
+.daydetail { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px 32px; }
+.daydetail > div { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.daydetail h5 { margin: 0; font-size: 0.8rem; font-weight: 700; padding-bottom: 6px; border-bottom: 2px solid var(--m-ink); }
+.daydetail ul { margin: 0; padding-left: 1.1em; display: flex; flex-direction: column; gap: 4px; }
+
+/* home, questions, full screen */
+.new { align-self: flex-start; border: 1px solid var(--ink); font-size: 0.7rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; padding: 1px 8px; }
+.sec { margin: 0; font-size: 0.8rem; font-weight: 700; padding-bottom: 6px; border-bottom: 2px solid var(--m-ink); }
+.todo { display: flex; flex-direction: column; border-top: 2px solid var(--m-ink); }
+.task { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--m-line); align-items: center; }
+.task .chk { width: 18px; height: 18px; border: 2px solid var(--m-ink); box-sizing: border-box; }
+.task b { display: block; font-size: 1.05rem; }
+.task small { display: block; color: var(--m-muted); font-size: 0.8rem; margin-bottom: 6px; }
+.task .track { max-width: 320px; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 14px 24px; margin: 0; }
+.stats div { min-width: 0; }
+.stats dt { font-size: 0.76rem; color: var(--m-muted); }
+.stats dd { margin: 0; font-size: 1.5rem; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.week { display: flex; flex-direction: column; max-width: 34em; }
+.week > div { display: grid; grid-template-columns: 5.5em minmax(0, 1fr) 4.5em; gap: 10px; align-items: center; padding: 5px 0; font-variant-numeric: tabular-nums; font-size: 0.84rem; }
+.week > div > span:last-child { text-align: right; color: var(--m-muted); }
+.qtext { margin: 0; font-size: 1.6rem; font-weight: 700; letter-spacing: -0.015em; line-height: 1.2; max-width: 22em; text-wrap: balance; }
+#q-answer { font: inherit; font-size: 1.05rem; line-height: 1.6; width: 100%; max-width: 38em; min-height: 8em; box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--m-ink); background: var(--m-bg); color: var(--m-ink); }
+.qa { display: flex; flex-direction: column; gap: 4px; padding: 12px 0; border-bottom: 1px solid var(--m-line); max-width: 38em; }
+.qa .qq { font-weight: 700; }
+.qa .qs { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 4px; }
+.tag { font-size: 0.74rem; font-weight: 700; padding: 1px 8px; background: var(--m-desk); }
+.tag.obs { background: var(--m-sticky); }
+.tag.idea { background: var(--m-sticky2); }
+.btn.sm { padding: 2px 10px; font-size: 0.78rem; }
+.fsx { display: none; }
+.app.fs { grid-template-columns: minmax(0, 1fr); }
+.app.fs > .side, .app.fs .stack > .post, .app.fs .modal > .ctl { display: none; }
+.app.fs .fsx { display: inline-block; }
+.app.fs .overlay { padding: 0; background: var(--m-desk); }
+.app.fs .modal { max-width: none; border: 0; background: var(--m-desk); padding: 16px clamp(12px, 4vw, 40px) 48px; }
+.app.fs .desk { padding: 0; }
+.app.fs .page { font-size: 1.05rem; max-width: 46em; width: 100%; box-sizing: border-box; }
+
+/* round eight: memorizer */
+.pyr { display: flex; flex-wrap: wrap; gap: 5px; }
+.pyr i { width: 22px; height: 22px; border: 1px solid var(--m-ink); box-sizing: border-box; }
+.pyr .got { background: var(--m-accent); border-color: var(--m-accent); }
+.pyr .cur { background: var(--m-hi); }
+.pyr .chunk { border-left-width: 6px; }
+.mstage { border-top: 2px solid var(--m-ink); padding-top: 16px; display: flex; flex-direction: column; gap: 12px; min-height: 15em; align-items: flex-start; max-width: 38em; }
+.mstage p { max-width: none; }
+.mstage .field { max-width: none; }
+.mcue { color: var(--m-muted); }
+.mwho { font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; font-weight: 700; }
+.mline { font-size: 1.35rem; line-height: 1.35; font-weight: 500; }
+.mtyped { color: var(--m-muted); }
+.mbar { height: 5px; background: var(--m-line); align-self: stretch; }
+.mbar i { display: block; height: 100%; width: 100%; background: var(--m-hi); }
+#mem-spk { display: inline-flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.steps { margin: 0; padding-left: 1.3em; display: flex; flex-direction: column; gap: 6px; max-width: 68ch; }
+
+/* round seven: collapsed logs, cues, guests, sign-in, limits */
+.changes { margin: 0; padding-left: 1.1em; display: flex; flex-direction: column; gap: 4px; }
+.changes a { color: var(--blue); }
+.tdemo .label { color: var(--m-muted); }
+.app input:focus-visible { outline: 2px solid var(--m-accent); outline-offset: 1px; }
+.app.guest { grid-template-columns: minmax(0, 1fr); }
+.gbar { display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: baseline; padding: 10px clamp(18px, 5vw, 48px); border-bottom: 1px solid var(--m-line); font-size: 0.82rem; color: var(--m-muted); }
+.gbar b { color: var(--m-ink); }
+.banner { background: var(--m-hi); color: var(--m-ink); padding: 8px 12px; font-weight: 700; font-size: 0.86rem; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.banner .btn { font-weight: 400; }
+#q-list { border-top: 2px solid var(--m-ink); max-width: 38em; }
+details.day { border-bottom: 1px solid var(--m-line); }
+details.day summary { cursor: pointer; padding: 9px 0; display: flex; gap: 10px; align-items: baseline; font-variant-numeric: tabular-nums; list-style: none; }
+details.day summary::-webkit-details-marker { display: none; }
+details.day summary::before { content: "+"; width: 0.8em; color: var(--m-muted); }
+details.day[open] summary::before { content: "–"; }
+details.day summary span:first-of-type { flex: 1; font-weight: 700; min-width: 0; }
+details.day > div { padding-left: 1.4em; }
+details.day .qa:last-child { border-bottom: 0; }
+.qa .ans { background: none; border: 0; padding: 0; text-align: left; cursor: pointer; }
+.qa .ans:hover { background: var(--m-desk); }
+.qa .btn.sm { display: none; }
+.qa.open .btn.sm { display: inline-block; }
+.els .sp { flex: 1; }
+.cuechip { background: var(--m-hi); color: var(--m-ink); padding: 0 8px; font-weight: 700; cursor: grab; }
+.page .cue { font-family: var(--sans); font-size: 0.8rem; line-height: 1.5; }
+.page .cue b { background: var(--m-hi); padding: 1px 8px; margin-right: 8px; text-transform: uppercase; font-size: 0.7rem; letter-spacing: 0.06em; white-space: nowrap; }
+.page mark { background: var(--m-sticky); color: inherit; }
+.cwgrid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 20px; }
+.cwgrid > div { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.cw { display: flex; flex-direction: column; gap: 6px; padding: 10px 0; border-bottom: 1px solid var(--m-line); align-items: flex-start; }
+.cw q { font-family: var(--m-script); font-size: 0.82rem; color: var(--m-muted); }
+.field { font: inherit; border: 1px solid var(--m-ink); padding: 6px 10px; background: var(--m-bg); color: var(--m-ink); min-width: 0; width: 100%; max-width: 22em; box-sizing: border-box; border-radius: 0; }
+.panel { background: var(--m-bg); color: var(--m-ink); border: 1px solid var(--rule); padding: clamp(16px, 4vw, 28px); font-size: 0.9rem; line-height: 1.5; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 24px 36px; }
+.panel > div { display: flex; flex-direction: column; gap: 10px; min-width: 0; align-items: flex-start; }
+.panel > div > * { max-width: 100%; }
+.panel .sec, .panel details, .panel .write { align-self: stretch; }
+.token { font-family: var(--m-script); background: var(--m-desk); padding: 8px 10px; overflow-wrap: anywhere; }
+.codes { display: flex; flex-direction: column; border-top: 2px solid var(--m-ink); }
+.codes > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 10px 0; border-bottom: 1px solid var(--m-line); align-items: center; }
+.codes small { display: block; color: var(--m-muted); font-size: 0.78rem; }
+.once { background: var(--m-desk); padding: 12px; display: flex; flex-direction: column; gap: 8px; max-width: 38em; }
+.once .token { background: var(--m-bg); }
+.tablewrap { overflow-x: auto; border: 1px solid var(--rule); background: var(--surface); }
+table { border-collapse: collapse; width: 100%; min-width: 640px; font-size: 0.9rem; }
+th, td { text-align: left; vertical-align: top; padding: 9px 14px; border-bottom: 1px solid var(--rule); }
+tr:last-child > * { border-bottom: 0; }
+tbody th { font-weight: 700; color: var(--muted); width: 22%; }
+td { font-variant-numeric: tabular-nums; }
+@media (max-width: 700px) { .cwgrid { grid-template-columns: minmax(0, 1fr); } }
+
+@media (max-width: 700px) {
+  .app { grid-template-columns: minmax(0, 1fr); }
+  .app > .side { flex-direction: row; flex-wrap: wrap; align-items: center; border-right: 0; border-bottom: 1px solid var(--m-line); padding: 12px; }
+  .app > .side .site, .app > .side .sub { display: none; }
+  .app > .side .picker { width: 100%; box-sizing: border-box; margin-bottom: 4px; }
+  .app > .side .timer { flex-direction: row; align-items: baseline; width: 100%; padding-top: 6px; }
+  .app > .side .timer .track { flex: 1; align-self: center; }
+  .score .big { font-size: 2.4rem; }
+  .joke { font-size: 1.1rem; }
+  .page { font-size: 0.8rem; }
+  .tdemo { grid-template-columns: minmax(0, 1fr); }
+  .tpop { border-right: 0; border-bottom: 1px solid var(--m-line); }
+  .cell { min-height: 58px; padding: 4px 3px; }
+  .cell .min { display: none; }
+  .ev { font-size: 0; border-left-width: 6px; height: 6px; padding: 0; }
+  .post { padding-inline: 12px; }
+}
+</style>
+
+<div class="wrap">
+
+<header>
+  <span class="label">Design pitch, round nine · 12-01-26</span>
+  <h1>The memorizer, passkeys and a locked first setup</h1>
+  <p class="lede">Three changes this round, each marked below: a memorizer for learning your lines in a finalized sketch, sign-in by passkey alongside the long code with a first setup that only someone at the Pi can complete, and a third guest code for your cast. The memorizer is a working prototype. Everything else is as you last saw it.</p>
+  <ul class="changes">
+    <li><a href="#memorizer">The memorizer</a> (latest: parts come from the script’s dialogue labels, stage directions are skipped)</li>
+    <li><a href="#casting">Casting a guest code as certain parts</a> (latest)</li>
+    <li><a href="#signin">Signing in: setup code, then passkey or code</a> (changed)</li>
+    <li><a href="#questions">Questions log grouped by day</a></li>
+    <li><a href="#cues">Cues in scripts</a></li>
+    <li><a href="#tech">Tech view for shows</a></li>
+    <li><a href="#guests">Guest codes for a tech person, cowriters and cast</a> (cast is new)</li>
+    <li><a href="#limits">Text limits</a></li>
+  </ul>
+</header>
+
+<section>
+  <h2 id="signin">Signing in</h2>
+  <span class="new">Changed this round</span>
+  <!-- earlier round -->
+  <p>One person, two ways in. A passkey is the everyday way: your phone or laptop signs you in with a fingerprint, face or screen lock. The long code stays valid as the fallback for a device that does not have your passkey. There is no username, password or email. Before either exists, the first setup can only be completed by someone who can log into the Pi.</p>
+  <div class="panel">
+    <div>
+      <h5 class="sec">Sign in</h5>
+      <span class="btn primary">Sign in with a passkey</span>
+      <span class="meta">or</span>
+      <div class="write">Paste your code</div>
+      <span class="btn">Sign in with code</span>
+      <span class="meta">The same field accepts a guest code and takes a guest to their limited view.</span>
+    </div>
+    <div>
+      <h5 class="sec">First run</h5>
+      <span><b>1.</b> Start the app. It prints a one-time setup code in the Pi’s terminal and service log.</span>
+      <span class="token">Setup code: 4821-7390-1166 (valid 15 minutes)</span>
+      <span><b>2.</b> Open the site and enter the setup code. You are now the owner.</span>
+      <span><b>3.</b> The app shows your long code once and offers to add a passkey for this device.</span>
+      <span class="token">cia_9fK2xPq7LmT4vR8sYb1NcZ6hWd3JgA5uEo0iQeXt</span>
+      <span class="meta">Example code. Save yours in a password manager. The app keeps only a fingerprint of it and cannot show it again.</span>
+    </div>
+  </div>
+  <ul class="notes">
+    <li><strong>First setup is locked to the Pi.</strong> Until setup is finished, the site shows one thing: a box asking for the setup code. That code exists only in the Pi’s terminal and service log, so a stranger who finds the site cannot claim it, even if it is already on the internet. The code works once, expires after 15 minutes, is rate limited, and is replaced by a fresh one each time the app restarts. Once setup is done, the setup page is gone for good.</li>
+    <li><strong>The install guide still puts setup before exposure.</strong> Its order is: install, run setup on your home network, then open the site to the internet. The setup code makes the other order safe too, and the guide keeps the cautious one.</li>
+    <li><strong>Passkeys.</strong> You can add one per device from Settings, and remove any of them. A passkey is tied to your site’s address, so a lookalike site cannot trick it, and the Pi stores only its public half, which is useless to a thief. Passkeys need HTTPS, which the Caddy setup already provides. If you ever change the site’s address, the passkeys stop working and you sign in with the code to add new ones.</li>
+    <li><strong>The long code stays live,</strong> as you chose. It is 256 random bits, the same strength as an API key. Because it still opens the app, keep it in a password manager and nowhere else.</li>
+    <li><strong>Nothing usable is stored.</strong> The database holds only a one-way hash of your code, of each guest code, and of each browser session. Someone who copies the database cannot sign in with it.</li>
+    <li><strong>Staying signed in.</strong> After you enter the code, your browser gets a secure session cookie that scripts on the page cannot read. It lasts 30 days, and Settings has a button to sign out everywhere.</li>
+    <li><strong>Guessing is slowed down.</strong> Wrong codes are rate limited, with the wait growing after each failure.</li>
+    <li><strong>If you lose the code,</strong> you run one command on the Pi to issue a new one. The old one stops working at once.</li>
+    <li><strong>The one secret that has to be readable</strong> is the Google Calendar connection, because the app must present it to Google. It is encrypted in the database with a key kept in a separate file only the app can read. That protects backups and copied database files. It does not protect against someone who has taken over the Pi itself.</li>
+    <li><strong>This replaces</strong> the password and authenticator-app sign-in from the first round.</li>
+  </ul>
+</section>
+
+<section>
+  <h2 id="home">Home</h2>
+  <p>The page the app opens on. Today’s two tasks come first: write for 30 minutes on any kind of comedy, and answer three questions. Below them are your practice numbers, kept plain.</p>
+  <div class="app" data-mode="standup" data-on="Home" data-t="t-home"></div>
+  <span class="caption">Example figures, added up from the same example month the calendar shows further down.</span>
+  <ul class="notes">
+    <li><strong>The writing task ticks itself</strong> when the timer reaches 30 minutes for the day, whatever the focus.</li>
+    <li><strong>The questions task ticks itself</strong> when you have answered three.</li>
+    <li><strong>A streak day</strong> is a day with both tasks done.</li>
+  </ul>
+</section>
+
+<section>
+  <h2 id="questions">Questions</h2>
+  <!-- changed in round seven -->
+  <p>The log under the writing box is now a list of dates and nothing else. Click a date to open that day’s answers. Click an answer to show the buttons that turn it into an observation or a sketch idea. Answers are capped at 255 characters.</p>
+  <p>One question at a time, drawn at random from a long list about your day, your week and your inner life. You write an answer, then choose where it goes: to the stand-up board as an observation, to the sketch pitches board as an idea, or nowhere. Every answer is saved to the log either way. Logged answers stay out of the writing process until you go back and promote them.</p>
+  <span class="try">Working prototype: answer one, then promote a logged answer</span>
+  <div class="app" data-mode="standup" data-on="Questions" data-t="t-questions"></div>
+  <span class="caption">The prototype draws from nine questions. Nothing you type here is stored.</span>
+  <ul class="notes">
+    <li><strong>The list.</strong> The app ships with a few hundred questions written for this project, and you can add your own or retire ones you dislike.</li>
+    <li><strong>No repeats until the list runs out.</strong> A question you have answered does not come back until you have been through the rest.</li>
+    <li><strong>The log is a list of days,</strong> closed by default, each showing how many answers it holds. Inside, each entry shows the question, your answer, and whether it became an observation, a sketch idea, or stayed in the log.</li>
+    <li><strong>The same rule applies everywhere.</strong> Any page that is only a log or a list, such as Notes, the timer’s session history and the Archive, opens as a list of dates you expand. Pages you act on, like the boards and Home, stay open.</li>
+    <li><strong>Promoting keeps the link.</strong> The sticky made from an answer remembers which question and day it came from.</li>
+  </ul>
+</section>
+
+<section>
+  <h2 id="modes">The mode picker</h2>
+  <p>The picker is unchanged. The shared group at the bottom now starts with Home and Questions, and the old Today page is gone: Home takes its place as the landing page, and the dated daily notes open from Notes.</p>
+  <div class="navs" id="navs"></div>
+</section>
+
+<section>
+  <h2 id="standup">Stand-up mode</h2>
+
+  <h3>Ideas</h3>
+  <p>A switch beside the box marks each new sticky as an observation or a joke, and stays on whatever you last chose. That choice decides which column the sticky sits in on the board. The wall and the board show the same stickies, once as a flat grid and once in columns.</p>
+  <div class="app" data-mode="standup" data-on="Ideas" data-t="t-ideas"></div>
+
+  <h3>Board, with cutting inside the sticky</h3>
+  <p>The Cut page is gone. Clicking a sticky in the Joke column opens it in a modal where you go back and forth between cutting and editing until the joke is done. It saves as you work. When you close, you can send it straight to Tightened.</p>
+  <span class="try">Working prototype: cut words, switch to Edit, then close</span>
+  <div class="app" data-mode="standup" data-on="Board" data-t="t-board"></div>
+  <span class="caption">After closing, click the joke sticky to open it again. Stage time is estimated at 150 words a minute. Nothing is stored in this prototype.</span>
+  <ul class="notes">
+    <li><strong>Drag and drop.</strong> In the app, stickies drag between columns on the board, and dragging onto the wall’s Observation or Joke switch changes type. The prototype does not drag.</li>
+    <li><strong>Versions.</strong> Autosave keeps one version per day you work on a joke, so a week of tightening leaves a dated trail without a version for every keystroke.</li>
+  </ul>
+</section>
+
+<section>
+  <h2 id="sketch">Sketch mode</h2>
+
+  <h3>Pitches</h3>
+  <p>Ideas, then Legs or Ready. The text on a pitch sticky becomes the title of the sketch when you start its first draft. You can rename the script later without changing the pitch.</p>
+  <div class="app sk" data-mode="sketch" data-on="Pitches" data-t="t-pitches"></div>
+
+  <h3>Scripts, with writing inside the sticky</h3>
+  <p>There is no separate script page. Clicking a sticky on the scripts board opens the script editor as a modal that fills most of the window, the same way a joke opens the cut modal. It saves three seconds after you stop typing. Each sticky is titled with its pitch and carries the badge counting days worked.</p>
+  <div class="app sk" data-mode="sketch" data-on="Scripts" data-t="t-scripts"></div>
+  <span class="try">Working prototype: press Full screen, then Exit or the Esc key</span>
+  <span class="caption">Full screen fills the window with the script and nothing else. Exit, or the Esc key, puts you back in the modal exactly where you were. It is the same editor made larger, not a separate page, so nothing reloads. Close the modal to see the board, and click the “Support group” sticky to open it again. The script text here is a static sketch.</span>
+
+  <h3 id="cues">Cues</h3>
+  <!-- earlier round -->
+  <p>Drag the yellow cue chip from the toolbar and drop it between any two lines of the script. A small box opens for a short description, such as “Lights up on the circle”. Cues number themselves in script order and renumber when you move or delete one. Drag an existing cue to move it. The script above shows two.</p>
+  <ul class="notes">
+    <li><strong>On a phone,</strong> where dragging into text is awkward, each line has an “Add cue here” action.</li>
+    <li><strong>Printing</strong> offers the script with cues or without.</li>
+    <li><strong>Storage.</strong> A cue is saved inside the script text as a Fountain note, so an exported script still opens cleanly in Beat. The prototype does not drag.</li>
+  </ul>
+
+  <h3>Shows</h3>
+  <p>Shows are to sketch what sets are to stand-up. A show is a running order of sketches with a date. Each line shows the script’s stage on the board, and the total uses the usual rule of about one minute per page.</p>
+  <div class="app sk" data-mode="sketch" data-on="Shows" data-t="t-shows"></div>
+
+  <h3 id="tech">Tech view</h3>
+  <!-- earlier round -->
+  <p>Each show has a tech view for the person running lights and sound. It shows one script page at a time, large, with the cues marked, and steps through the show’s sketches in running order. It does not update while you watch. When a script has been edited since you opened it, a yellow bar says so and offers a refresh, the way a pull request tells you there are new changes.</p>
+  <span class="try">Working prototype: turn the page, then refresh</span>
+  <div class="app guest" data-mode="guest" data-t="t-tech"></div>
+  <span class="caption">The view checks for a newer version every 30 seconds with a tiny request. Arrow keys also turn pages.</span>
+
+  <h3 id="memorizer">The memorizer</h3>
+  <span class="new">New this round</span>
+  <p>A way to learn your lines for one finalized sketch. You open it from a script in the Finalized column, pick your character, and it walks you up a pyramid: learn your first line, go back to the start and run through to your second, back to the start and through to your third. Every new line means rehearsing all the earlier ones again, which is what makes them stick.</p>
+  <ol class="steps">
+    <li>Other people’s lines appear as text. You click to move on.</li>
+    <li>At each of your lines you type it from memory, then the real line is shown so you can compare. Nothing checks what you typed. The only rule is that the box is not empty.</li>
+    <li>When you reach the newest line, you decide. <strong>Have it</strong> adds the next line and restarts the run. <strong>Don’t have it</strong> restarts the same run without adding anything. <strong>Practice again</strong> repeats only the new line, prompted by the line before it, without restarting or advancing.</li>
+    <li><strong>Start a chunk at this line</strong> moves the point that restarts go back to, so a long sketch can be learned in sections.</li>
+  </ol>
+  <span class="try">Working prototype: you are Maud. Try Text, then switch to Spoken and press Play</span>
+  <div class="app guest" data-mode="guest" data-t="t-mem"></div>
+  <span class="caption">The row of squares is the pyramid: blue for lines you have, yellow for the one you are learning, a thick left edge where the current chunk starts. The “You are” menu lists every dialogue label in the script. This example script has a typo on one line, STEWRAD, so it shows up as a fourth part. It also has a stage direction, which the memorizer skips. Nothing here is saved.</span>
+  <ul class="notes">
+    <li><strong>Parts are the script’s dialogue labels.</strong> The list of parts is every distinct character label that sits above a line of dialogue, nothing more. A line is yours when its label matches the part you picked, letter for letter.</li>
+    <li><strong>Typos show up as parts.</strong> If one line is labelled STEWRAD, the script has a part called STEWRAD with one line. The app does not guess or warn. You see the odd extra name in the list and fix the label in the script.</li>
+    <li><strong>Only what is said.</strong> Scene headings, action, parentheticals, transitions and cues are left out. The memorizer goes from one spoken line to the next.</li>
+    <li><strong>Spoken mode</strong> is for saying lines out loud. A voice reads the other characters’ lines without waiting for a click. At your lines it goes quiet for a few seconds, with your line on screen in case you need it, then moves on by itself. Untick the box and it waits for your click instead. It stops at the newest line for the same three choices.</li>
+    <li><strong>The pause fits the line.</strong> A short line gets about two seconds and a long one gets more.</li>
+    <li><strong>The voice is your device’s own.</strong> Phones and laptops have a built-in reading voice that the browser can use. No audio is stored, nothing is sent anywhere, and the Pi does no extra work. If this preview is silent in your browser, it still keeps time as if the line were being read.</li>
+    <li><strong>A new line is shown to you first,</strong> with a “Hide it and try” button, since you cannot recall a line you have never seen.</li>
+    <li><strong>Progress is kept</strong> per script and character: which line you are on and where your chunk starts. Yours is saved on the Pi. A cast member’s is kept in their own browser.</li>
+  </ul>
+</section>
+
+<section>
+  <h2 id="guests">Guest codes</h2>
+  <span class="new">Changed this round: cast code added</span>
+  <!-- earlier round -->
+  <p>You can let other people in with a guest code. Guest codes only ever reach sketch scripts. There are three kinds, and each is limited in what it can open, what it can do, and how long it lasts. You create and revoke them on a Guest codes page in Sketch mode.</p>
+  <div class="app sk" data-mode="sketch" data-on="Guest codes" data-t="t-guests"></div>
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th></th><th>You</th><th>Tech person code</th><th>Cowriter code</th><th>Cast code</th></tr></thead>
+      <tbody>
+        <tr><th>Lasts</th><td>Until you replace it</td><td>30 days</td><td>1 day</td><td>30 days</td></tr>
+        <tr><th>Can open</th><td>Everything</td><td>One show’s finalized scripts</td><td>The scripts you hand-pick</td><td>One show’s finalized scripts</td></tr>
+        <tr><th>Can do</th><td>Everything</td><td>Read scripts, use tech view</td><td>Read scripts, highlight text, leave comments</td><td>Read scripts, run the memorizer as their character</td></tr>
+        <tr><th>Cannot</th><td></td><td>Edit, comment, see drafts or anything outside the show</td><td>Edit, see other guests’ comments, see anything outside the picked scripts</td><td>Edit, comment, use tech view, see drafts or anything outside the show</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <ul class="notes">
+    <li><strong>Guest codes are shown once,</strong> like your own. If one is lost you revoke it and make another.</li>
+    <li><strong>Revoking is immediate.</strong> Anyone signed in with that code is signed out.</li>
+    <li><strong>A cast code can be cast.</strong> When you create one you can name who it is for and choose their part in each sketch of the show. Their memorizer then opens already set to that part. See below.</li>
+    <li><strong>A draft that leaves Finalized</strong> disappears from the tech person’s view until it is finalized again.</li>
+  </ul>
+
+  <h3 id="casting">Casting a code</h3>
+  <span class="new">New this round</span>
+  <p>Choosing Cast when you create a code adds one menu per sketch in the show. Each menu lists that script’s parts. Pick the part this person plays, or leave it at “No part”. When they sign in and open the memorizer for a sketch, it starts on their part with nothing to set up. The part is a default, so they can still switch to another one from the “You are” menu.</p>
+  <div class="panel">
+    <div>
+      <h5 class="sec">New cast code · Winter showcase</h5>
+      <div class="write">Who is it for (optional): Sam</div>
+      <div class="codes" style="align-self:stretch;border-top:0">
+        <div><span>Open-plan office, but it’s a medieval court<small>4 parts: King, Maud, Steward, Stewrad</small></span><span class="btn">Maud ▾</span></div>
+        <div><span>Support group for people who waved back at someone waving at somebody else<small>3 parts: Dana, Greg, Group</small></span><span class="btn">Dana ▾</span></div>
+        <div><span>A museum audio guide that holds grudges<small>2 parts: Audio guide, Visitor</small></span><span class="btn">No part ▾</span></div>
+      </div>
+      <span class="btn primary">Create code</span>
+    </div>
+  </div>
+  <ul class="notes">
+    <li><strong>The menus are read from the scripts as they are now.</strong> The typo part from the memorizer example appears here too, which is another place you would notice it.</li>
+    <li><strong>If a part’s label is later renamed in the script,</strong> the code no longer matches a part in that sketch and the memorizer asks the person to pick one.</li>
+    <li><strong>A code with no parts chosen</strong> still works for anyone in the cast. Each person picks their own part.</li>
+    <li><strong>Progress stays in each person’s browser,</strong> so nobody needs an account.</li>
+  </ul>
+
+  <h3>What a cowriter sees</h3>
+  <p>A cowriter gets the scripts you picked and nothing else: no navigation, no boards. They can add their name, select any text, and attach a comment to it. Their comments stay in their own browser until they press Submit. Several people can use the same code at once and none of them sees the others’ comments.</p>
+  <span class="try">Working prototype: select script text, then “Comment on selected text”</span>
+  <div class="app guest" data-mode="guest" data-t="t-cowriter"></div>
+  <ul class="notes">
+    <li><strong>Submit</strong> sends every comment as one batch. <strong>Start over</strong> clears the comments and keeps the page open. <strong>Cancel</strong> clears them and leaves.</li>
+    <li><strong>Refreshing is safe</strong> because unsent comments are held by the browser tab. Closing the tab discards them, which is what the warning at the top says.</li>
+    <li><strong>After Submit the batch is yours.</strong> The cowriter can no longer delete those comments, and can start a new batch if they have more to say.</li>
+  </ul>
+
+  <h3>What you see afterwards</h3>
+  <p>Each submitted batch arrives as its own session in a Comments panel on the script. Two batches from “Sam” are two separate entries, so two people who typed the same name, or one person who came back later, are never merged. Sessions follow the collapsed-list rule: you see who and when, and open one to read it.</p>
+  <div class="panel">
+    <div>
+      <h5 class="sec">Comments on “Support group for people who waved back…”</h5>
+      <details class="day"><summary><span>Sam · 12-01-26 14:10</span><span class="meta">2 comments</span></summary><div>
+        <div class="qa"><span class="meta">“He was waving at a bus.”</span><p>Could the bus wave back?</p></div>
+        <div class="qa"><span class="meta">“grips her paper cup”</span><p>Give her something sadder to hold.</p></div></div></details>
+      <details class="day"><summary><span>(anonymous) · 12-01-26 14:25</span><span class="meta">1 comment</span></summary><div>
+        <div class="qa"><span class="meta">“Hi, Dana.”</span><p>The group should wave here. At the wrong person.</p></div></div></details>
+      <details class="day"><summary><span>Sam · 12-01-26 16:40</span><span class="meta">1 comment</span></summary><div>
+        <div class="qa"><span class="meta">“WAVERS ANONYMOUS”</span><p>Banner could be hung slightly too high to read.</p></div></div></details>
+    </div>
+  </div>
+  <span class="caption">Example sessions. Click one to open it. If the highlighted text has since been rewritten, the comment still shows the original words.</span>
+</section>
+
+<section>
+  <h2 id="timer">The writing timer</h2>
+  <p>The timer in the sidebar opens into this panel when you click it. Start and stop it by hand, and mark what the session is for. The focus defaults to the mode you are in.</p>
+  <span class="try">Working prototype: start it, change focus, stop it</span>
+  <div class="tdemo">
+    <div class="tpop">
+      <span class="label">Today · 12-01-26</span>
+      <div class="clock"><span id="t-clock">18:42</span> <span>of 30:00</span></div>
+      <div class="track"><i id="t-fill" style="width:62%"></i></div>
+      <div class="focus" id="t-focus" role="group" aria-label="Session focus">
+        <button type="button" data-f="standup" aria-pressed="true"><i class="dot standup"></i>Stand-up</button>
+        <button type="button" data-f="sketch" aria-pressed="false"><i class="dot sketch"></i>Sketch</button>
+        <button type="button" data-f="improv" aria-pressed="false"><i class="dot improv"></i>Improv</button>
+        <button type="button" data-f="none" aria-pressed="false"><i class="dot none"></i>No focus</button>
+      </div>
+      <div class="ctl"><button type="button" class="btn primary" id="t-go">Start</button></div>
+      <span class="meta" id="t-state">Stopped</span>
+    </div>
+    <div class="tlog">
+      <h4>Today’s sessions</h4>
+      <div class="sess" id="t-sess">
+        <div><span>07:30 – 07:49</span><span class="f"><i class="dot standup"></i>Stand-up</span><span>18:42</span></div>
+      </div>
+      <span class="meta">Each stopped session becomes a line here and a block on the calendar.</span>
+    </div>
+  </div>
+  <ul class="notes">
+    <li><strong>It survives page changes.</strong> The Pi records when the session started, so moving between pages or reloading does not reset the clock.</li>
+    <li><strong>It stops if you leave.</strong> The page checks in with the Pi every minute. If the site has been closed for five minutes, the session ends at the last check-in, so a forgotten timer cannot log a six-hour session.</li>
+    <li><strong>Changing focus mid-session</strong> ends the current session and starts a new one, so the calendar shows both.</li>
+    <li><strong>Hitting the goal.</strong> When the day reaches 30 or 60 minutes, the clock turns yellow, the tab title changes, and an optional sound plays. The timer keeps running.</li>
+  </ul>
+</section>
+
+<section>
+  <h2 id="calendar">The writing calendar</h2>
+  <p>One month per page. Each day shows a bar of the minutes you logged, coloured by focus, and the day number goes bold when you hit your goal. Performances and planned sessions sit under the bar. Click a day to see what happened on it.</p>
+  <div class="app" data-mode="standup" data-on="Calendar" data-t="t-cal"></div>
+  <span class="caption">Example month. The totals above the grid are added up from the days shown.</span>
+  <ul class="notes">
+    <li><strong>What goes on it automatically:</strong> timer sessions, and a line for what you touched that day (stickies added, jokes tightened, scripts edited).</li>
+    <li><strong>What you add by hand:</strong> performances and practice away from the app, such as an open mic or an improv jam, with minutes and a note on how it went. You can also plan these ahead; planned items show with a dotted edge.</li>
+    <li><strong>Google Calendar.</strong> Planned items and performances are pushed as events. Timer sessions are pushed as one summary event per day (“Wrote 42 min”), so your Google calendar does not fill up with five-minute blocks.</li>
+  </ul>
+</section>
+
+<section>
+  <h2 id="limits">Text limits</h2>
+  <!-- earlier round -->
+  <p>Limits exist to keep saves safe, not to shape the writing. Short fields show a small counter. Scripts show nothing, because the ceiling is far above any real sketch.</p>
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th></th><th>Limit</th><th>What you notice</th></tr></thead>
+      <tbody>
+        <tr><th>Question, and your answer to it</th><td>255 characters each</td><td>A counter under the box</td></tr>
+        <tr><th>Idea or observation sticky</th><td>255 characters</td><td>A counter as you get close</td></tr>
+        <tr><th>Joke</th><td>500 characters</td><td>The limit rises when a sticky moves to Joke</td></tr>
+        <tr><th>Sketch pitch (the title)</th><td>255 characters</td><td>A counter as you get close</td></tr>
+        <tr><th>Cue description, guest comment</th><td>255 characters</td><td>A counter as you get close</td></tr>
+        <tr><th>Script</th><td>100,000 characters</td><td>Nothing. A 20-page script is roughly 30,000 to 60,000.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section>
+  <h2>Choices I made that you can overrule</h2>
+  <ul class="notes">
+    <li><strong>Only jokes open the cut modal.</strong> An observation sticky opens a plain edit box, since there is nothing to cut yet.</li>
+    <li><strong>One version per day</strong> for jokes, as above.</li>
+    <li><strong>Improv has its own focus colour.</strong> Yellow for stand-up, blue for sketch, green for improv, grey for no focus. Green is the one colour outside the blue and yellow palette.</li>
+    <li><strong>The week starts on Sunday,</strong> to match the month-day-year dates.</li>
+    <li><strong>Timer cut-off is five minutes</strong> after the site closes.</li>
+    <li><strong>Home replaces Today.</strong> The app opens on Home. The dated daily notes page is still there, under Notes.</li>
+    <li><strong>You can swap a question.</strong> “Different question” draws another without counting toward your three.</li>
+    <li><strong>255 applies to the answer as well as the question.</strong> You wrote “question text”, and I read that as covering both, so an answer always fits on a sticky when promoted.</li>
+    <li><strong>A joke moved back to Observation keeps its text</strong> even if it is over 255. You cannot add to it until it is under.</li>
+    <li><strong>The script ceiling is 100,000 characters,</strong> about twice a long 20-page script.</li>
+    <li><strong>Session cookies last 30 days.</strong></li>
+    <li><strong>Cowriter comments are final once submitted.</strong> Deleting is for comments that have not been sent yet.</li>
+    <li><strong>Cowriters can comment on any script you picked,</strong> at any stage. Only the tech code is restricted to finalized scripts.</li>
+    <li><strong>Tech view checks for changes every 30 seconds.</strong></li>
+    <li><strong>The setup code is 12 digits and lasts 15 minutes.</strong></li>
+    <li><strong>The memorizer opens from a finalized script,</strong> not from the left navigation, and you pick your character each time you start a sketch you have not memorized before.</li>
+    <li><strong>In spoken mode your line is always on screen.</strong> You asked for it to be visible if needed, so it is shown plainly instead of hidden behind a tap.</li>
+    <li><strong>The cast code lasts 30 days and covers one show,</strong> matching the tech person code.</li>
+    <li><strong>Label matching ignores capitals, outer spaces and a trailing bracket.</strong> “Maud”, “MAUD” and “MAUD (CONT’D)” are one part. Anything else that differs, such as a misspelling, is a different part.</li>
+    <li><strong>A cast member can switch parts.</strong> You asked for the cast part to be the default, so it is not locked.</li>
+    <li><strong>One cast code per person</strong> is the expected use once parts are chosen, though a code with no parts can still be shared.</li>
+    <li><strong>Full screen hides everything but the script,</strong> its title and the line-type row. Print, Export and Close stay in the modal.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Notes for the build</h2>
+  <ul class="notes">
+    <li>Drag and drop on both boards and all three sketch columns, in plain JavaScript, with a “Move to” menu on each sticky for phones and keyboards.</li>
+    <li>Both modals save in the background three seconds after the last change and show the saved time.</li>
+    <li>Scripts are stored as Fountain plain text. Printing and export are actions inside the script modal.</li>
+    <li>A script’s parts are worked out from its text each time they are needed: the distinct character labels above dialogue. Nothing about parts is stored separately, so the list can never disagree with the script.</li>
+    <li>Permissions are checked on the Pi for every request by role: owner, tech guest, cowriter guest. Guest pages are separate, smaller pages, so a guest’s browser never receives the boards or navigation.</li>
+    <li>Text limits are enforced three times: in the browser, in the app, and as rules in the database.</li>
+    <li>Logs and plain lists render as collapsed date groups using the browser’s built-in expand and collapse, with no JavaScript.</li>
+    <li>Unsent cowriter comments live in the browser tab’s session storage, which survives a refresh and is cleared when the tab closes.</li>
+    <li>Still to come after V1: Sets page, Archive, Portfolio page, dark theme.</li>
+  </ul>
+</section>
+
+</div>
+
+<template id="t-ideas">
+  <div class="post">
+    <p class="kicker">100 ideas, started Tuesday</p>
+    <h4 class="dt">12-01-26</h4>
+    <div class="count"><b>12 of 100</b><div class="track"><i style="width:12%"></i></div></div>
+    <div class="add"><div class="seg"><span class="on">Observation</span><span>Joke</span></div><div class="write">Next idea, then Enter…</div></div>
+    <div class="wall">
+      <div class="sticky">The one mug everybody avoids<small>Observation · 08:09</small></div>
+      <div class="sticky">Passwords I’ve had longer than friendships<small>Joke · 08:07</small></div>
+      <div class="sticky">Reply-all as a personality<small>Observation · 08:06</small></div>
+      <div class="sticky">Dad texts like telegrams<small>Observation · 08:05</small></div>
+      <div class="sticky">My phone knows my steps, not my name<small>Joke · 08:03</small></div>
+      <div class="sticky">Waving back at the wrong person<small>Observation · 08:02</small></div>
+      <div class="sticky">Gym emails “we miss you”<small>Observation · 08:01</small></div>
+      <div class="sticky">Self-checkout makes me the problem customer<small>Joke · 07:59</small></div>
+      <div class="sticky">Said “escrow” like a password<small>Joke · 07:58</small></div>
+      <div class="sticky">Group chat: everyone waiting for someone braver<small>Observation · 07:56</small></div>
+      <div class="sticky">Four tote bags, forget all of them<small>Observation · 07:55</small></div>
+      <div class="sticky">Dentist asks questions with both hands in my mouth<small>Observation · 07:54</small></div>
+    </div>
+  </div>
+</template>
+
+<template id="t-board">
+  <div class="stack">
+    <div class="post">
+      <div class="bscroll"><div class="board">
+        <div class="col"><h5>Observation <span>12</span></h5>
+          <div class="sticky">Dentist asks questions with both hands in my mouth<small>12-01-26</small></div>
+          <div class="sticky">Four tote bags, forget all of them<small>12-01-26</small></div></div>
+        <div class="col" id="col-joke"><h5>Joke <span>7</span></h5>
+          <button type="button" class="sticky" id="joke-sticky"><span id="joke-sticky-text"></span><small id="joke-sticky-meta"></small></button>
+          <div class="sticky">My phone knows my steps, not my name<small>12-01-26 · 8 words</small></div></div>
+        <div class="col" id="col-tight"><h5>Tightened <span>4</span></h5>
+          <div class="sticky">I said “escrow” back to him like a password.<small>11-30-26 · version 3 · 9 words</small></div></div>
+        <div class="col"><h5>Set / Backlog <span>25</span></h5>
+          <div class="sticky">Tight five · 6 jokes, about 4:40<small>updated 11-29-26</small></div>
+          <div class="sticky">Backlog · 19 jokes<small>updated 11-30-26</small></div></div>
+      </div></div>
+    </div>
+    <div class="overlay" id="cut-overlay">
+      <div class="modal" role="dialog" aria-label="Cut and edit joke">
+        <div class="mhead"><h4>Dentist bit</h4><span class="meta">Joke · 12-01-26</span><span class="meta" id="cut-status" role="status">Saved</span></div>
+        <div class="score">
+          <span class="big" id="cut-n">0</span>
+          <span>words, started at <b id="cut-base">0</b></span>
+          <span>cut <b id="cut-gone">0</b> (<b id="cut-pct">0</b>%)</span>
+          <span>about <b id="cut-sec">0</b> sec</span>
+          <span>goal <b id="cut-goal">0</b></span>
+        </div>
+        <div class="seg" role="group" aria-label="Mode">
+          <button type="button" id="cut-mode-cut" aria-pressed="true">Cut</button>
+          <button type="button" id="cut-mode-edit" aria-pressed="false">Edit</button>
+        </div>
+        <div class="joke" id="cut-words" aria-label="Joke text. Select a word to cross it out."></div>
+        <textarea id="cut-text" maxlength="500" hidden aria-label="Edit the joke text, up to 500 characters"></textarea>
+        <div class="ctl">
+          <button type="button" class="btn" id="cut-undo">Undo</button>
+          <button type="button" class="btn" id="cut-reset">Start over</button>
+          <span class="sp"></span>
+          <button type="button" class="btn" id="cut-close">Close</button>
+          <button type="button" class="btn primary" id="cut-move">Close and move to Tightened</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<template id="t-pitches">
+  <div class="post">
+    <div class="add"><div class="write">New pitch, then Enter…</div></div>
+    <div class="bscroll"><div class="board b3">
+      <div class="col"><h5>Ideas <span>9</span></h5>
+        <div class="sticky">A GPS that has given up on you personally<small>12-01-26</small></div>
+        <div class="sticky">A lifeguard at a ball pit who takes it very seriously<small>11-30-26</small></div>
+        <div class="sticky">A couple narrates their argument for a podcast nobody asked for<small>11-28-26</small></div></div>
+      <div class="col"><h5>Legs <span>2</span></h5>
+        <div class="sticky">A wedding DJ who only takes requests in writing<small>11-27-26</small></div>
+        <div class="sticky">Flat-pack furniture with one missing piece that turns out to be emotionally important<small>11-21-26</small></div></div>
+      <div class="col"><h5>Ready <span>2</span></h5>
+        <div class="sticky">Job interview conducted entirely in reply-all<small>11-24-26 · script started</small></div>
+        <div class="sticky">A pharmacist who reads your prescription like a wine list<small>11-26-26 · Start first draft</small></div></div>
+    </div></div>
+  </div>
+</template>
+
+<template id="t-scripts">
+  <div class="stack">
+    <div class="post">
+      <div class="bscroll"><div class="board b3">
+        <div class="col"><h5>First draft <span>2</span></h5>
+          <div class="sticky"><span class="badge">2 days</span>Job interview conducted entirely in reply-all<small>started 11-29-26 · 2 pages</small></div>
+          <div class="sticky"><span class="badge">1 day</span>Hostage negotiator who is too polite to interrupt<small>started 12-01-26 · 1 page</small></div></div>
+        <div class="col"><h5>Middle draft <span>2</span></h5>
+          <button type="button" class="sticky" id="script-sticky"><span class="badge">6 days</span>Support group for people who waved back at someone waving at somebody else<small>started 11-20-26 · 3 pages</small></button>
+          <div class="sticky"><span class="badge">9 days</span>A museum audio guide that holds grudges<small>started 11-08-26 · 4 pages</small></div></div>
+        <div class="col"><h5>Finalized <span>1</span></h5>
+          <div class="sticky"><span class="badge">14 days</span>Open-plan office, but it’s a medieval court<small>finalized 11-18-26 · 5 pages</small></div></div>
+      </div></div>
+    </div>
+    <div class="overlay" id="script-overlay">
+      <div class="modal" role="dialog" aria-label="Script editor">
+        <div class="mhead">
+          <h4>Support group for people who waved back at someone waving at somebody else</h4>
+          <span class="meta">Middle draft · day 6 · 3 pages</span>
+          <span class="meta">Saved 12:41</span>
+          <button type="button" class="btn fsx" id="script-exit">× Exit full screen</button>
+        </div>
+        <div class="els"><span>Scene</span><span>Action</span><span>Character</span><span class="on">Dialogue</span><span>Parenthetical</span><span>Transition</span><span class="sp"></span><span class="cuechip">Cue: drag into the script</span></div>
+        <div class="desk"><div class="page">
+          <p class="scene">INT. COMMUNITY CENTER - NIGHT</p>
+          <p class="cue"><b>Cue 1</b>Lights up on the circle</p>
+          <p>A circle of folding chairs. A hand-painted banner reads WAVERS ANONYMOUS. DANA, 40s, stands and grips her paper cup.</p>
+          <div><p class="who">Dana</p><p class="speech">Hi. I’m Dana. On Tuesday a man waved at me, and I waved back.</p><p class="paren">(beat)</p><p class="speech">He was waving at a bus.</p></div>
+          <p class="cue"><b>Cue 2</b>Sound: a bus pulling away, off left</p>
+          <div><p class="who">Group</p><p class="paren">(in unison)</p><p class="speech">Hi, Dana.</p></div>
+          <div><p class="who">Greg</p><p class="speech">And what did you do with the hand, Dana?<span class="caret"></span></p></div>
+        </div></div>
+        <div class="ctl">
+          <button type="button" class="btn">Print</button>
+          <button type="button" class="btn">Export</button>
+          <button type="button" class="btn" id="script-fs">Full screen</button>
+          <span class="sp"></span>
+          <button type="button" class="btn primary" id="script-close">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<template id="t-shows">
+  <div class="post">
+    <div class="show">
+      <p class="kicker">Show · 12-12-26</p>
+      <h4>Winter showcase</h4>
+      <div class="run">
+        <div><span class="n">1</span><span>Open-plan office, but it’s a medieval court<small>Finalized</small></span><span class="len">5 pages</span></div>
+        <div><span class="n">2</span><span>Support group for people who waved back at someone waving at somebody else<small>Middle draft</small></span><span class="len">3 pages</span></div>
+        <div><span class="n">3</span><span>A museum audio guide that holds grudges<small>Middle draft</small></span><span class="len">4 pages</span></div>
+        <div class="tot"><span></span><span>Running time, about 12 minutes</span><span class="len">12 pages</span></div>
+      </div>
+    </div>
+    <p class="kicker">Not in a show yet: 2 scripts</p>
+  </div>
+</template>
+
+<template id="t-home">
+  <div class="post">
+    <p class="kicker">Tuesday</p>
+    <h4 class="dt">12-01-26</h4>
+    <div class="todo">
+      <div class="task"><span class="chk"></span><div><b>Write for 30 minutes</b><small>Any kind of comedy. 18:42 so far today.</small><div class="track"><i style="width:62%"></i></div></div><span class="btn">Start timer</span></div>
+      <div class="task"><span class="chk"></span><div><b>Answer 3 questions</b><small>1 of 3 answered.</small><div class="track"><i style="width:33%"></i></div></div><span class="btn">Next question</span></div>
+    </div>
+    <h5 class="sec">Your practice</h5>
+    <dl class="stats">
+      <div><dt>Streak</dt><dd>2 days</dd></div>
+      <div><dt>Last 7 days</dt><dd id="h-week"></dd></div>
+      <div><dt>November</dt><dd id="h-month"></dd></div>
+      <div><dt>Days at 30 minutes</dt><dd id="h-goal"></dd></div>
+    </dl>
+    <h5 class="sec">Last 7 days</h5>
+    <div class="week" id="h-days"></div>
+    <h5 class="sec">In progress</h5>
+    <p>Stand-up: 12 observations, 7 jokes, 4 tightened.</p>
+    <p>Sketch: 13 pitches, 4 scripts in draft, 1 finalized.</p>
+  </div>
+</template>
+
+<template id="t-questions">
+  <div class="post">
+    <p class="kicker" id="q-count" role="status"></p>
+    <h4 class="qtext" id="q-text"></h4>
+    <textarea id="q-answer" maxlength="255" placeholder="Write whatever comes up…" aria-label="Your answer"></textarea>
+    <span class="meta" id="q-left">0 / 255</span>
+    <div class="ctl">
+      <button type="button" class="btn" data-save="obs">Save as observation (stand-up)</button>
+      <button type="button" class="btn" data-save="idea">Save as idea (sketch)</button>
+      <button type="button" class="btn" data-save="log">Just log it</button>
+      <span class="sp"></span>
+      <button type="button" class="btn" id="q-skip">Different question</button>
+    </div>
+    <p class="meta" id="q-msg" role="status"></p>
+    <h5 class="sec">Previous answers</h5>
+    <div id="q-list"></div>
+  </div>
+</template>
+
+<template id="t-tech">
+  <div class="gbar"><b>Winter showcase</b><span>Tech view</span><span>Sketch 2 of 3: Support group for people who waved back at someone waving at somebody else</span></div>
+  <div class="post">
+    <div class="banner" id="tech-stale"><span>This script was edited at 14:02, after you opened it.</span><button type="button" class="btn" id="tech-refresh">Refresh to see the latest</button></div>
+    <div class="ctl">
+      <button type="button" class="btn" id="tech-prev">‹ Previous page</button>
+      <button type="button" class="btn" id="tech-next">Next page ›</button>
+      <span class="meta" id="tech-pos"></span><span class="sp"></span><span class="meta" id="tech-cues"></span><span class="meta" id="tech-fresh" role="status"></span>
+    </div>
+    <div class="desk">
+      <div class="page" id="tech-p1">
+        <p class="scene">Int. Community Center - Night</p>
+        <p class="cue"><b>Cue 1</b>Lights up on the circle</p>
+        <p>A circle of folding chairs. A hand-painted banner reads WAVERS ANONYMOUS. DANA, 40s, stands.</p>
+        <div><p class="who">Dana</p><p class="speech">Hi. I’m Dana. On Tuesday a man waved at me, and I waved back.</p><p class="paren">(beat)</p><p class="speech">He was waving at a bus.</p></div>
+        <p class="cue"><b>Cue 2</b>Sound: a bus pulling away, off left</p>
+        <div><p class="who">Group</p><p class="paren">(in unison)</p><p class="speech">Hi, Dana.</p></div>
+      </div>
+      <div class="page" id="tech-p2">
+        <div><p class="who">Greg</p><p class="speech">And what did you do with the hand, Dana?</p></div>
+        <div><p class="who">Dana</p><p class="speech">I turned it into a stretch.</p></div>
+        <p>The group murmurs. They have all done the stretch.</p>
+        <div><p class="who">Group</p><p class="paren">(nodding)</p><p class="speech">The stretch.</p></div>
+        <p class="cue"><b>Cue 3</b>Lights: blackout on “the stretch”</p>
+      </div>
+    </div>
+  </div>
+</template>
+
+<template id="t-guests">
+  <div class="post">
+    <h5 class="sec">New guest code</h5>
+    <div class="add"><div class="seg"><span class="on">Tech person</span><span>Cowriter</span><span>Cast</span></div><div class="write">Show: Winter showcase ▾</div><span class="btn primary">Create code</span></div>
+    <div class="once"><b>Copy this code now. It will not be shown again.</b><span class="token">cg_4mVq8Zr1XbN0sTfYc2LhJd7KpWu9Ae3GiQ6oRt5E</span><span class="meta">Example code. Tech person · Winter showcase · expires 12-31-26</span></div>
+    <h5 class="sec" style="border-bottom:0;padding-bottom:0">Active and recent codes</h5>
+    <div class="codes">
+      <div><span><b>Tech person</b> · Winter showcase<small>Finalized scripts only · expires 12-31-26 · not used yet</small></span><span class="btn">Revoke</span></div>
+      <div><span><b>Cast</b> · Winter showcase · Sam<small>Plays Maud and Dana · expires 12-31-26 · last used today</small></span><span class="btn">Revoke</span></div>
+      <div><span><b>Cowriter</b> · 2 scripts<small>Support group…, Job interview… · expires 12-02-26 · 3 comment sessions received</small></span><span class="btn">Revoke</span></div>
+      <div><span><b>Cowriter</b> · 1 script<small>Expired 11-23-26 · 1 comment session received</small></span><span class="btn">Remove</span></div>
+    </div>
+  </div>
+</template>
+
+<template id="t-cowriter">
+  <div class="gbar"><b>Comedy is Art</b><span>Guest: cowriter</span><span>Code expires 12-02-26</span><span>Script 1 of 2</span></div>
+  <div class="post">
+    <div class="banner">Comments will be lost forever if you close the page without submitting. Refreshing is ok.</div>
+    <input class="field" id="cw-name" maxlength="60" placeholder="Your name (optional)" aria-label="Your name, optional">
+    <div class="cwgrid">
+      <div class="desk"><div class="page" id="cw-page">
+        <p class="scene">Int. Community Center - Night</p>
+        <p>A circle of folding chairs. A hand-painted banner reads WAVERS ANONYMOUS. DANA, 40s, stands and grips her paper cup.</p>
+        <div><p class="who">Dana</p><p class="speech">Hi. I’m Dana. On Tuesday a man waved at me, and I waved back.</p><p class="paren">(beat)</p><p class="speech"><mark id="cw-seed">He was waving at a bus.</mark></p></div>
+        <div><p class="who">Group</p><p class="paren">(in unison)</p><p class="speech">Hi, Dana.</p></div>
+        <div><p class="who">Greg</p><p class="speech">And what did you do with the hand, Dana?</p></div>
+      </div></div>
+      <div>
+        <h5 class="sec">Your comments</h5>
+        <div class="ctl"><button type="button" class="btn" id="cw-add">Comment on selected text</button></div>
+        <p class="meta" id="cw-msg" role="status"></p>
+        <div id="cw-list"></div>
+      </div>
+    </div>
+    <div class="ctl">
+      <button type="button" class="btn primary" id="cw-submit">Submit comments</button>
+      <button type="button" class="btn" id="cw-reset">Start over</button>
+      <button type="button" class="btn" id="cw-cancel">Cancel</button>
+    </div>
+  </div>
+</template>
+
+<template id="t-mem">
+  <div class="gbar"><b>Memorizer</b><span>Open-plan office, but it’s a medieval court</span><label>You are <select id="mem-me" class="field" style="width:auto;padding:2px 6px" aria-label="Your part"></select></label></div>
+  <div class="post">
+    <div class="ctl">
+      <div class="seg" role="group" aria-label="Mode">
+        <button type="button" id="mem-text" aria-pressed="true">Text</button>
+        <button type="button" id="mem-spoken" aria-pressed="false">Spoken</button>
+      </div>
+      <span id="mem-spk" hidden>
+        <button type="button" class="btn primary" id="mem-play">Play</button>
+        <label><input type="checkbox" id="mem-auto" checked> Move on by itself after my line</label>
+      </span>
+    </div>
+    <div class="pyr" id="mem-pyr" aria-hidden="true"></div>
+    <p class="meta" id="mem-status" role="status"></p>
+    <div class="mstage" id="mem-stage"></div>
+    <div class="ctl">
+      <button type="button" class="btn" id="mem-chunk">Start a chunk at this line</button>
+      <button type="button" class="btn" id="mem-top">Chunk from the top</button>
+    </div>
+  </div>
+</template>
+
+<template id="t-cal">
+  <div class="post">
+    <div class="calhead">
+      <h4>November 2026</h4><span class="meta">‹ October · December ›</span><span class="sp"></span>
+      <span class="btn">Log practice</span><span class="btn">Log a performance</span>
+    </div>
+    <p class="kicker" id="cal-sum"></p>
+    <div class="legend" id="cal-legend"></div>
+    <div class="cal" id="cal"></div>
+    <p class="kicker">Selected day</p>
+    <h4 class="dt" style="font-size:1.5rem">11-30-26</h4>
+    <div class="daydetail">
+      <div><h5>Sessions · 42 min</h5>
+        <div class="sess">
+          <div><span>07:30 – 07:52</span><span class="f"><i class="dot standup"></i>Stand-up</span><span>22 min</span></div>
+          <div><span>21:05 – 21:25</span><span class="f"><i class="dot sketch"></i>Sketch</span><span>20 min</span></div>
+        </div></div>
+      <div><h5>What you touched</h5>
+        <ul><li>7 stickies added to Ideas</li><li>1 joke moved to Tightened</li><li>Edited “Job interview conducted entirely in reply-all”</li></ul></div>
+    </div>
+  </div>
+</template>
+
+<script>
+(function () {
+  var MODES = {
+    standup: ['Stand-up', ['Ideas', 'Board', 'Sets', 'Archive']],
+    sketch: ['Sketch', ['Pitches', 'Scripts', 'Shows', 'Portfolio', 'Guest codes', 'Archive']],
+    improv: ['Improv', ['Games', 'Warm-ups', 'Suggestions']]
+  };
+  var SHARED = ['Home', 'Questions', 'Notes', 'Tape', 'Calendar'];
+  var $ = function (id) { return document.getElementById(id); };
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) { e.className = cls; } if (text) { e.textContent = text; } return e; }
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function hhmm(d) { return pad(d.getHours()) + ':' + pad(d.getMinutes()); }
+  function nav(mode, on, open) {
+    var n = el('nav', 'side');
+    n.append(el('span', 'site', 'Comedy is Art'));
+    var p = el('div', 'picker'); p.append(el('span', '', MODES[mode][0]), el('span', '', '▾')); n.append(p);
+    if (open) {
+      var m = el('div', 'menu');
+      Object.keys(MODES).forEach(function (k) {
+        var row = el('span', k === mode ? 'cur' : ''); row.append(el('span', '', MODES[k][0]), el('span', '', k === mode ? '✓' : '')); m.append(row);
+      });
+      n.append(m);
+    }
+    MODES[mode][1].forEach(function (t) { n.append(el('a', t === on ? 'on' : '', t)); });
+    n.append(el('span', 'sub', 'Every mode'));
+    SHARED.forEach(function (t) { n.append(el('a', t === on ? 'on' : '', t)); });
+    n.append(el('span', 'sub', 'Writing timer'));
+    var tm = el('div', 'timer'), b = el('b', '', '18:42 '), tr = el('div', 'track'), fill = el('i');
+    b.append(el('span', '', 'of 30:00')); fill.style.width = '62%'; tr.append(fill); tm.append(b, tr); n.append(tm);
+    return n;
+  }
+  $('navs').append(nav('standup', 'Ideas', true), nav('sketch', 'Pitches'), nav('improv', 'Games'));
+  document.querySelectorAll('.app[data-t]').forEach(function (a) {
+    if (a.dataset.mode !== 'guest') { a.append(nav(a.dataset.mode, a.dataset.on)); }
+    a.append($(a.dataset.t).content.cloneNode(true));
+  });
+
+  /* cut and edit modal */
+  var ORIGINAL = "So the other day I went to the dentist, and I noticed that my dentist, he only ever really asks me questions when he has got both of his hands inside of my mouth. And I honestly think that he is not actually asking me anything, I think he is just practising doing interviews on somebody who literally cannot leave.";
+  function tokens(s) { return s.trim().split(/\s+/).filter(Boolean).map(function (t) { return { t: t, cut: false }; }); }
+  var words = tokens(ORIGINAL), base = words.length, goal = Math.ceil(base / 2), history = [], editing = false, saveT = null;
+  var box = $('cut-words'), area = $('cut-text'), status = $('cut-status');
+  function keptText() { return words.filter(function (w) { return !w.cut; }).map(function (w) { return w.t; }).join(' '); }
+  function touched() {
+    status.textContent = 'Editing…';
+    clearTimeout(saveT);
+    saveT = setTimeout(function () { status.textContent = 'Saved ' + hhmm(new Date()); }, 3000);
+  }
+  function snap() { history.push(JSON.stringify(words)); touched(); }
+  function render() {
+    box.replaceChildren.apply(box, words.map(function (w, i) {
+      var b = el('button', '', w.t);
+      b.type = 'button'; b.setAttribute('aria-pressed', String(w.cut));
+      b.addEventListener('click', function () { snap(); w.cut = !w.cut; render(); box.children[i].focus(); });
+      return b;
+    }));
+    var kept = words.filter(function (w) { return !w.cut; }).length, gone = Math.max(0, base - kept);
+    $('cut-n').textContent = kept;
+    $('cut-n').classList.toggle('hit', kept <= goal);
+    $('cut-base').textContent = base;
+    $('cut-gone').textContent = gone;
+    $('cut-pct').textContent = Math.round(gone / base * 100);
+    $('cut-sec').textContent = Math.round(kept / 2.5);
+    $('cut-goal').textContent = goal;
+    $('cut-undo').disabled = !history.length || editing;
+    $('joke-sticky-text').textContent = keptText();
+    $('joke-sticky-meta').textContent = '12-01-26 · ' + kept + ' words';
+  }
+  function setEditing(on) {
+    if (on === editing) { return; }
+    if (on) { area.value = keptText(); }
+    else if (area.value.trim() && area.value.trim() !== keptText()) { snap(); words = tokens(area.value); }
+    editing = on;
+    area.hidden = !on; box.hidden = on;
+    $('cut-mode-cut').setAttribute('aria-pressed', String(!on));
+    $('cut-mode-edit').setAttribute('aria-pressed', String(on));
+    render();
+    if (on) { area.focus(); }
+  }
+  area.addEventListener('input', touched);
+  $('cut-mode-cut').addEventListener('click', function () { setEditing(false); });
+  $('cut-mode-edit').addEventListener('click', function () { setEditing(true); });
+  $('cut-undo').addEventListener('click', function () { if (history.length) { words = JSON.parse(history.pop()); touched(); render(); } });
+  $('cut-reset').addEventListener('click', function () { if (editing) { area.value = ''; setEditing(false); } snap(); words = tokens(ORIGINAL); render(); });
+  function closeCut(move) {
+    setEditing(false);
+    $('cut-overlay').hidden = true;
+    if (move) { $('col-tight').append($('joke-sticky')); }
+    $('joke-sticky').focus();
+  }
+  $('cut-close').addEventListener('click', function () { closeCut(false); });
+  $('cut-move').addEventListener('click', function () { closeCut(true); });
+  $('joke-sticky').addEventListener('click', function () { $('cut-overlay').hidden = false; });
+  render();
+
+  /* script modal open and close */
+  $('script-close').addEventListener('click', function () { $('script-overlay').hidden = true; $('script-sticky').focus(); });
+  $('script-sticky').addEventListener('click', function () { $('script-overlay').hidden = false; });
+
+  /* timer */
+  var NAMES = { standup: 'Stand-up', sketch: 'Sketch', improv: 'Improv', none: 'No focus' };
+  var GOAL = 1800, bank = 18 * 60 + 42, focus = 'standup', startedAt = null, tick = null;
+  function fmt(s) { return pad(Math.floor(s / 60)) + ':' + pad(s % 60); }
+  function running() { return startedAt ? Math.floor((Date.now() - startedAt) / 1000) : 0; }
+  function paint() {
+    var total = bank + running();
+    $('t-clock').textContent = fmt(total);
+    $('t-clock').style.background = total >= GOAL ? 'var(--m-hi)' : '';
+    $('t-fill').style.width = Math.min(100, total / GOAL * 100) + '%';
+    $('t-go').textContent = startedAt ? 'Stop' : 'Start';
+    $('t-state').textContent = startedAt ? 'Running · ' + NAMES[focus] + ' since ' + hhmm(new Date(startedAt)) : 'Stopped';
+  }
+  function stop() {
+    if (!startedAt) { return; }
+    var secs = running(), row = el('div'), f = el('span', 'f');
+    f.append(el('i', 'dot ' + focus), NAMES[focus]);
+    row.append(el('span', '', hhmm(new Date(startedAt)) + ' – ' + hhmm(new Date())), f, el('span', '', fmt(secs)));
+    $('t-sess').append(row);
+    bank += secs; startedAt = null; clearInterval(tick);
+  }
+  function start() { startedAt = Date.now(); tick = setInterval(paint, 1000); }
+  $('t-go').addEventListener('click', function () { if (startedAt) { stop(); } else { start(); } paint(); });
+  $('t-focus').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b || b.dataset.f === focus) { return; }
+    var was = !!startedAt; stop();
+    focus = b.dataset.f;
+    $('t-focus').querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+    if (was) { start(); }
+    paint();
+  });
+
+  /* calendar: November 2026 starts on a Sunday. Minutes per day as [stand-up, sketch, improv, no focus]. */
+  var KEYS = ['standup', 'sketch', 'improv', 'none'];
+  var NOV = [[20,0,0,0],[35,0,0,0],[0,30,0,0],[15,0,10,0],[0,0,0,0],[40,0,0,0],[10,0,0,5],
+             [0,45,0,0],[30,0,0,0],[25,10,0,0],[0,0,0,0],[30,0,10,0],[45,0,0,0],[0,20,0,0],
+             [0,0,0,0],[30,15,0,0],[20,0,0,0],[0,60,0,0],[35,0,0,0],[0,40,0,0],[15,0,15,0],
+             [30,0,0,0],[0,0,0,10],[25,20,0,0],[0,0,0,0],[30,0,0,0],[40,0,0,0],[0,0,0,0],
+             [10,25,0,0],[22,20,0,0]];
+  var EVENTS = { 6: 'Open mic', 13: 'Open mic', 20: 'Open mic', 21: 'Improv jam', 27: 'Open mic' };
+  var DEC = [[19,0,0,0], null, null, null, null], DEC_PLAN = { 4: 'Open mic' };
+  var cal = $('cal');
+  ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].forEach(function (d) { cal.append(el('div', 'wd', d)); });
+  function cell(day, mins, ev, cls, plan) {
+    var c = el('div', 'cell ' + (cls || '')), total = mins ? mins.reduce(function (a, b) { return a + b; }, 0) : 0;
+    if (total >= 30) { c.classList.add('goal'); }
+    var num = el('div', 'num'); num.append(el('b', '', String(day)), el('span', 'min', total ? total + 'm' : '')); c.append(num);
+    var bar = el('div', 'cbar');
+    if (mins) { mins.forEach(function (m, i) { if (m) { var s = el('i'); s.style.width = Math.min(100, m / 60 * 100) + '%'; s.style.background = 'var(--f-' + KEYS[i] + ')'; bar.append(s); } }); }
+    c.append(bar);
+    if (ev) { var e = el('div', 'ev' + (plan ? ' plan' : ''), ev); e.title = ev; c.append(e); }
+    return c;
+  }
+  NOV.forEach(function (m, i) { cal.append(cell(i + 1, m, EVENTS[i + 1], i + 1 === 30 ? 'sel' : '')); });
+  DEC.forEach(function (m, i) { cal.append(cell(i + 1, m, DEC_PLAN[i + 1], 'out' + (i === 0 ? ' today' : ''), true)); });
+  var sums = [0, 0, 0, 0], wrote = 0, hit = 0;
+  NOV.forEach(function (m) { var t = 0; m.forEach(function (v, i) { sums[i] += v; t += v; }); if (t) { wrote++; } if (t >= 30) { hit++; } });
+  var all = sums.reduce(function (a, b) { return a + b; }, 0);
+  function hm(m) { return Math.floor(m / 60) + ' h ' + (m % 60) + ' min'; }
+  $('cal-sum').textContent = 'Wrote on ' + wrote + ' of ' + NOV.length + ' days · hit 30 minutes on ' + hit + ' · ' + hm(all) + ' in total · ' + Object.keys(EVENTS).length + ' performances';
+  KEYS.forEach(function (k, i) { var s = el('span'); s.append(el('i', 'dot ' + k), NAMES[k] + ' ' + hm(sums[i])); $('cal-legend').append(s); });
+
+  /* home: figures from the same example month */
+  var last7 = NOV.slice(-7), w7 = 0;
+  last7.forEach(function (m) { m.forEach(function (v) { w7 += v; }); });
+  $('h-week').textContent = hm(w7);
+  $('h-month').textContent = hm(all);
+  $('h-goal').textContent = hit + ' of ' + NOV.length;
+  function dayRow(label, mins) {
+    var r = el('div'), bar = el('div', 'cbar'), t = 0;
+    mins.forEach(function (m, i) { t += m; if (m) { var s = el('i'); s.style.width = Math.min(100, m / 60 * 100) + '%'; s.style.background = 'var(--f-' + KEYS[i] + ')'; bar.append(s); } });
+    r.append(el('span', '', label), bar, el('span', '', t ? t + ' min' : 'none'));
+    return r;
+  }
+  $('h-days').append(dayRow('12-01-26', DEC[0]));
+  for (var d = 30; d > 24; d--) { $('h-days').append(dayRow('11-' + d + '-26', NOV[d - 1])); }
+
+  /* script full screen */
+  var sApp = $('script-overlay').closest('.app');
+  function fs(on) { sApp.classList.toggle('fs', on); (on ? $('script-exit') : $('script-fs')).focus(); }
+  $('script-fs').addEventListener('click', function () { fs(true); });
+  $('script-exit').addEventListener('click', function () { fs(false); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && sApp.classList.contains('fs')) { fs(false); } });
+
+  /* questions */
+  var QS = [
+    'What small thing made you unreasonably angry lately?',
+    'What do you do differently when nobody is watching?',
+    'What opinion do you hold that your friends are tired of hearing?',
+    'What were you embarrassed by this week that nobody else noticed?',
+    'What rule do you follow that you cannot explain?',
+    'What did you want as a kid that you now have and do not care about?',
+    'When did you last feel like a fraud?',
+    'What are you pretending not to be bothered by?',
+    'What do you envy about someone you do not even like?'
+  ];
+  var STATUS = { obs: ['Observation', 'On the stand-up board'], idea: ['Sketch idea', 'On the pitches board'], log: ['Logged', ''] };
+  var qi = 0, answered = 1;
+  function entry(when, q, a, st) {
+    var e = el('div', 'qa'), qs = el('div', 'qs');
+    function paint(s) {
+      qs.replaceChildren(el('span', 'tag ' + s, STATUS[s][0]));
+      if (s === 'log') {
+        [['obs', 'Make it an observation'], ['idea', 'Make it a sketch idea']].forEach(function (p) {
+          var b = el('button', 'btn sm', p[1]); b.type = 'button';
+          b.addEventListener('click', function () { paint(p[0]); });
+          qs.append(b);
+        });
+      } else { qs.append(el('span', 'meta', STATUS[s][1])); }
+    }
+    paint(st);
+    var ans = el('button', 'ans', a); ans.type = 'button'; ans.setAttribute('aria-expanded', 'false');
+    ans.addEventListener('click', function () { ans.setAttribute('aria-expanded', String(e.classList.toggle('open'))); });
+    e.dataset.day = when.slice(0, 8);
+    e.append(el('span', 'meta', when.slice(11)), el('p', 'qq', q), ans, qs);
+    return e;
+  }
+  function qPaint() {
+    $('q-text').textContent = QS[qi % QS.length];
+    $('q-count').textContent = answered >= 3 ? answered + ' answered today. Today’s three are done, and you can keep going.' : answered + ' of 3 answered today';
+  }
+  groupDays(
+    entry('12-01-26 · 07:35', 'What did you pretend to understand this week?', 'The mortgage call. I nodded for forty minutes and said “escrow” back to him like a password.', 'obs'),
+    entry('11-30-26 · 07:41', 'What made you feel old recently?', 'The self-checkout told me to wait for assistance. I am the only one there who has been assisting.', 'log'),
+    entry('11-29-26 · 08:02', 'Who do you watch more closely than you would admit?', 'My neighbour waves at everyone with total confidence. He has never once waved at the wrong person.', 'idea')
+  );
+  document.querySelectorAll('[data-save]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var a = $('q-answer').value.trim(), s = b.dataset.save;
+      if (!a) { $('q-msg').textContent = 'Write an answer first.'; $('q-answer').focus(); return; }
+      addToDay(entry('12-01-26 · ' + hhmm(new Date()), QS[qi % QS.length], a, s));
+      $('q-msg').textContent = s === 'log' ? 'Saved to the log.' : 'Saved to the log and added to ' + (s === 'obs' ? 'the stand-up board as an observation.' : 'the pitches board as an idea.');
+      $('q-answer').value = ''; answered++; qi++; qPaint();
+    });
+  });
+  $('q-skip').addEventListener('click', function () { qi++; $('q-msg').textContent = ''; qPaint(); });
+
+  /* question log grouped by day, closed by default */
+  function dayGroup(day, atTop) {
+    var list = $('q-list'), g = list.querySelector('details[data-day="' + day + '"]');
+    if (!g) {
+      g = el('details', 'day'); g.dataset.day = day;
+      var s = el('summary'); s.append(el('span', '', day), el('span', 'meta'));
+      g.append(s, el('div'));
+      if (atTop) { list.prepend(g); } else { list.append(g); }
+    }
+    return g;
+  }
+  function dayCount(g) { var n = g.lastChild.children.length; g.querySelector('summary .meta').textContent = n + (n === 1 ? ' answer' : ' answers'); }
+  function groupDays() { Array.prototype.forEach.call(arguments, function (e) { var g = dayGroup(e.dataset.day); g.lastChild.append(e); dayCount(g); }); }
+  function addToDay(e) { var g = dayGroup(e.dataset.day, true); g.lastChild.prepend(e); dayCount(g); $('q-left').textContent = '0 / 255'; }
+  groupDays(
+    entry('11-30-26 · 07:44', 'What compliment do you not believe?', '“You’re so easy-going.” I am not easy-going. I am quietly keeping score.', 'log'),
+    entry('11-30-26 · 07:49', 'What do you keep meaning to quit?', 'Saying “no worries” when there are, in fact, several worries.', 'obs'),
+    entry('11-29-26 · 08:06', 'What did you avoid this week?', 'Opening a letter from the bank. It is still on the table, face down, like a card in a magic trick.', 'log'),
+    entry('11-29-26 · 08:11', 'What are you smug about?', 'I bring my own bags. I forget them in the car, but I own them.', 'obs'),
+    entry('11-27-26 · 07:38', 'What do you miss that you would never admit to missing?', 'Being told what time to go to bed.', 'log'),
+    entry('11-27-26 · 07:43', 'What made you laugh when it should not have?', 'A man slipped on ice, then looked back at the ice like it owed him an apology.', 'idea'),
+    entry('11-27-26 · 07:50', 'What are you bad at that you have stopped apologising for?', 'Remembering names. I now greet everyone like a hotel concierge.', 'log')
+  );
+  $('q-answer').addEventListener('input', function () { $('q-left').textContent = $('q-answer').value.length + ' / 255'; });
+
+  /* tech view pager */
+  var tp = 1;
+  function techPaint() {
+    $('tech-p1').hidden = tp !== 1; $('tech-p2').hidden = tp !== 2;
+    $('tech-pos').textContent = 'Page ' + tp + ' of 2';
+    $('tech-prev').disabled = tp === 1; $('tech-next').disabled = tp === 2;
+    $('tech-cues').textContent = tp === 1 ? 'Cues on this page: 1, 2' : 'Cues on this page: 3';
+  }
+  $('tech-prev').addEventListener('click', function () { tp = 1; techPaint(); });
+  $('tech-next').addEventListener('click', function () { tp = 2; techPaint(); });
+  $('tech-refresh').addEventListener('click', function () { $('tech-stale').hidden = true; $('tech-fresh').textContent = '· Up to date as of ' + hhmm(new Date()); });
+  techPaint();
+
+  /* cowriter comments */
+  var cwPage = $('cw-page'), cwList = $('cw-list'), cwMsg = $('cw-msg');
+  function cwAdd(mark, text) {
+    var row = el('div', 'cw'), input = el('input', 'field'), del = el('button', 'btn', 'Delete');
+    input.maxLength = 255; input.placeholder = 'Your comment'; input.value = text || ''; input.setAttribute('aria-label', 'Comment');
+    del.type = 'button';
+    del.addEventListener('click', function () { var p = mark.parentNode; mark.replaceWith.apply(mark, Array.prototype.slice.call(mark.childNodes)); p.normalize(); row.remove(); cwMsg.textContent = ''; });
+    row.append(el('q', '', mark.textContent), input, del);
+    cwList.append(row);
+    return input;
+  }
+  function cwClear() { Array.prototype.slice.call(cwList.querySelectorAll('button')).forEach(function (b) { b.click(); }); $('cw-name').value = ''; }
+  $('cw-add').addEventListener('pointerdown', function (e) { e.preventDefault(); });
+  $('cw-add').addEventListener('click', function () {
+    var sel = window.getSelection();
+    if (!sel.rangeCount || sel.isCollapsed || !cwPage.contains(sel.anchorNode) || !cwPage.contains(sel.focusNode)) { cwMsg.textContent = 'Select some text in the script first.'; return; }
+    var mark = document.createElement('mark');
+    try { sel.getRangeAt(0).surroundContents(mark); } catch (err) { cwMsg.textContent = 'This prototype can only highlight within one line. The app will handle longer selections.'; return; }
+    sel.removeAllRanges(); cwMsg.textContent = '';
+    cwAdd(mark).focus();
+  });
+  $('cw-submit').addEventListener('click', function () {
+    var n = cwList.children.length;
+    cwMsg.textContent = n ? 'In the app this sends ' + n + (n === 1 ? ' comment' : ' comments') + ' as one session from ' + ($('cw-name').value.trim() || '(anonymous)') + '.' : 'There are no comments to submit yet.';
+  });
+  $('cw-reset').addEventListener('click', function () { cwClear(); cwMsg.textContent = 'Cleared. You can start again.'; });
+  $('cw-cancel').addEventListener('click', function () { cwClear(); cwMsg.textContent = 'Cancelled. Nothing was sent. In the app this also leaves the page.'; });
+  cwAdd($('cw-seed'), 'Could the bus wave back?');
+
+  /* memorizer: pyramid over the user's own lines */
+  var ML = [
+    ['Steward', 'Hear ye. The all-hands shall commence.'],
+    ['Maud', 'My liege, I have updates on the quarterly harvest.'],
+    ['King', 'Speak, Maud of Accounts.'],
+    [null, 'Maud unrolls a very long scroll.'],
+    ['Maud', 'The harvest is down, sire. Someone keeps booking the great hall for one-on-ones.'],
+    ['King', 'Who dares?'],
+    ['Maud', 'It says “Recurring: Gareth.”'],
+    ['Stewrad', 'Gareth is working from the castle today.'],
+    ['Maud', 'Gareth is always working from the castle. We all live in the castle.'],
+    ['King', 'Then let him be muted.'],
+    ['Maud', 'He is a jester, sire. He has never once been on mute.']
+  ];
+  var ME = 'Maud', mine = [];
+  ML = ML.filter(function (l) { return l[0]; }); /* stage directions are skipped */
+  ML.forEach(function (l, i) { if (l[0] === ME) { mine.push(i); } });
+  var m = { tgt: 0, chunk: 0, pos: 0, phase: 'other', isNew: true, typed: '', spoken: false, playing: false, auto: true };
+  var mT = null, mTok = 0, mInit = true;
+  function mCue(i) { return i > 0 ? i - 1 : i; }
+  function mStop() { clearTimeout(mT); mTok++; if (window.speechSynthesis) { try { window.speechSynthesis.cancel(); } catch (e) {} } }
+  function mEnter() {
+    mStop();
+    var isMine = ML[m.pos][0] === ME;
+    if (m.spoken) { m.phase = isMine ? 'say' : 'other'; }
+    else { m.phase = !isMine ? 'other' : (m.pos === mine[m.tgt] && m.isNew ? 'preview' : 'type'); }
+    m.typed = '';
+    mPaint();
+    if (m.spoken && m.playing) { mRun(); }
+  }
+  function mPass() { m.pos = mCue(mine[m.chunk]); mEnter(); }
+  function mNext() {
+    if (m.pos === mine[m.tgt]) { mStop(); m.phase = 'judge'; mPaint(); }
+    else { m.pos++; mEnter(); }
+  }
+  function mRun() {
+    if (m.phase !== 'other' && m.phase !== 'say') { return; }
+    var tok = ++mTok, text = ML[m.pos][1];
+    function go() { if (tok === mTok) { mNext(); } }
+    if (m.phase === 'other') {
+      if (window.speechSynthesis && window.SpeechSynthesisUtterance) {
+        try {
+          var u = new SpeechSynthesisUtterance(text);
+          u.onend = function () { if (tok === mTok) { clearTimeout(mT); mNext(); } };
+          window.speechSynthesis.speak(u);
+        } catch (e) {}
+      }
+      mT = setTimeout(go, 1500 + text.length * 90);
+    } else if (m.auto) {
+      var ms = 2000 + text.length * 70, bar = $('mem-bar');
+      if (bar) {
+        bar.style.transition = 'none'; bar.style.width = '100%';
+        requestAnimationFrame(function () { requestAnimationFrame(function () { bar.style.transition = 'width ' + ms + 'ms linear'; bar.style.width = '0%'; }); });
+      }
+      mT = setTimeout(go, ms);
+    }
+  }
+  function mBtn(label, fn, primary) { var b = el('button', 'btn' + (primary ? ' primary' : ''), label); b.type = 'button'; b.addEventListener('click', function () { fn(); }); return b; }
+  function mPaint() {
+    var st = $('mem-stage'), pyr = $('mem-pyr'), kids = [], focus = null, done = m.phase === 'done';
+    pyr.replaceChildren.apply(pyr, mine.map(function (_, i) { return el('i', (i < m.tgt ? 'got' : i === m.tgt ? 'cur' : '') + (i === m.chunk ? ' chunk' : '')); }));
+    $('mem-status').textContent = done ? 'You have all ' + mine.length + ' of your lines.' : 'Learning your line ' + (m.tgt + 1) + ' of ' + mine.length + '. Restarts go back to your line ' + (m.chunk + 1) + '.';
+    $('mem-play').textContent = m.playing ? 'Pause' : 'Play';
+    if (done) {
+      focus = mBtn('Start over', function () { m.tgt = 0; m.chunk = 0; m.isNew = true; mPass(); }, true);
+      kids.push(el('p', 'mline', 'That is the whole sketch.'), focus);
+    } else {
+      var line = ML[m.pos], isMine = line[0] === ME, ctl = el('div', 'ctl');
+      if (isMine && m.pos > 0) { kids.push(el('p', 'mcue', ML[m.pos - 1][0] + ': ' + ML[m.pos - 1][1])); }
+      kids.push(el('span', 'mwho', line[0] + (isMine ? ' (you)' : '')));
+      if (m.phase === 'other') {
+        kids.push(el('p', 'mline', line[1]));
+        if (m.spoken) { kids.push(el('p', 'meta', m.playing ? 'Reading aloud…' : 'Press Play to hear this line.')); }
+        else { focus = mBtn('Next line', mNext, true); ctl.append(focus); }
+      } else if (m.phase === 'preview') {
+        kids.push(el('span', 'tag obs', 'New line'), el('p', 'mline', line[1]));
+        focus = mBtn('Hide it and try', function () { m.isNew = false; m.phase = 'type'; mPaint(); }, true); ctl.append(focus);
+      } else if (m.phase === 'type') {
+        var inp = el('input', 'field'), msg = el('p', 'meta');
+        inp.id = 'mem-input'; inp.maxLength = 500; inp.placeholder = 'Type the line from memory'; inp.setAttribute('aria-label', 'Your line, from memory');
+        var submit = function () {
+          var v = inp.value.trim();
+          if (!v) { msg.textContent = 'Type something first, even a rough version.'; inp.focus({ preventScroll: true }); return; }
+          m.typed = v; m.phase = m.pos === mine[m.tgt] ? 'judge' : 'reveal'; mPaint();
+        };
+        inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { submit(); } });
+        kids.push(inp, msg); ctl.append(mBtn('Show the line', submit, true)); focus = inp;
+      } else if (m.phase === 'say') {
+        kids.push(el('p', 'mline', line[1]));
+        if (m.auto) { var bar = el('div', 'mbar'), fill = el('i'); fill.id = 'mem-bar'; bar.append(fill); kids.push(bar); }
+        focus = mBtn('Next line', mNext, !m.auto); ctl.append(focus);
+      } else {
+        if (m.typed) { kids.push(el('p', 'mtyped', 'You typed: ' + m.typed)); }
+        kids.push(el('p', 'mline', line[1]));
+        if (m.phase === 'reveal') { focus = mBtn('Next line', mNext, true); ctl.append(focus); }
+        else {
+          focus = mBtn('Have it', function () {
+            m.tgt++;
+            if (m.tgt >= mine.length) { mStop(); m.phase = 'done'; mPaint(); } else { m.isNew = true; mPass(); }
+          }, true);
+          ctl.append(focus,
+            mBtn('Practice again', function () { m.pos = mCue(mine[m.tgt]); mEnter(); }),
+            mBtn('Don’t have it', function () { mPass(); }));
+        }
+      }
+      kids.push(ctl);
+    }
+    st.replaceChildren.apply(st, kids);
+    if (!mInit && focus) { focus.focus({ preventScroll: true }); }
+  }
+  function mMode(sp) {
+    m.spoken = sp; m.playing = false;
+    $('mem-text').setAttribute('aria-pressed', String(!sp));
+    $('mem-spoken').setAttribute('aria-pressed', String(sp));
+    $('mem-spk').hidden = !sp;
+    if (m.phase !== 'done') { mPass(); } else { mPaint(); }
+  }
+  $('mem-text').addEventListener('click', function () { mMode(false); });
+  $('mem-spoken').addEventListener('click', function () { mMode(true); });
+  $('mem-play').addEventListener('click', function () {
+    m.playing = !m.playing;
+    if (m.playing) { mPaint(); mRun(); } else { mStop(); mPaint(); }
+  });
+  $('mem-auto').addEventListener('change', function () { m.auto = $('mem-auto').checked; if (m.phase !== 'done' && m.phase !== 'judge') { mEnter(); } });
+  $('mem-chunk').addEventListener('click', function () { if (m.phase !== 'done') { m.chunk = m.tgt; mPass(); } });
+  $('mem-top').addEventListener('click', function () { if (m.phase !== 'done') { m.chunk = 0; mPass(); } });
+  mPass();
+  mInit = false;
+  var memSel = $('mem-me'), parts = [];
+  ML.forEach(function (l) { if (parts.indexOf(l[0]) < 0) { parts.push(l[0]); } });
+  parts.sort().forEach(function (p) { var o = el('option', '', p); o.value = p; memSel.append(o); });
+  memSel.value = ME;
+  memSel.addEventListener('change', function () {
+    ME = memSel.value; mine = [];
+    ML.forEach(function (l, i) { if (l[0] === ME) { mine.push(i); } });
+    m.tgt = 0; m.chunk = 0; m.isNew = true; m.playing = false;
+    mPass();
+  });
+  qPaint();
+})();
+</script>
