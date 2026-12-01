@@ -12,7 +12,7 @@ use crate::app::AppState;
 use crate::core::auth::Owner;
 use crate::core::error::{ApiError, ApiResult, PageResult};
 use crate::core::limits;
-use crate::core::page::{render, Page};
+use crate::core::page::{asset, render, Page};
 use crate::core::time;
 
 /// Speaking pace used for every time estimate.
@@ -29,7 +29,15 @@ pub fn router() -> Router<AppState> {
         .route("/api/sets/{id}/items", post(add_item))
         .route("/api/sets/{id}/items/{sticky_id}", delete(remove_item))
         .route("/api/sets/{id}/order", put(reorder))
+        .route("/api/sets/{id}/slot", put(set_slot))
+        .route("/api/sets/stickies/{id}/shorthand", put(set_shorthand))
+        .route("/standup/sets/{id}/stage", get(stage_page))
 }
+
+/// Longest shorthand, in characters.
+const SHORTHAND: usize = 40;
+const SLOT_MIN: i64 = 30;
+const SLOT_MAX: i64 = 14400;
 
 #[derive(Template)]
 #[template(path = "sets/sets.html")]
@@ -57,9 +65,20 @@ fn clock(secs: i64) -> String {
     format!("{}:{:02}", secs / 60, secs % 60)
 }
 
-fn joke_json(id: i64, text: &str, col: &str) -> Value {
+/// The first three words of a joke: what shows when it has no shorthand.
+fn fallback(text: &str) -> String {
+    text.split_whitespace()
+        .take(3)
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn joke_json(id: i64, text: &str, col: &str, shorthand: Option<String>) -> Value {
     let w = words(text);
-    json!({ "id": id, "text": text, "col": col, "words": w, "seconds": seconds(w) })
+    json!({
+        "id": id, "text": text, "col": col, "words": w, "seconds": seconds(w),
+        "shorthand": shorthand.unwrap_or_default(), "fallback": fallback(text),
+    })
 }
 
 fn set_name(conn: &Connection, id: i64) -> ApiResult<String> {
@@ -69,7 +88,7 @@ fn set_name(conn: &Connection, id: i64) -> ApiResult<String> {
 
 fn items(conn: &Connection, set_id: i64) -> rusqlite::Result<Vec<Value>> {
     let mut st = conn.prepare(&format!(
-        "SELECT s.id, s.text, s.col FROM set_items i JOIN stickies s ON s.id = i.sticky_id
+        "SELECT s.id, s.text, s.col, s.shorthand FROM set_items i JOIN stickies s ON s.id = i.sticky_id
          WHERE i.set_id = ?1 AND {ELIGIBLE} ORDER BY i.position, s.id"
     ))?;
     let rows = st.query_map([set_id], |r| {
@@ -77,18 +96,24 @@ fn items(conn: &Connection, set_id: i64) -> rusqlite::Result<Vec<Value>> {
             r.get(0)?,
             &r.get::<_, String>(1)?,
             &r.get::<_, String>(2)?,
+            r.get(3)?,
         ))
     })?;
     rows.collect()
 }
 
 fn set_json(conn: &Connection, id: i64, name: &str) -> rusqlite::Result<Value> {
+    let slot: Option<i64> =
+        conn.query_row("SELECT slot_seconds FROM sets WHERE id = ?1", [id], |r| {
+            r.get(0)
+        })?;
     let items = items(conn, id)?;
     let total_words: i64 = items.iter().map(|i| i["words"].as_i64().unwrap_or(0)).sum();
     let total_seconds = seconds(total_words);
     Ok(json!({
         "id": id, "name": name, "items": items,
         "words": total_words, "seconds": total_seconds, "time": clock(total_seconds),
+        "slot_seconds": slot, "slot": slot.map(clock),
     }))
 }
 
@@ -117,14 +142,19 @@ async fn list(_: Owner, State(state): State<AppState>) -> ApiResult<Json<Value>>
             .collect::<Result<Vec<_>, _>>()?;
 
         let mut st = conn.prepare(&format!(
-            "SELECT s.id, s.text, s.col,
+            "SELECT s.id, s.text, s.col, s.shorthand,
                     (SELECT group_concat(set_id) FROM set_items WHERE sticky_id = s.id)
              FROM stickies s WHERE {ELIGIBLE} ORDER BY s.position, s.id"
         ))?;
         let jokes: Vec<Value> = st
             .query_map([], |r| {
-                let mut j = joke_json(r.get(0)?, &r.get::<_, String>(1)?, &r.get::<_, String>(2)?);
-                let in_sets: Option<String> = r.get(3)?;
+                let mut j = joke_json(
+                    r.get(0)?,
+                    &r.get::<_, String>(1)?,
+                    &r.get::<_, String>(2)?,
+                    r.get(3)?,
+                );
+                let in_sets: Option<String> = r.get(4)?;
                 let ids: Vec<i64> = in_sets
                     .unwrap_or_default()
                     .split(',')
@@ -279,5 +309,114 @@ async fn reorder(
             )?;
         }
         Ok(Json(set_json(conn, id, &name)?))
+    })
+}
+
+// ------------------------------------------------------------------ shorthand and slot
+
+#[derive(Deserialize)]
+struct ShorthandBody {
+    shorthand: String,
+}
+
+/// Sets a joke's shorthand. Blank clears it. It belongs to the joke, so every set shows it.
+async fn set_shorthand(
+    _: Owner,
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+    Json(b): Json<ShorthandBody>,
+) -> ApiResult<Json<Value>> {
+    let text = b.shorthand.trim().to_string();
+    limits::max_len("Shorthand", &text, SHORTHAND)?;
+    state.db.with(|conn| {
+        let joke: String = conn
+            .query_row("SELECT text FROM stickies WHERE id = ?1", [id], |r| {
+                r.get(0)
+            })
+            .map_err(|_| ApiError::not_found())?;
+        let value = (!text.is_empty()).then_some(&text);
+        conn.execute(
+            "UPDATE stickies SET shorthand = ?1 WHERE id = ?2",
+            params![value, id],
+        )?;
+        Ok(Json(
+            json!({ "id": id, "shorthand": text, "fallback": fallback(&joke) }),
+        ))
+    })
+}
+
+#[derive(Deserialize)]
+struct SlotBody {
+    seconds: Option<i64>,
+}
+
+/// Sets or clears (`null`) a set's slot length in seconds.
+async fn set_slot(
+    _: Owner,
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+    Json(b): Json<SlotBody>,
+) -> ApiResult<Json<Value>> {
+    if let Some(s) = b.seconds {
+        if !(SLOT_MIN..=SLOT_MAX).contains(&s) {
+            return Err(ApiError::invalid(
+                "The slot must be between 0:30 and 240 minutes.",
+            ));
+        }
+    }
+    state.db.with(|conn| {
+        let name = set_name(conn, id)?;
+        conn.execute(
+            "UPDATE sets SET slot_seconds = ?1 WHERE id = ?2",
+            params![b.seconds, id],
+        )?;
+        Ok(Json(set_json(conn, id, &name)?))
+    })
+}
+
+// ------------------------------------------------------------------ stage view
+
+#[derive(Template)]
+#[template(path = "sets/stage.html")]
+struct StageTpl {
+    name: String,
+    data: String,
+    css: String,
+    js: String,
+    icon: String,
+}
+
+/// Standalone, always-dark stage page. Everything the page needs is embedded in it.
+async fn stage_page(_: Owner, State(state): State<AppState>, Path(id): Path<i64>) -> PageResult {
+    let (name, slot, jokes) = state.db.with(|conn| -> ApiResult<_> {
+        let (name, slot): (String, Option<i64>) = conn
+            .query_row(
+                "SELECT name, slot_seconds FROM sets WHERE id = ?1",
+                [id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .map_err(|_| ApiError::not_found())?;
+        Ok((name, slot, items(conn, id)?))
+    })?;
+    let list: Vec<&str> = jokes
+        .iter()
+        .map(|j| {
+            let own = j["shorthand"].as_str().unwrap_or("");
+            if own.is_empty() {
+                j["fallback"].as_str().unwrap_or("")
+            } else {
+                own
+            }
+        })
+        .collect();
+    let data = json!({ "id": id, "name": name, "slot": slot, "jokes": list })
+        .to_string()
+        .replace('<', "\\u003c");
+    render(&StageTpl {
+        name,
+        data,
+        css: asset("css/sets.stage.css"),
+        js: asset("js/sets.stage.js"),
+        icon: asset("favicon.svg"),
     })
 }

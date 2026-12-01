@@ -48,6 +48,77 @@
     reorder(set, ids);
   }
 
+  /* Shorthand belongs to the joke: update every box for it, and the cached data. */
+  function setShorthand(id, value, fallback) {
+    [data.jokes, data.backlog].concat(data.sets.map(function (s) { return s.items; })).forEach(function (list) {
+      list.forEach(function (j) { if (j.id === id) { j.shorthand = value; j.fallback = fallback; } });
+    });
+    Array.prototype.forEach.call(root.querySelectorAll('input[data-joke="' + id + '"]'), function (i) {
+      if (i !== document.activeElement) { i.value = value; }
+    });
+  }
+
+  function shorthandBox(j) {
+    var input = el('input', 'field short');
+    input.type = 'text';
+    input.maxLength = 40;
+    input.dataset.joke = String(j.id);
+    input.value = j.shorthand || '';
+    input.placeholder = j.fallback || '';
+    input.setAttribute('aria-label', 'Shorthand for stage view');
+    CIA.counter(input, 40);
+    var last = input.value;
+    function commit() {
+      var v = input.value.trim();
+      if (v === last) { return; }
+      CIA.api('PUT', '/api/sets/stickies/' + j.id + '/shorthand', { shorthand: v }).then(function (r) {
+        last = r.shorthand;
+        input.value = r.shorthand;
+        setShorthand(j.id, r.shorthand, r.fallback);
+      }, function (e) { fail(e); input.value = last; });
+    }
+    input.addEventListener('blur', commit);
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); commit(); input.blur(); }
+    });
+    return input;
+  }
+
+  function slotBox(set) {
+    var wrap = el('label', 'set-slot', 'Slot length ');
+    var input = el('input', 'field');
+    input.type = 'text';
+    input.size = 6;
+    input.placeholder = 'M:SS';
+    input.value = set.slot || '';
+    var last = input.value;
+    function parse(v) {
+      v = v.trim();
+      if (!v) { return null; }
+      var m = /^(\d+):([0-5]\d)$/.exec(v);
+      if (m) { return Number(m[1]) * 60 + Number(m[2]); }
+      if (/^\d+(\.\d+)?$/.test(v)) { return Math.round(Number(v) * 60); }
+      return NaN;
+    }
+    function commit() {
+      if (input.value.trim() === last) { return; }
+      var secs = parse(input.value);
+      if (secs !== null && isNaN(secs)) { fail(new Error('Slot length looks like 5:00 or 5 (minutes).')); input.value = last; return; }
+      CIA.api('PUT', '/api/sets/' + set.id + '/slot', { seconds: secs }).then(function (r) {
+        last = r.slot || '';
+        input.value = last;
+        set.slot = r.slot;
+        set.slot_seconds = r.slot_seconds;
+      }, function (e) { fail(e); input.value = last; });
+    }
+    input.addEventListener('blur', commit);
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); commit(); input.blur(); }
+    });
+    wrap.appendChild(input);
+    return wrap;
+  }
+
   function itemRow(set, j, idx) {
     var li = el('li', 'set-item');
     li.draggable = true;
@@ -61,6 +132,7 @@
     li.addEventListener('drop', function (e) { e.preventDefault(); dropOn(set, j.id); });
     li.appendChild(el('span', 'badge', String(idx + 1)));
     li.appendChild(el('span', 'st', j.text));
+    li.appendChild(shorthandBox(j));
     li.appendChild(el('span', 'meta', meta(j)));
     var up = btn('Up', function () { move(set, j.id, -1); });
     up.setAttribute('aria-label', 'Move up');
@@ -116,6 +188,10 @@
       });
     });
     head.appendChild(rename);
+    head.appendChild(slotBox(set));
+    var stage = el('a', 'btn primary', 'Stage view');
+    stage.href = '/standup/sets/' + set.id + '/stage';
+    head.appendChild(stage);
     var del = btn('Delete', function () {
       CIA.confirmRow(del, 'Delete "' + set.name + '"? The jokes stay.', 'Delete set', function () {
         call('DELETE', '/api/sets/' + set.id);

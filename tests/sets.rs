@@ -172,7 +172,17 @@ async fn auth() {
     assert!(app.anon().get(page).await.redirects_to("/signin"));
     let guest = app.guest(GuestKind::Cowriter, None, &[]);
     assert!(guest.get(page).await.redirects_to("/g"));
-    let calls: [(Method, &str, Option<Value>); 7] = [
+    let calls: [(Method, &str, Option<Value>); 9] = [
+        (
+            Method::PUT,
+            "/api/sets/stickies/1/shorthand",
+            Some(json!({"shorthand": "x"})),
+        ),
+        (
+            Method::PUT,
+            "/api/sets/1/slot",
+            Some(json!({"seconds": 60})),
+        ),
         (Method::GET, "/api/sets", None),
         (Method::POST, "/api/sets", Some(json!({"name": "x"}))),
         (Method::PUT, "/api/sets/1", Some(json!({"name": "x"}))),
@@ -194,4 +204,170 @@ async fn auth() {
         );
         assert_eq!(tech.api(m, p, b).await.status, 403, "{p}");
     }
+}
+
+async fn put_short(c: &Client, id: i64, v: &str) -> (u16, Value) {
+    let path = format!("/api/sets/stickies/{id}/shorthand");
+    call(c, Method::PUT, &path, Some(json!({ "shorthand": v }))).await
+}
+
+#[tokio::test]
+async fn shorthand_save_clear_limit_and_fallback() {
+    let app = TestApp::new();
+    let c = app.owner();
+    let a = sticky(
+        &app,
+        "joke",
+        "tightened",
+        "My dog  hates  Mondays too",
+        false,
+    );
+    let s1 = new_set(&c, "One").await;
+    let s2 = new_set(&c, "Two").await;
+    add(&c, s1, a).await;
+    add(&c, s2, a).await;
+    let (_, j) = call(&c, Method::GET, "/api/sets", None).await;
+    assert_eq!(j["jokes"][0]["shorthand"], "");
+    assert_eq!(j["jokes"][0]["fallback"], "My dog hates");
+
+    let (s, j) = put_short(&c, a, "  dog  ").await;
+    assert_eq!((s, j["shorthand"].as_str()), (200, Some("dog")));
+    // Shared by every set containing the joke.
+    let (_, j) = call(&c, Method::GET, "/api/sets", None).await;
+    assert_eq!(j["sets"][0]["items"][0]["shorthand"], "dog");
+    assert_eq!(j["sets"][1]["items"][0]["shorthand"], "dog");
+
+    assert_eq!(put_short(&c, a, &"x".repeat(40)).await.0, 200);
+    assert_eq!(put_short(&c, a, &"x".repeat(41)).await.0, 422);
+    // A refused save leaves the old value.
+    let (_, j) = call(&c, Method::GET, "/api/sets", None).await;
+    assert_eq!(j["jokes"][0]["shorthand"], "x".repeat(40));
+
+    assert_eq!(put_short(&c, a, "  ").await.0, 200);
+    let (_, j) = call(&c, Method::GET, "/api/sets", None).await;
+    assert_eq!(j["jokes"][0]["shorthand"], "");
+    assert_eq!(put_short(&c, 9999, "x").await.0, 404);
+}
+
+#[tokio::test]
+async fn slot_validation() {
+    let app = TestApp::new();
+    let c = app.owner();
+    let set = new_set(&c, "S").await;
+    let path = format!("/api/sets/{set}/slot");
+    for secs in [30, 300, 14400] {
+        let (s, j) = call(&c, Method::PUT, &path, Some(json!({"seconds": secs}))).await;
+        assert_eq!((s, j["slot_seconds"].as_i64()), (200, Some(secs)));
+    }
+    let (_, j) = call(&c, Method::GET, "/api/sets", None).await;
+    assert_eq!(j["sets"][0]["slot"], "240:00");
+    for bad in [0, 29, 14401, -5] {
+        let r = call(&c, Method::PUT, &path, Some(json!({"seconds": bad}))).await;
+        assert_eq!(r.0, 422, "{bad}");
+    }
+    let (s, j) = call(&c, Method::PUT, &path, Some(json!({"seconds": null}))).await;
+    assert_eq!((s, j["slot_seconds"].is_null()), (200, true));
+    let missing = Some(json!({"seconds": 60}));
+    assert_eq!(
+        call(&c, Method::PUT, "/api/sets/999/slot", missing).await.0,
+        404
+    );
+}
+
+#[tokio::test]
+async fn stage_page_content_order_and_isolation() {
+    let app = TestApp::new();
+    let c = app.owner();
+    let set = new_set(&c, "Friday <b>night</b>").await;
+    let a = sticky(
+        &app,
+        "joke",
+        "tightened",
+        "Alpha bravo charlie delta",
+        false,
+    );
+    let b = sticky(&app, "joke", "done", "Second joke here", false);
+    let gone = sticky(&app, "joke", "tightened", "Archived one", false);
+    let moved = sticky(&app, "joke", "tightened", "Moved back out", false);
+    for id in [a, b, gone, moved] {
+        add(&c, set, id).await;
+    }
+    put_short(&c, b, "second </script>").await;
+    app.db().with(|conn| {
+        let now = time::now_utc();
+        conn.execute(
+            "UPDATE stickies SET archived_at = ?1 WHERE id = ?2",
+            rusqlite::params![now, gone],
+        )
+        .unwrap();
+        conn.execute("UPDATE stickies SET col = 'joke' WHERE id = ?1", [moved])
+            .unwrap();
+    });
+    let slot = format!("/api/sets/{set}/slot");
+    call(&c, Method::PUT, &slot, Some(json!({"seconds": 120}))).await;
+
+    let r = c.get(&format!("/standup/sets/{set}/stage")).await;
+    assert_eq!(r.status, 200);
+    let body = r.body;
+    let start = body.find("id=\"stage-data\">").unwrap();
+    let json_text = &body[start..];
+    let json_text = &json_text[json_text.find('>').unwrap() + 1..];
+    let json_text = &json_text[..json_text.find("</script>").unwrap()];
+    assert!(!json_text.contains('<'));
+    let v: Value = serde_json::from_str(json_text).unwrap();
+    assert_eq!(
+        v["jokes"],
+        json!(["Alpha bravo charlie", "second </script>"])
+    );
+    assert_eq!(v["slot"], 120);
+    assert_eq!(v["name"], "Friday <b>night</b>");
+    assert!(!body.contains("<b>night</b>"));
+    assert!(body.contains("Back") && body.contains("Exit") && body.contains("/standup/sets\""));
+    assert!(!body.contains("<nav"));
+
+    // No external or API URLs; no inline style or script.
+    assert!(!body.contains("/api/"));
+    assert!(!body.contains("http://") && !body.contains("https://"));
+    assert!(!body.contains(" style="));
+    for tag in body.split("<script").skip(1) {
+        let head = &tag[..tag.find('>').unwrap()];
+        assert!(
+            head.contains("src=") || head.contains("application/json"),
+            "{head}"
+        );
+    }
+    for asset in ["/static/css/sets.stage.css", "/static/js/sets.stage.js"] {
+        assert!(body.contains(asset));
+        assert!(c.get(asset).await.status.is_success());
+    }
+    let js = c.get("/static/js/sets.stage.js").await.body;
+    assert!(!js.contains("fetch(") && !js.contains("XMLHttpRequest") && !js.contains("CIA.api"));
+
+    assert_eq!(c.get("/standup/sets/999/stage").await.status, 404);
+}
+
+#[tokio::test]
+async fn calendar_form_reads_the_log_link_query() {
+    let app = TestApp::new();
+    let c = app.owner();
+    let day = time::today();
+    let url = format!("/calendar?day={day}&title=Fri%20%3Cb%3E&minutes=7&focus=standup");
+    let body = c.get(&url).await.body;
+    assert!(body.contains("<details class=\"logform\" open>"));
+    assert!(!body.contains("<b>\""));
+    assert!(body.contains("value=\"7\""));
+    assert!(body.contains("<option value=\"standup\" selected>"));
+    let plain = c.get("/calendar").await.body;
+    assert!(!plain.contains("logform\" open"));
+}
+
+#[tokio::test]
+async fn stage_page_is_owner_only() {
+    let app = TestApp::new();
+    let c = app.owner();
+    let set = new_set(&c, "S").await;
+    let page = format!("/standup/sets/{set}/stage");
+    assert!(app.anon().get(&page).await.redirects_to("/signin"));
+    let guest = app.guest(GuestKind::Cowriter, None, &[]);
+    assert!(guest.get(&page).await.redirects_to("/g"));
 }

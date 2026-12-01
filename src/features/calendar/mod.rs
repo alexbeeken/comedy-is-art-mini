@@ -38,6 +38,10 @@ pub fn router() -> Router<AppState> {
 struct CalQuery {
     month: Option<String>,
     day: Option<String>,
+    /// Prefill for the performance form (used by the stage view's "Log this performance").
+    title: Option<String>,
+    minutes: Option<String>,
+    focus: Option<String>,
 }
 
 #[derive(Template)]
@@ -90,10 +94,26 @@ async fn calendar(
         Ok((month, detail))
     })?;
     let form_day = selected.unwrap_or(today);
-    let new_forms = vec![
-        EventForm::blank("practice", form_day, today),
-        EventForm::blank("performance", form_day, today),
-    ];
+    let mut performance = EventForm::blank("performance", form_day, today);
+    if let Some(title) = q.title.as_deref().filter(|t| !t.trim().is_empty()) {
+        performance.title = title.trim().chars().take(255).collect();
+        performance.minutes = q
+            .minutes
+            .as_deref()
+            .and_then(|m| m.parse::<u32>().ok())
+            .filter(|m| (1..=1440).contains(m))
+            .map(|m| m.to_string())
+            .unwrap_or_default();
+        if let Some(f) = q
+            .focus
+            .as_deref()
+            .filter(|f| view::FOCI.iter().any(|(k, _)| k == f))
+        {
+            performance.focus = f.to_string();
+        }
+        performance.prefilled = true;
+    }
+    let new_forms = vec![EventForm::blank("practice", form_day, today), performance];
     render(&IndexTpl {
         page: page.at("/calendar", "Calendar"),
         month,

@@ -14,7 +14,7 @@
 </div>
 <div class="logbar">
   {% for f in new_forms %}
-  <details class="logform">
+  <details class="logform"{% if f.prefilled %} open{% endif %}>
     <summary class="btn">{% if f.kind == "performance" %}Log a performance{% else %}Log practice{% endif %}</summary>
     {% include "calendar/event_form.html" %}
   </details>
