@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block head %}<link rel="stylesheet" href="{{ page.asset("css/scripts.css") }}">{% endblock %}
+{% block scripts %}<script defer src="{{ page.asset("js/scripts.js") }}"></script>{% endblock %}
+{% block content %}
+<h1 class="dt">Scripts</h1>
+<form class="s-new" id="new-script">
+  <input class="field" name="title" placeholder="Title of a new script" data-max="255" required aria-label="New script title">
+  <button class="btn primary" type="submit">New script</button>
+</form>
+<div class="sk">
+  <div class="bscroll"><div class="board b3" id="scripts-board">
+    {% for col in columns %}
+    <div class="col" data-col="{{ col.key }}"><h5>{{ col.label }} <span data-count>{{ col.stickies.len() }}</span></h5>
+      {% for c in col.stickies %}{% include "scripts/card.html" %}{% endfor %}
+    </div>
+    {% endfor %}
+  </div></div>
+</div>
+{% endblock %}
