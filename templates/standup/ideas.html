@@ -2,33 +2,33 @@
 {% block head %}<link rel="stylesheet" href="{{ page.asset("css/standup.css") }}">{% endblock %}
 {% block scripts %}<script defer src="{{ page.asset("js/standup.js") }}"></script>{% endblock %}
 {% block content %}
-<div class="post" id="ideas">
-  <p class="kicker">Ideas wall</p>
-  <h1 class="dt">{{ day_label }}</h1>
-  <div class="count"><b><span id="idea-count">{{ count }}</span> of 100</b><div class="track"><i id="idea-bar" data-w="{{ pct }}"></i></div></div>
+<div class="post" id="ideas" data-ui="layout" data-ui-kind="shared">
+  <p class="kicker" data-ui="kicker" data-ui-kind="shared">Ideas wall</p>
+  <h1 class="dt" data-ui="page-header" data-ui-kind="region" data-variant="date">{{ day_label }}</h1>
+  <div class="count" data-ui="idea-count" data-ui-kind="unique"><b data-ui="idea-count-number" data-ui-kind="unique"><span id="idea-count" data-ui="layout" data-ui-kind="shared">{{ count }}</span> of 100</b><div class="track" data-ui="progress-track" data-ui-kind="shared"><i id="idea-bar" data-w="{{ pct }}" data-ui="progress-fill" data-ui-kind="shared"></i></div></div>
   {% if is_today %}
-  <form class="add" id="idea-form" autocomplete="off">
-    <input class="field" id="idea-text" name="text" data-max="255" placeholder="Next idea, then Enter…" aria-label="Next idea" required>
-    <div class="seg" role="group" aria-label="Type of idea">
-      <button type="button" data-kind="observation" aria-pressed="true">Observation</button>
-      <button type="button" data-kind="joke" aria-pressed="false">Joke</button>
+  <form class="add" id="idea-form" autocomplete="off" data-ui="form" data-ui-kind="shared">
+    <input class="field" id="idea-text" name="text" data-max="255" placeholder="Next idea, then Enter…" aria-label="Next idea" required data-ui="field" data-ui-kind="shared">
+    <div class="seg" role="group" aria-label="Type of idea" data-ui="segmented" data-ui-kind="shared">
+      <button type="button" data-kind="observation" aria-pressed="true" data-ui="segmented-option" data-ui-kind="shared">Observation</button>
+      <button type="button" data-kind="joke" aria-pressed="false" data-ui="segmented-option" data-ui-kind="shared">Joke</button>
     </div>
-    <span class="meta" id="idea-error" role="status"></span>
+    <span class="meta" id="idea-error" role="status" data-ui="form-error" data-ui-kind="shared"></span>
   </form>
   {% else %}
-  <p class="meta"><a href="/standup/ideas">Back to today</a></p>
+  <p class="meta" data-ui="back-link" data-ui-kind="shared"><a href="/standup/ideas" data-ui="link" data-ui-kind="shared">Back to today</a></p>
   {% endif %}
-  <div class="wall" id="wall">
+  <div class="wall" id="wall" data-ui="idea-wall" data-ui-kind="unique">
     {% for s in stickies %}
-    <button type="button" class="sticky" data-id="{{ s.id }}" data-modal="/standup/stickies/{{ s.id }}/modal"><span class="st">{{ s.text }}</span><small>{{ s.kind }} · {{ s.time }}</small></button>
+    <button type="button" class="sticky" data-id="{{ s.id }}" data-modal="/standup/stickies/{{ s.id }}/modal" data-ui="sticky" data-ui-kind="shared" data-variant="{{ s.kind|lower }}"><span class="st" data-ui="sticky-text" data-ui-kind="shared">{{ s.text }}</span><small data-ui="sticky-meta" data-ui-kind="shared">{{ s.kind }} · {{ s.time }}</small></button>
     {% endfor %}
   </div>
   {% if !earlier.is_empty() %}
-  <h2 class="sec" id="earlier">Earlier walls</h2>
-  <div>
+  <h2 class="sec" id="earlier" data-ui="section-heading" data-ui-kind="shared">Earlier walls</h2>
+  <div data-ui="layout" data-ui-kind="shared">
     {% for (label, day, n) in earlier %}
-    <details class="day"><summary><span>{{ label }}</span><span class="meta">{{ n }}</span></summary>
-      <div><a href="/standup/ideas?day={{ day }}">Open this wall</a></div>
+    <details class="day" data-ui="day-group" data-ui-kind="shared"><summary data-ui="day-group-summary" data-ui-kind="shared"><span data-ui="day-group-label" data-ui-kind="shared">{{ label }}</span><span class="meta" data-ui="day-group-count" data-ui-kind="shared">{{ n }}</span></summary>
+      <div data-ui="day-group-body" data-ui-kind="shared"><a href="/standup/ideas?day={{ day }}" data-ui="link" data-ui-kind="shared">Open this wall</a></div>
     </details>
     {% endfor %}
   </div>

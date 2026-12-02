@@ -1,10 +1,10 @@
-<div class="insp-head">
-  <h1 class="dt">Inspiration</h1>
-  <details class="insp-modes" id="insp-modes">
-    <summary class="picker"><span>{% if mode == "words" %}Random words{% else %}Questions{% endif %}</span><span aria-hidden="true">▾</span></summary>
-    <div class="menu">
-      <a href="/inspiration/questions"{% if mode == "questions" %} class="cur" aria-current="true"{% endif %}><span>Questions</span><span aria-hidden="true">{% if mode == "questions" %}✓{% endif %}</span></a>
-      <a href="/inspiration/words"{% if mode == "words" %} class="cur" aria-current="true"{% endif %}><span>Random words</span><span aria-hidden="true">{% if mode == "words" %}✓{% endif %}</span></a>
+<div class="insp-head" data-ui="layout" data-ui-kind="shared">
+  <h1 class="dt" data-ui="page-header" data-ui-kind="region">Inspiration</h1>
+  <details class="insp-modes" id="insp-modes" data-ui="inspiration-mode-picker" data-ui-kind="unique">
+    <summary class="picker" data-ui="dropdown-toggle" data-ui-kind="shared"><span data-ui="dropdown-label" data-ui-kind="shared">{% if mode == "words" %}Random words{% else %}Questions{% endif %}</span><span aria-hidden="true" data-ui="dropdown-caret" data-ui-kind="shared">▾</span></summary>
+    <div class="menu" data-ui="dropdown-menu" data-ui-kind="shared">
+      <a href="/inspiration/questions"{% if mode == "questions" %} class="cur" aria-current="true" data-state="current"{% endif %} data-ui="dropdown-item" data-ui-kind="shared"><span data-ui="dropdown-label" data-ui-kind="shared">Questions</span><span aria-hidden="true" data-ui="dropdown-check" data-ui-kind="shared">{% if mode == "questions" %}✓{% endif %}</span></a>
+      <a href="/inspiration/words"{% if mode == "words" %} class="cur" aria-current="true" data-state="current"{% endif %} data-ui="dropdown-item" data-ui-kind="shared"><span data-ui="dropdown-label" data-ui-kind="shared">Random words</span><span aria-hidden="true" data-ui="dropdown-check" data-ui-kind="shared">{% if mode == "words" %}✓{% endif %}</span></a>
     </div>
   </details>
 </div>

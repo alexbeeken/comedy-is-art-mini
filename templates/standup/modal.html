@@ -1,33 +1,33 @@
-<div id="sticky-modal" data-id="{{ id }}" data-plain="{{ plain }}" data-original="{{ text }}">
-  <div class="mhead"><h4>{{ col_label }}</h4><span class="meta">{{ date }}</span><span class="meta" data-save-status role="status">Saved</span></div>
+<div id="sticky-modal" data-id="{{ id }}" data-plain="{{ plain }}" data-original="{{ text }}" data-ui="layout" data-ui-kind="shared">
+  <div class="mhead" data-ui="modal-head" data-ui-kind="shared"><h4 data-ui="modal-title" data-ui-kind="shared">{{ col_label }}</h4><span class="meta" data-ui="meta" data-ui-kind="shared">{{ date }}</span><span class="meta" data-save-status role="status" data-ui="save-status" data-ui-kind="shared">Saved</span></div>
   {% if plain %}
-  <textarea class="field" id="plain-text" data-max="{{ max }}" aria-label="Edit the text, up to {{ max }} characters">{{ text }}</textarea>
-  <div class="ctl">
-    <button type="button" class="btn" id="m-archive">Archive</button>
-    <span class="sp"></span>
-    <button type="button" class="btn primary" id="m-close">Close</button>
+  <textarea class="field" id="plain-text" data-max="{{ max }}" aria-label="Edit the text, up to {{ max }} characters" data-ui="field" data-ui-kind="shared">{{ text }}</textarea>
+  <div class="ctl" data-ui="layout" data-ui-kind="shared">
+    <button type="button" class="btn" id="m-archive" data-ui="button" data-ui-kind="shared">Archive</button>
+    <span class="sp" data-ui="layout" data-ui-kind="shared"></span>
+    <button type="button" class="btn primary" id="m-close" data-ui="button" data-ui-kind="shared" data-variant="primary">Close</button>
   </div>
   {% else %}
-  <div class="score">
-    <span class="big" id="cut-n">{{ words }}</span>
-    <span>words, started at <b id="cut-base">{{ words }}</b></span>
-    <span>cut <b id="cut-gone">0</b> (<b id="cut-pct">0</b>%)</span>
-    <span>about <b id="cut-sec">0</b> sec</span>
-    <span>goal <b id="cut-goal">0</b></span>
+  <div class="score" data-ui="cut-score" data-ui-kind="unique">
+    <span class="big" id="cut-n" data-ui="cut-count" data-ui-kind="unique">{{ words }}</span>
+    <span data-ui="cut-stat" data-ui-kind="unique">words, started at <b id="cut-base" data-ui="cut-stat-value" data-ui-kind="unique">{{ words }}</b></span>
+    <span data-ui="cut-stat" data-ui-kind="unique">cut <b id="cut-gone" data-ui="cut-stat-value" data-ui-kind="unique">0</b> (<b id="cut-pct" data-ui="cut-stat-value" data-ui-kind="unique">0</b>%)</span>
+    <span data-ui="cut-stat" data-ui-kind="unique">about <b id="cut-sec" data-ui="cut-stat-value" data-ui-kind="unique">0</b> sec</span>
+    <span data-ui="cut-stat" data-ui-kind="unique">goal <b id="cut-goal" data-ui="cut-stat-value" data-ui-kind="unique">0</b></span>
   </div>
-  <div class="seg" role="group" aria-label="Mode">
-    <button type="button" id="cut-mode-cut" aria-pressed="true">Cut</button>
-    <button type="button" id="cut-mode-edit" aria-pressed="false">Edit</button>
+  <div class="seg" role="group" aria-label="Mode" data-ui="segmented" data-ui-kind="shared">
+    <button type="button" id="cut-mode-cut" aria-pressed="true" data-ui="segmented-option" data-ui-kind="shared">Cut</button>
+    <button type="button" id="cut-mode-edit" aria-pressed="false" data-ui="segmented-option" data-ui-kind="shared">Edit</button>
   </div>
-  <div class="joke" id="cut-words" aria-label="Joke text. Select a word to cross it out."></div>
-  <textarea class="field" id="cut-text" maxlength="500" hidden aria-label="Edit the joke text, up to 500 characters"></textarea>
-  <div class="ctl">
-    <button type="button" class="btn" id="cut-undo">Undo</button>
-    <button type="button" class="btn" id="cut-reset">Start over</button>
-    <button type="button" class="btn" id="m-archive">Archive</button>
-    <span class="sp"></span>
-    <button type="button" class="btn" id="m-close">Close</button>
-    <button type="button" class="btn primary" id="m-move">Close and move to Tightened</button>
+  <div class="joke" id="cut-words" aria-label="Joke text. Select a word to cross it out." data-ui="cut-words" data-ui-kind="unique"></div>
+  <textarea class="field" id="cut-text" maxlength="500" hidden aria-label="Edit the joke text, up to 500 characters" data-ui="field" data-ui-kind="shared"></textarea>
+  <div class="ctl" data-ui="layout" data-ui-kind="shared">
+    <button type="button" class="btn" id="cut-undo" data-ui="button" data-ui-kind="shared">Undo</button>
+    <button type="button" class="btn" id="cut-reset" data-ui="button" data-ui-kind="shared">Start over</button>
+    <button type="button" class="btn" id="m-archive" data-ui="button" data-ui-kind="shared">Archive</button>
+    <span class="sp" data-ui="layout" data-ui-kind="shared"></span>
+    <button type="button" class="btn" id="m-close" data-ui="button" data-ui-kind="shared">Close</button>
+    <button type="button" class="btn primary" id="m-move" data-ui="button" data-ui-kind="shared" data-variant="primary">Close and move to Tightened</button>
   </div>
   {% endif %}
 </div>

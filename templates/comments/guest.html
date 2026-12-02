@@ -1,32 +1,32 @@
 {% extends "guest_base.html" %}
 {% block head %}<link rel="stylesheet" href="{{ page.asset("css/comments.css") }}">{% endblock %}
 {% block scripts %}<script defer src="{{ page.asset("js/comments.js") }}"></script>{% endblock %}
-{% block bar %}<b>Comedy is Art</b><span>Guest: cowriter</span>{% if !expires.is_empty() %}<span>Code expires {{ expires }}</span>{% endif %}<span>Script {{ nav.n }} of {{ nav.of }}</span>{% if !version_note.is_empty() %}<span>{{ version_note }}</span>{% endif %}{% match nav.prev %}{% when Some with (p) %}<a href="/g/scripts/{{ p }}/comment">Previous</a>{% when None %}{% endmatch %}{% match nav.next %}{% when Some with (n) %}<a href="/g/scripts/{{ n }}/comment">Next</a>{% when None %}{% endmatch %}{% endblock %}
+{% block bar %}<b data-ui="guest-bar-title" data-ui-kind="region">Comedy is Art</b><span data-ui="guest-bar-item" data-ui-kind="region">Guest: cowriter</span>{% if !expires.is_empty() %}<span data-ui="guest-bar-item" data-ui-kind="region">Code expires {{ expires }}</span>{% endif %}<span data-ui="guest-bar-item" data-ui-kind="region">Script {{ nav.n }} of {{ nav.of }}</span>{% if !version_note.is_empty() %}<span data-ui="guest-bar-item" data-ui-kind="region">{{ version_note }}</span>{% endif %}{% match nav.prev %}{% when Some with (p) %}<a href="/g/scripts/{{ p }}/comment" data-ui="guest-bar-link" data-ui-kind="region">Previous</a>{% when None %}{% endmatch %}{% match nav.next %}{% when Some with (n) %}<a href="/g/scripts/{{ n }}/comment" data-ui="guest-bar-link" data-ui-kind="region">Next</a>{% when None %}{% endmatch %}{% endblock %}
 {% block content %}
-<div id="cw-root" data-script="{{ script_id }}" data-code="{{ code_id }}">
-  <div class="banner">Comments will be lost forever if you close the page without submitting. Refreshing is ok.</div>
-  <h1 class="cwtitle">{{ title }}</h1>
-  <input class="field" id="cw-name" maxlength="60" placeholder="Your name (optional)" aria-label="Your name, optional">
-  <div class="cwgrid">
-    <div class="desk"><div class="page" id="cw-page">{{ script_html|safe }}</div></div>
-    <div>
-      <h5 class="sec">Your comments</h5>
-      <div class="ctl"><button type="button" class="btn" id="cw-add">Comment on selected text</button></div>
-      <p class="meta" id="cw-msg" role="status"></p>
-      <div id="cw-list"></div>
-      <p class="meta" id="cw-other"></p>
+<div id="cw-root" data-script="{{ script_id }}" data-code="{{ code_id }}" data-ui="layout" data-ui-kind="shared">
+  <div class="banner" data-ui="banner" data-ui-kind="shared">Comments will be lost forever if you close the page without submitting. Refreshing is ok.</div>
+  <h1 class="cwtitle" data-ui="page-header" data-ui-kind="region">{{ title }}</h1>
+  <input class="field" id="cw-name" maxlength="60" placeholder="Your name (optional)" aria-label="Your name, optional" data-ui="field" data-ui-kind="shared">
+  <div class="cwgrid" data-ui="layout" data-ui-kind="shared">
+    <div class="desk" data-ui="script-desk" data-ui-kind="shared"><div class="page" id="cw-page" data-ui="script-page" data-ui-kind="shared" data-variant="comment">{{ script_html|safe }}</div></div>
+    <div data-ui="layout" data-ui-kind="shared">
+      <h5 class="sec" data-ui="section-heading" data-ui-kind="shared">Your comments</h5>
+      <div class="ctl" data-ui="layout" data-ui-kind="shared"><button type="button" class="btn" id="cw-add" data-ui="button" data-ui-kind="shared">Comment on selected text</button></div>
+      <p class="meta" id="cw-msg" role="status" data-ui="meta" data-ui-kind="shared"></p>
+      <div id="cw-list" data-ui="comment-list" data-ui-kind="unique"></div>
+      <p class="meta" id="cw-other" data-ui="meta" data-ui-kind="shared"></p>
     </div>
   </div>
-  <div class="ctl" id="cw-bar">
-    <button type="button" class="btn primary" id="cw-submit">Submit comments</button>
-    <button type="button" class="btn" id="cw-reset">Start over</button>
-    <button type="button" class="btn" id="cw-cancel">Cancel</button>
+  <div class="ctl" id="cw-bar" data-ui="layout" data-ui-kind="shared">
+    <button type="button" class="btn primary" id="cw-submit" data-ui="button" data-ui-kind="shared" data-variant="primary">Submit comments</button>
+    <button type="button" class="btn" id="cw-reset" data-ui="button" data-ui-kind="shared">Start over</button>
+    <button type="button" class="btn" id="cw-cancel" data-ui="button" data-ui-kind="shared">Cancel</button>
   </div>
-  <div class="banner" id="cw-confirm" hidden>
-    <span id="cw-confirm-text"></span>
-    <button type="button" class="btn" id="cw-yes">Yes, discard them</button>
-    <button type="button" class="btn" id="cw-no">Keep them</button>
+  <div class="banner" id="cw-confirm" hidden data-ui="banner" data-ui-kind="shared">
+    <span id="cw-confirm-text" data-ui="layout" data-ui-kind="shared"></span>
+    <button type="button" class="btn" id="cw-yes" data-ui="button" data-ui-kind="shared">Yes, discard them</button>
+    <button type="button" class="btn" id="cw-no" data-ui="button" data-ui-kind="shared">Keep them</button>
   </div>
-  <p class="meta" id="cw-sent" role="status" hidden>Sent</p>
+  <p class="meta" id="cw-sent" role="status" hidden data-ui="meta" data-ui-kind="shared">Sent</p>
 </div>
 {% endblock %}

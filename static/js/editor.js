@@ -239,6 +239,23 @@
   };
   var STAGE = { first: 'First draft', middle: 'Middle draft', final: 'Finalized' };
 
+  /* Theme tags (docs/THEMING.md). Local because the print page loads this file without core.js. */
+  function ui(e, name, kind, variant) {
+    e.setAttribute('data-ui', name);
+    e.setAttribute('data-ui-kind', kind);
+    if (variant) { e.setAttribute('data-variant', variant); }
+    return e;
+  }
+  function flag(e, token, on) {
+    var list = (e.getAttribute('data-state') || '').split(' ').filter(Boolean);
+    var i = list.indexOf(token);
+    if (on && i < 0) { list.push(token); }
+    if (!on && i >= 0) { list.splice(i, 1); }
+    if (list.length) { e.setAttribute('data-state', list.join(' ')); } else { e.removeAttribute('data-state'); }
+  }
+  /* A line carries class, data-type and its three theme tags (data-forced makes it 6). */
+  var LINE_ATTRS = 5;
+
   function storeKey(id) { return 'cia-script-' + id; }
   function storage() { try { return window.sessionStorage; } catch (e) { return null; } }
 
@@ -273,7 +290,7 @@
 
     function blockEl(b) {
       if (b.type === 'cue') { return cueEl(b.text); }
-      var p = document.createElement('p');
+      var p = ui(document.createElement('p'), 'script-line', 'shared');
       setType(p, TYPES.indexOf(b.type) >= 0 ? b.type : 'action');
       if (b.forced) { p.dataset.forced = '1'; }
       if (b.text) { p.textContent = b.text; } else { p.appendChild(document.createElement('br')); }
@@ -281,20 +298,20 @@
     }
 
     function cueEl(text) {
-      var p = document.createElement('p');
+      var p = ui(document.createElement('p'), 'script-line', 'shared', 'cue');
       p.className = 'cue ed-cue';
       p.dataset.type = 'cue';
       p.contentEditable = 'false';
-      var handle = document.createElement('b');
+      var handle = ui(document.createElement('b'), 'script-cue-label', 'shared');
       handle.draggable = true;
       handle.title = 'Drag to move this cue. Alt+Up or Alt+Down in the box also moves it.';
       handle.textContent = 'Cue';
-      var input = document.createElement('input');
+      var input = ui(document.createElement('input'), 'cue-input', 'unique');
       input.className = 'ed-cue-text';
       input.maxLength = cueMax;
       input.value = text || '';
       input.placeholder = 'Describe the cue';
-      var del = document.createElement('button');
+      var del = ui(document.createElement('button'), 'cue-delete', 'unique');
       del.type = 'button';
       del.className = 'ed-cue-del';
       del.textContent = '×';
@@ -305,6 +322,7 @@
     function setType(el, type) {
       el.dataset.type = type;
       el.className = CLASS[type];
+      el.setAttribute('data-variant', type);
     }
 
     function blocks() { return Array.prototype.slice.call(page.children); }
@@ -356,7 +374,7 @@
           return;
         }
         var type = TYPES.indexOf(n.dataset.type) >= 0 ? n.dataset.type : 'action';
-        if (n.tagName !== 'P' || n.className !== CLASS[type] || n.querySelector('*:not(br)') || n.attributes.length > (n.dataset.forced ? 3 : 2)) {
+        if (n.tagName !== 'P' || n.className !== CLASS[type] || n.querySelector('*:not(br)') || n.getAttribute('data-ui') !== 'script-line' || n.getAttribute('data-variant') !== type || n.attributes.length > (n.dataset.forced ? LINE_ATTRS + 1 : LINE_ATTRS)) {
           var q = blockEl({ type: type, text: n.textContent, forced: !!n.dataset.forced });
           page.replaceChild(q, n);
           changed = true;
@@ -798,7 +816,7 @@
 
     /* drag and drop (mouse); touch and keyboard use "Add cue here" */
     var dragging = null, dropAt = -1;
-    var marker = document.createElement('div');
+    var marker = ui(document.createElement('div'), 'cue-drop-marker', 'unique');
     marker.className = 'ed-drop';
     marker.hidden = true;
     desk.appendChild(marker);
@@ -813,6 +831,7 @@
       if (!h) { return; }
       dragging = { cue: h.parentNode };
       h.parentNode.classList.add('dragging');
+      flag(h.parentNode, 'dragging', true);
       e.dataTransfer.effectAllowed = 'move';
       e.dataTransfer.setData('text/plain', '');
     });
@@ -854,6 +873,7 @@
       var at = gapAt(e.clientY);
       if (d.cue) {
         d.cue.classList.remove('dragging');
+        flag(d.cue, 'dragging', false);
         page.insertBefore(d.cue, blocks()[at] || null);
         renumber();
         d.cue.querySelector('input').focus();
@@ -863,7 +883,7 @@
       }
     });
     function onDragEnd() {
-      if (dragging && dragging.cue) { dragging.cue.classList.remove('dragging'); }
+      if (dragging && dragging.cue) { dragging.cue.classList.remove('dragging'); flag(dragging.cue, 'dragging', false); }
       dragging = null;
       marker.hidden = true;
     }
@@ -876,6 +896,8 @@
       var focusCue = document.activeElement && document.activeElement.matches('.ed-cue-text') ? document.activeElement : null;
       root.classList.toggle('fs', on);
       dialog.classList.toggle('ed-fs', on);
+      flag(root, 'fullscreen', on);
+      flag(dialog, 'fullscreen', on);
       if (focusCue) { focusCue.focus(); }
       else if (c) { setCaret(c.index, c.offset); }
       else { page.focus(); }
@@ -922,6 +944,7 @@
       window.removeEventListener('beforeunload', onUnload);
       dialog.removeEventListener('cancel', onCancel);
       dialog.classList.remove('ed-fs');
+      flag(dialog, 'fullscreen', false);
       if (autosave.pending()) { stash(); autosave.flush(); }
     }
     function onUnload() { if (autosave.pending()) { stash(); } }

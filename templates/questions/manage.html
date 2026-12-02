@@ -3,21 +3,21 @@
 {% block scripts %}<script defer src="{{ page.asset("js/questions.js") }}"></script>{% endblock %}
 {% block content %}
 {% include "questions/_head.html" %}
-<h2 class="sec">Manage questions</h2>
-<p class="kicker"><a href="/inspiration/questions">Back to questions</a> · {{ active }} active of {{ rows.len() }}</p>
-<form class="ctl" id="q-add">
-  <input class="field" id="q-new" maxlength="255" data-max="255" placeholder="Write your own question" aria-label="New question">
-  <button type="submit" class="btn primary">Add question</button>
+<h2 class="sec" data-ui="section-heading" data-ui-kind="shared">Manage questions</h2>
+<p class="kicker" data-ui="kicker" data-ui-kind="shared"><a href="/inspiration/questions" data-ui="link" data-ui-kind="shared">Back to questions</a> · {{ active }} active of {{ rows.len() }}</p>
+<form class="ctl" id="q-add" data-ui="form" data-ui-kind="shared">
+  <input class="field" id="q-new" maxlength="255" data-max="255" placeholder="Write your own question" aria-label="New question" data-ui="field" data-ui-kind="shared">
+  <button type="submit" class="btn primary" data-ui="button" data-ui-kind="shared" data-variant="primary">Add question</button>
 </form>
-<p class="meta" id="q-msg" role="status"></p>
-<div id="q-manage">
+<p class="meta" id="q-msg" role="status" data-ui="meta" data-ui-kind="shared"></p>
+<div id="q-manage" data-ui="layout" data-ui-kind="shared">
 {% for r in rows %}
-  <div class="qa mrow{% if r.retired %} retired{% endif %}" data-id="{{ r.id }}">
-    <p class="qq">{{ r.text }}</p>
-    <div class="qs">
-      {% if r.builtin %}<span class="tag">Built in</span>{% else %}<span class="tag obs">Yours</span>{% endif %}
-      <span class="meta" data-state>{% if r.retired %}Retired{% else %}Active{% endif %}</span>
-      <button type="button" class="btn sm" data-toggle="{% if r.retired %}restore{% else %}retire{% endif %}">{% if r.retired %}Restore{% else %}Retire{% endif %}</button>
+  <div class="qa mrow{% if r.retired %} retired{% endif %}" data-id="{{ r.id }}" data-ui="log-entry" data-ui-kind="shared" data-variant="question"{% if r.retired %} data-state="retired"{% endif %}>
+    <p class="qq" data-ui="question-text" data-ui-kind="unique">{{ r.text }}</p>
+    <div class="qs" data-ui="log-entry-actions" data-ui-kind="shared">
+      {% if r.builtin %}<span class="tag" data-ui="tag" data-ui-kind="shared" data-variant="builtin">Built in</span>{% else %}<span class="tag obs" data-ui="tag" data-ui-kind="shared" data-variant="yours">Yours</span>{% endif %}
+      <span class="meta" data-state-label data-ui="meta" data-ui-kind="shared">{% if r.retired %}Retired{% else %}Active{% endif %}</span>
+      <button type="button" class="btn sm" data-toggle="{% if r.retired %}restore{% else %}retire{% endif %}" data-ui="button" data-ui-kind="shared" data-variant="small">{% if r.retired %}Restore{% else %}Retire{% endif %}</button>
     </div>
   </div>
 {% endfor %}

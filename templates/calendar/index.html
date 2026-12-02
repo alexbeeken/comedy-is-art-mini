@@ -2,41 +2,41 @@
 {% block head %}<link rel="stylesheet" href="{{ page.asset("css/calendar.css") }}">{% endblock %}
 {% block scripts %}<script defer src="{{ page.asset("js/calendar.js") }}"></script>{% endblock %}
 {% block content %}
-<div class="calhead">
-  <h1 class="dt">{{ month.title }}</h1>
-  <span class="meta">
-    <a href="/calendar?month={{ month.prev_key }}" rel="prev">‹ {{ month.prev_name }}</a>
+<div class="calhead" data-ui="layout" data-ui-kind="shared">
+  <h1 class="dt" data-ui="page-header" data-ui-kind="region">{{ month.title }}</h1>
+  <span class="meta" data-ui="month-nav" data-ui-kind="unique">
+    <a href="/calendar?month={{ month.prev_key }}" rel="prev" data-ui="link" data-ui-kind="shared">‹ {{ month.prev_name }}</a>
     ·
-    <a href="/calendar?month={{ month.next_key }}" rel="next">{{ month.next_name }} ›</a>
+    <a href="/calendar?month={{ month.next_key }}" rel="next" data-ui="link" data-ui-kind="shared">{{ month.next_name }} ›</a>
   </span>
-  <span class="sp"></span>
-  <a class="btn" href="/calendar/routine">Weekly routine</a>
+  <span class="sp" data-ui="layout" data-ui-kind="shared"></span>
+  <a class="btn" href="/calendar/routine" data-ui="button" data-ui-kind="shared">Weekly routine</a>
 </div>
-<div class="logbar">
+<div class="logbar" data-ui="layout" data-ui-kind="shared">
   {% for f in new_forms %}
-  <details class="logform"{% if f.prefilled %} open{% endif %}>
-    <summary class="btn">{% if f.kind == "performance" %}Log a performance{% else %}Log practice{% endif %}</summary>
+  <details class="logform"{% if f.prefilled %} open{% endif %} data-ui="log-form" data-ui-kind="unique" data-variant="{{ f.kind }}">
+    <summary class="btn" data-ui="button" data-ui-kind="shared">{% if f.kind == "performance" %}Log a performance{% else %}Log practice{% endif %}</summary>
     {% include "calendar/event_form.html" %}
   </details>
   {% endfor %}
 </div>
-<p class="kicker" id="cal-sum">{{ month.summary }}</p>
-<div class="legend" id="cal-legend">
+<p class="kicker" id="cal-sum" data-ui="kicker" data-ui-kind="shared">{{ month.summary }}</p>
+<div class="legend" id="cal-legend" data-ui="focus-legend" data-ui-kind="unique">
   {% for l in month.legend %}
-  <span><i class="dot {{ l.focus }}"></i>{{ l.label }} {{ l.total }}</span>
+  <span data-ui="focus-legend-item" data-ui-kind="unique"><i class="dot {{ l.focus }}" data-ui="focus-dot" data-ui-kind="shared" data-variant="{{ l.focus }}"></i>{{ l.label }} {{ l.total }}</span>
   {% endfor %}
 </div>
-<div class="cal" id="cal" data-month="{{ month.key }}" role="grid" aria-label="{{ month.title }}">
-  <div class="wd" role="columnheader">Sun</div><div class="wd" role="columnheader">Mon</div><div class="wd" role="columnheader">Tue</div><div class="wd" role="columnheader">Wed</div><div class="wd" role="columnheader">Thu</div><div class="wd" role="columnheader">Fri</div><div class="wd" role="columnheader">Sat</div>
+<div class="cal" id="cal" data-month="{{ month.key }}" role="grid" aria-label="{{ month.title }}" data-ui="calendar" data-ui-kind="unique">
+  <div class="wd" role="columnheader" data-ui="calendar-weekday" data-ui-kind="unique">Sun</div><div class="wd" role="columnheader" data-ui="calendar-weekday" data-ui-kind="unique">Mon</div><div class="wd" role="columnheader" data-ui="calendar-weekday" data-ui-kind="unique">Tue</div><div class="wd" role="columnheader" data-ui="calendar-weekday" data-ui-kind="unique">Wed</div><div class="wd" role="columnheader" data-ui="calendar-weekday" data-ui-kind="unique">Thu</div><div class="wd" role="columnheader" data-ui="calendar-weekday" data-ui-kind="unique">Fri</div><div class="wd" role="columnheader" data-ui="calendar-weekday" data-ui-kind="unique">Sat</div>
   {% for c in month.cells %}
-  <div class="cell{% if c.out %} out{% endif %}{% if c.today %} today{% endif %}{% if c.goal %} goal{% endif %}{% if c.sel %} sel{% endif %}" data-day="{{ c.day }}" role="gridcell">
-    <a class="num" href="{{ c.href }}"{% if c.today %} aria-current="date"{% endif %}><b>{{ c.num }}</b>{% if c.minutes > 0 %}<span class="min">{{ c.minutes }} min</span>{% endif %}</a>
-    <div class="cbar" title="{{ c.bar_title }}">{% for s in c.segs %}<i class="{{ s.focus }}" data-w="{{ s.w }}" title="{{ s.label }}"></i>{% endfor %}</div>
-    {% for e in c.events %}<div class="ev{% if e.plan %} plan{% endif %}{% if e.perf %} perf{% endif %}" title="{{ e.label }}">{{ e.label }}</div>{% endfor %}
+  <div class="cell{% if c.out %} out{% endif %}{% if c.today %} today{% endif %}{% if c.goal %} goal{% endif %}{% if c.sel %} sel{% endif %}" data-day="{{ c.day }}" role="gridcell" data-ui="calendar-cell" data-ui-kind="unique" data-state="{% if c.out %}outside {% endif %}{% if c.today %}today {% endif %}{% if c.goal %}goal {% endif %}{% if c.sel %}selected{% endif %}">
+    <a class="num" href="{{ c.href }}"{% if c.today %} aria-current="date"{% endif %} data-ui="calendar-day-number" data-ui-kind="unique"><b data-ui="calendar-day-date" data-ui-kind="unique">{{ c.num }}</b>{% if c.minutes > 0 %}<span class="min" data-ui="calendar-day-minutes" data-ui-kind="unique">{{ c.minutes }} min</span>{% endif %}</a>
+    <div class="cbar" title="{{ c.bar_title }}" data-ui="focus-bar" data-ui-kind="shared">{% for s in c.segs %}<i class="{{ s.focus }}" data-w="{{ s.w }}" title="{{ s.label }}" data-ui="focus-bar-segment" data-ui-kind="shared" data-variant="{{ s.focus }}"></i>{% endfor %}</div>
+    {% for e in c.events %}<div class="ev{% if e.plan %} plan{% endif %}{% if e.perf %} perf{% endif %}" title="{{ e.label }}" data-ui="calendar-event" data-ui-kind="unique"{% if e.perf %} data-variant="performance"{% endif %}{% if e.plan %} data-state="planned"{% endif %}>{{ e.label }}</div>{% endfor %}
   </div>
   {% endfor %}
 </div>
-<div id="day-detail" data-month="{{ month.key }}">
+<div id="day-detail" data-month="{{ month.key }}" data-ui="layout" data-ui-kind="shared">
 {% if let Some(detail) = detail %}
 {% include "calendar/day.html" %}
 {% endif %}

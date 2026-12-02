@@ -63,8 +63,8 @@ async fn empty_database_renders_zeros() {
     assert!(b.contains("Write for 30 minutes"));
     assert!(b.contains("0:00 so far today"));
     assert!(b.contains("0 of 3 answered"));
-    assert!(b.contains("<dd>0 days</dd>"));
-    assert!(b.contains("<dd>0 h 0 min</dd>"));
+    assert!(b.contains("<dd data-ui=\"stat-value\" data-ui-kind=\"unique\">0 days</dd>"));
+    assert!(b.contains("<dd data-ui=\"stat-value\" data-ui-kind=\"unique\">0 h 0 min</dd>"));
     assert!(b.contains("0 observations, 0 jokes, 0 tightened"));
     assert!(b.contains("0 pitches, 0 scripts in draft, 0 finalized"));
     assert!(b.contains(&time::fmt_day(&day(0))));
@@ -78,7 +78,10 @@ async fn streak_ending_yesterday_and_broken_by_partial_day() {
     session(&app, &day(3), "standup", 1800); // no answers: breaks the streak
     both(&app, 4);
     let b = body(&app).await;
-    assert!(b.contains("<dd>2 days</dd>"), "{b}");
+    assert!(
+        b.contains("<dd data-ui=\"stat-value\" data-ui-kind=\"unique\">2 days</dd>"),
+        "{b}"
+    );
 }
 
 #[tokio::test]
@@ -87,10 +90,12 @@ async fn today_counts_only_when_both_done() {
     both(&app, 1);
     session(&app, &day(0), "sketch", 1800);
     answers(&app, &day(0), 2);
-    assert!(body(&app).await.contains("<dd>1 day</dd>"));
+    assert!(body(&app)
+        .await
+        .contains("<dd data-ui=\"stat-value\" data-ui-kind=\"unique\">1 day</dd>"));
     answers(&app, &day(0), 1);
     let b = body(&app).await;
-    assert!(b.contains("<dd>2 days</dd>"));
+    assert!(b.contains("<dd data-ui=\"stat-value\" data-ui-kind=\"unique\">2 days</dd>"));
     assert!(b.contains("3 of 3 answered. Done."));
     assert!(b.contains("data-w=\"100\""));
 }
@@ -115,7 +120,10 @@ async fn week_month_and_goal_numbers() {
     session(&app, &day(10), "standup", 6000); // outside the week
     let b = body(&app).await;
     // 40 + 60 + 20 minutes in the last 7 days
-    assert!(b.contains("<dd>2 h 0 min</dd>"), "{b}");
+    assert!(
+        b.contains("<dd data-ui=\"stat-value\" data-ui-kind=\"unique\">2 h 0 min</dd>"),
+        "{b}"
+    );
     assert!(b.contains("40 min") && b.contains("60 min") && b.contains("20 min"));
     for cls in ["standup", "sketch", "improv", "none"] {
         assert!(b.contains(&format!("<i class=\"{cls}\"")), "{cls}");
@@ -132,7 +140,9 @@ async fn week_month_and_goal_numbers() {
         .filter(|d| in_month(**d))
         .count();
     assert!(
-        b.contains(&format!("Days at 30 minutes</dt><dd>{expect_goal}</dd>")),
+        b.contains(&format!(
+            "Days at 30 minutes</dt><dd data-ui=\"stat-value\" data-ui-kind=\"unique\">{expect_goal}</dd>"
+        )),
         "{b}"
     );
 }

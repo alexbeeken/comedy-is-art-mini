@@ -18,7 +18,7 @@ use crate::core::auth::{self, access, GuestCtx, GuestKind, Owner, SessionScope, 
 use crate::core::error::{ApiError, ApiResult, PageError, PageResult};
 use crate::core::fountain::{self, RenderOpts};
 use crate::core::limits;
-use crate::core::page::{render, Mode, Page};
+use crate::core::page::{render, Page};
 use crate::core::time;
 
 const TECH_CAST_DAYS: i64 = 30;
@@ -619,7 +619,7 @@ async fn g(viewer: Viewer, State(state): State<AppState>) -> PageResult {
         Ok((expires, show_id, show_name, scripts))
     })?;
     Ok(render(&HomeTpl {
-        page: Page::new(Mode::default()).at("", "Your scripts"),
+        page: Page::guest(&state, "Your scripts"),
         kind: guest.kind.as_str(),
         kind_label: kind_label(guest.kind.as_str()),
         expires,
@@ -673,7 +673,7 @@ async fn g_scripts_id(
     };
     let body_html = fountain::render_html(&fountain::parse(&body), RenderOpts { cues: false });
     Ok(render(&ScriptTpl {
-        page: Page::new(Mode::default()).at("", title.clone()),
+        page: Page::guest(&state, title.clone()),
         kind: guest.kind.as_str(),
         kind_label: kind_label(guest.kind.as_str()),
         expires,

@@ -2,15 +2,15 @@
 {% block head %}<link rel="stylesheet" href="{{ page.asset("css/scripts.css") }}"><link rel="stylesheet" href="{{ page.asset("css/script.css") }}"><link rel="stylesheet" href="{{ page.asset("css/editor.css") }}">{% endblock %}
 {% block scripts %}<script defer src="{{ page.asset("js/scripts.js") }}"></script><script defer src="{{ page.asset("js/editor.js") }}"></script>{% endblock %}
 {% block content %}
-<h1 class="dt">Scripts</h1>
-<form class="s-new" id="new-script">
-  <input class="field" name="title" placeholder="Title of a new script" data-max="255" required aria-label="New script title">
-  <button class="btn primary" type="submit">New script</button>
+<h1 class="dt" data-ui="page-header" data-ui-kind="region">Scripts</h1>
+<form class="s-new" id="new-script" data-ui="form" data-ui-kind="shared">
+  <input class="field" name="title" placeholder="Title of a new script" data-max="255" required aria-label="New script title" data-ui="field" data-ui-kind="shared">
+  <button class="btn primary" type="submit" data-ui="button" data-ui-kind="shared" data-variant="primary">New script</button>
 </form>
-<div class="sk">
-  <div class="bscroll"><div class="board b3" id="scripts-board">
+<div class="sk" data-ui="layout" data-ui-kind="shared">
+  <div class="bscroll" data-ui="layout" data-ui-kind="shared"><div class="board b3" id="scripts-board" data-ui="board" data-ui-kind="shared" data-variant="scripts">
     {% for col in columns %}
-    <div class="col" data-col="{{ col.key }}"><h5>{{ col.label }} <span data-count>{{ col.stickies.len() }}</span></h5>
+    <div class="col" data-col="{{ col.key }}" data-ui="board-column" data-ui-kind="shared" data-variant="{{ col.key }}"><h5 data-ui="board-column-heading" data-ui-kind="shared">{{ col.label }} <span data-count data-ui="board-column-count" data-ui-kind="shared">{{ col.stickies.len() }}</span></h5>
       {% for c in col.stickies %}{% include "scripts/card.html" %}{% endfor %}
     </div>
     {% endfor %}

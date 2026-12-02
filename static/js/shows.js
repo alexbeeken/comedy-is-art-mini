@@ -83,6 +83,7 @@
       if (!line) { return; }
       dragging = line;
       line.classList.add('drag');
+      CIA.state(line, 'dragging', true);
       e.dataTransfer.effectAllowed = 'move';
       e.dataTransfer.setData('text/plain', line.dataset.script);
     });
@@ -90,8 +91,8 @@
       var line = e.target.closest('.line');
       if (!dragging || !line || line.parentNode !== dragging.parentNode) { return; }
       e.preventDefault();
-      Array.prototype.forEach.call(line.parentNode.querySelectorAll('.over'), function (l) { l.classList.remove('over'); });
-      if (line !== dragging) { line.classList.add('over'); }
+      Array.prototype.forEach.call(line.parentNode.querySelectorAll('.over'), function (l) { l.classList.remove('over'); CIA.state(l, 'over', false); });
+      if (line !== dragging) { line.classList.add('over'); CIA.state(line, 'over', true); }
     });
     root.addEventListener('drop', function (e) {
       var line = e.target.closest('.line');
@@ -104,8 +105,8 @@
       reorder(line.closest('.show'), line);
     });
     root.addEventListener('dragend', function () {
-      if (dragging) { dragging.classList.remove('drag'); }
-      Array.prototype.forEach.call(root.querySelectorAll('.over'), function (l) { l.classList.remove('over'); });
+      if (dragging) { dragging.classList.remove('drag'); CIA.state(dragging, 'dragging', false); }
+      Array.prototype.forEach.call(root.querySelectorAll('.over'), function (l) { l.classList.remove('over'); CIA.state(l, 'over', false); });
       dragging = null;
     });
   }

@@ -1,13 +1,13 @@
 {% extends "guest_base.html" %}
 {% block head %}<link rel="stylesheet" href="{{ page.asset("css/guests.css") }}">{% endblock %}
-{% block bar %}{% include "guests/_bar.html" %}{% if !version_note.is_empty() %}<span>{{ version_note }}</span>{% endif %}<a href="/g">All scripts</a>{% endblock %}
+{% block bar %}{% include "guests/_bar.html" %}{% if !version_note.is_empty() %}<span data-ui="guest-bar-item" data-ui-kind="region">{{ version_note }}</span>{% endif %}<a href="/g" data-ui="guest-bar-link" data-ui-kind="region">All scripts</a>{% endblock %}
 {% block content %}
-<h1 class="dt">{{ title }}</h1>
-<div class="ctl">
-  {% if kind == "cowriter" %}<a class="btn" href="/g/scripts/{{ id }}/comment">Comment</a>{% endif %}
-  {% if kind == "cast" %}<a class="btn" href="/g/scripts/{{ id }}/memorize">Memorize</a>{% endif %}
+<h1 class="dt" data-ui="page-header" data-ui-kind="region">{{ title }}</h1>
+<div class="ctl" data-ui="layout" data-ui-kind="shared">
+  {% if kind == "cowriter" %}<a class="btn" href="/g/scripts/{{ id }}/comment" data-ui="button" data-ui-kind="shared">Comment</a>{% endif %}
+  {% if kind == "cast" %}<a class="btn" href="/g/scripts/{{ id }}/memorize" data-ui="button" data-ui-kind="shared">Memorize</a>{% endif %}
 </div>
-<div class="desk"><div class="page">
+<div class="desk" data-ui="script-desk" data-ui-kind="shared"><div class="page" data-ui="script-page" data-ui-kind="shared" data-variant="read">
 {{ body_html|safe }}
 </div></div>
 {% endblock %}

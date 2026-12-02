@@ -30,7 +30,7 @@ use crate::core::auth::{
     Public, SessionScope, Viewer, SESSION_COOKIE,
 };
 use crate::core::error::{PageError, PageResult};
-use crate::core::page::{Mode, Page};
+use crate::core::page::Page;
 use crate::core::time;
 
 /// How long a setup code stays valid.
@@ -305,8 +305,8 @@ struct CodeForm {
     code: String,
 }
 
-fn guest_page(title: &str) -> Page {
-    Page::new(Mode::default()).at("", title)
+fn guest_page(state: &AppState, title: &str) -> Page {
+    Page::guest(state, title)
 }
 
 fn no_store(mut res: Response) -> Response {
@@ -356,17 +356,17 @@ struct SigninTpl {
     error: Option<String>,
 }
 
-fn render_signin(error: Option<String>) -> PageResult {
+fn render_signin(state: &AppState, error: Option<String>) -> PageResult {
     let html = SigninTpl {
-        page: guest_page("Sign in"),
+        page: guest_page(state, "Sign in"),
         error,
     }
     .render()?;
     Ok(no_store(Html(html).into_response()))
 }
 
-async fn signin_page(_: Public) -> PageResult {
-    render_signin(None)
+async fn signin_page(_: Public, State(state): State<AppState>) -> PageResult {
+    render_signin(&state, None)
 }
 
 async fn signin(
@@ -381,7 +381,7 @@ async fn signin(
     if let Some(wait) = state.auth.blocked_for(ip) {
         return with_status(
             StatusCode::TOO_MANY_REQUESTS,
-            render_signin(Some(wait_message(wait))),
+            render_signin(&state, Some(wait_message(wait))),
         );
     }
     let who = state.db.with(|conn| check_code(conn, &form.code))?;
@@ -389,7 +389,7 @@ async fn signin(
         state.auth.record_failure(ip);
         return with_status(
             StatusCode::UNAUTHORIZED,
-            render_signin(Some(BAD_CODE.into())),
+            render_signin(&state, Some(BAD_CODE.into())),
         );
     };
     state.auth.record_success(ip);
@@ -426,9 +426,9 @@ struct LongCodeTpl {
     code: String,
 }
 
-fn render_setup(error: Option<String>) -> PageResult {
+fn render_setup(state: &AppState, error: Option<String>) -> PageResult {
     let html = SetupTpl {
-        page: guest_page("Set up"),
+        page: guest_page(state, "Set up"),
         error,
     }
     .render()?;
@@ -439,7 +439,7 @@ async fn setup_page(_: Public, State(state): State<AppState>) -> PageResult {
     if state.owner_exists() {
         return Err(PageError::not_found());
     }
-    render_setup(None)
+    render_setup(&state, None)
 }
 
 async fn setup(
@@ -457,14 +457,14 @@ async fn setup(
     if let Some(wait) = state.auth.blocked_for(ip) {
         return with_status(
             StatusCode::TOO_MANY_REQUESTS,
-            render_setup(Some(wait_message(wait))),
+            render_setup(&state, Some(wait_message(wait))),
         );
     }
     if !state.auth.take_setup_code(&form.code) {
         state.auth.record_failure(ip);
         return with_status(
             StatusCode::UNAUTHORIZED,
-            render_setup(Some(BAD_SETUP_CODE.into())),
+            render_setup(&state, Some(BAD_SETUP_CODE.into())),
         );
     }
     state.auth.record_success(ip);
@@ -495,7 +495,7 @@ async fn setup(
     state.auth.clear_setup_code();
     state.owner_exists();
     let html = LongCodeTpl {
-        page: guest_page("Your long code"),
+        page: guest_page(&state, "Your long code"),
         code,
     }
     .render()?;

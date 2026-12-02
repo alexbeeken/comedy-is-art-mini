@@ -51,27 +51,27 @@
   }
 
   function buildNote(n) {
-    var li = document.createElement('li');
+    var li = CIA.ui(document.createElement('li'), 'tape-note', 'unique');
     li.className = 'tnote';
     li.setAttribute('data-row', '');
     li.dataset.id = n.id;
     li.dataset.s = n.seconds;
-    var main = document.createElement('button');
+    var main = CIA.ui(document.createElement('button'), 'tape-note-main', 'unique');
     main.type = 'button';
     main.className = 'tn-main';
     main.setAttribute('data-reveal', '');
     main.setAttribute('aria-expanded', 'false');
-    var t = document.createElement('b');
+    var t = CIA.ui(document.createElement('b'), 'tape-note-time', 'unique');
     t.className = 'tn-time';
     t.textContent = fmt(n.seconds);
-    var x = document.createElement('span');
+    var x = CIA.ui(document.createElement('span'), 'tape-note-text', 'unique');
     x.className = 'tn-text';
     x.textContent = n.text;
     main.append(t, ' ', x);
-    var act = document.createElement('span');
+    var act = CIA.ui(document.createElement('span'), 'tape-note-actions', 'unique');
     act.className = 'tn-actions';
     ['edit', 'delete'].forEach(function (a) {
-      var b = document.createElement('button');
+      var b = CIA.ui(document.createElement('button'), 'button', 'shared', 'small');
       b.type = 'button';
       b.className = 'btn sm';
       b.dataset.act = a;
@@ -86,10 +86,11 @@
     var t = now(), cur = null;
     items().forEach(function (li) { if (Number(li.dataset.s) <= t) cur = li; });
     if (cur === activeEl) return;
-    if (activeEl) activeEl.classList.remove('now');
+    if (activeEl) { activeEl.classList.remove('now'); CIA.state(activeEl, 'current', false); }
     activeEl = cur;
     if (cur) {
       cur.classList.add('now');
+      CIA.state(cur, 'current', true);
       cur.scrollIntoView({ block: 'nearest' });
     }
   }
@@ -109,6 +110,10 @@
       videoId: root.dataset.video,
       playerVars: { rel: 0, playsinline: 1 },
       events: {
+        onReady: function () {
+          var f = player && player.getIframe && player.getIframe();
+          if (f) CIA.ui(f, 'tape-video', 'unique');
+        },
         onStateChange: function (e) {
           if (e.data === window.YT.PlayerState.PLAYING) startPoll(); else stopPoll();
         }
@@ -163,7 +168,7 @@
 
   function edit(li) {
     var textEl = li.querySelector('.tn-text');
-    var box = document.createElement('input');
+    var box = CIA.ui(document.createElement('input'), 'field', 'shared');
     box.className = 'field';
     box.type = 'text';
     box.maxLength = 1000;

@@ -513,7 +513,9 @@ async fn connect_sends_pkce_and_creates_the_calendar() {
     assert!(create.body.contains("Comedy is Art"));
 
     let page = app.owner().get("/settings/google").await;
-    assert!(page.body.contains("<strong>Connected</strong>"));
+    assert!(page
+        .body
+        .contains("<strong data-ui=\"strong\" data-ui-kind=\"shared\">Connected</strong>"));
     assert!(page.body.contains("Sync now"));
     assert!(page.body.contains("Disconnect"));
     assert!(page.body.contains("my-client.apps"));

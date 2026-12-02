@@ -17,6 +17,7 @@ use crate::core::auth::Public;
 use crate::core::db::Db;
 use crate::core::error::{ApiError, PageError};
 use crate::core::page;
+use crate::core::theme::{self, ThemeHandle};
 use crate::features;
 
 pub const CSP: &str =
@@ -89,6 +90,8 @@ pub struct AppState {
     pub config: Arc<Config>,
     /// In-memory auth state (setup code, rate limits), owned by the auth feature.
     pub auth: Arc<features::auth::AuthState>,
+    /// The one active theme (`settings.theme`), loaded at startup.
+    pub theme: ThemeHandle,
     owner_exists: Arc<AtomicBool>,
 }
 
@@ -98,6 +101,7 @@ impl AppState {
             db,
             config: Arc::new(config),
             auth: Arc::new(features::auth::AuthState::default()),
+            theme: ThemeHandle::default(),
             owner_exists: Arc::new(AtomicBool::new(false)),
         }
     }
@@ -122,6 +126,7 @@ impl AppState {
 
 /// Startup hooks, run once after migrations (also by `TestApp`).
 pub fn startup(state: &AppState) {
+    state.theme.set(state.db.with(|conn| theme::load(conn)));
     features::auth::startup(state);
     features::questions::startup(state);
     features::google::startup(state);
@@ -133,6 +138,8 @@ pub fn router(state: AppState) -> Router {
     let mut r = Router::new()
         .route("/healthz", get(healthz))
         .route("/static/{*path}", get(page::serve_static))
+        .route("/theme/theme.css", get(theme::serve_css))
+        .route("/theme/assets/{file}", get(theme::serve_asset))
         .route("/mode/{mode}", get(page::switch_mode))
         .merge(features::router());
     #[cfg(debug_assertions)]
@@ -143,6 +150,11 @@ pub fn router(state: AppState) -> Router {
         .layer(middleware::from_fn_with_state(state.clone(), setup_gate))
         .layer(middleware::from_fn_with_state(state.clone(), csrf))
         .layer(middleware::from_fn(security_headers))
+        // Outermost, so error pages from any layer above get the active theme.
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            themed_error_pages,
+        ))
         .with_state(state)
 }
 
@@ -217,12 +229,31 @@ async fn csrf(State(state): State<AppState>, req: Request, next: Next) -> Respon
     next.run(req).await
 }
 
-/// Before the owner exists, everything except `/setup`, `/static`, `/healthz` (and the
-/// debug `/dev/signin`) redirects to `/setup`.
+/// HTML error pages are built where no state is at hand ([`PageError`]); this re-renders
+/// them with the active theme.
+async fn themed_error_pages(State(state): State<AppState>, req: Request, next: Next) -> Response {
+    let mut res = next.run(req).await;
+    if let Some(page) = res
+        .extensions_mut()
+        .remove::<crate::core::error::ErrorPage>()
+    {
+        let html = page.html(&state.theme.get());
+        let len = html.len();
+        *res.body_mut() = axum::body::Body::from(html);
+        if let Ok(v) = HeaderValue::from_str(&len.to_string()) {
+            res.headers_mut().insert(header::CONTENT_LENGTH, v);
+        }
+    }
+    res
+}
+
+/// Before the owner exists, everything except `/setup`, `/static`, `/theme`, `/healthz`
+/// (and the debug `/dev/signin`) redirects to `/setup`.
 async fn setup_gate(State(state): State<AppState>, req: Request, next: Next) -> Response {
     let path = req.uri().path();
     let open = path == "/setup"
         || path.starts_with("/static/")
+        || path.starts_with("/theme/")
         || path == "/healthz"
         || (cfg!(debug_assertions) && path == "/dev/signin");
     if open || state.owner_exists() {

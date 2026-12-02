@@ -1,14 +1,14 @@
 {% extends "base.html" %}
 {% block head %}<link rel="stylesheet" href="{{ page.asset("css/portfolio.css") }}">{% endblock %}
 {% block content %}
-<p class="kicker"><a href="/sketch/portfolio">Back to portfolio</a></p>
-<h1 class="dt">{{ e.title }}</h1>
-<p class="meta">{% if !e.finalized.is_empty() %}{{ e.finalized }} · {% endif %}{{ e.pages_label }}</p>
-<p class="pf-actions">
-  <a class="btn" href="/sketch/scripts/{{ e.id }}/print">Print</a>
-  <a class="btn" href="/sketch/scripts/{{ e.id }}/export.fountain">Export</a>
+<p class="kicker" data-ui="back-link" data-ui-kind="shared"><a href="/sketch/portfolio" data-ui="link" data-ui-kind="shared">Back to portfolio</a></p>
+<h1 class="dt" data-ui="page-header" data-ui-kind="region">{{ e.title }}</h1>
+<p class="meta" data-ui="meta" data-ui-kind="shared">{% if !e.finalized.is_empty() %}{{ e.finalized }} · {% endif %}{{ e.pages_label }}</p>
+<p class="pf-actions" data-ui="layout" data-ui-kind="shared">
+  <a class="btn" href="/sketch/scripts/{{ e.id }}/print" data-ui="button" data-ui-kind="shared">Print</a>
+  <a class="btn" href="/sketch/scripts/{{ e.id }}/export.fountain" data-ui="button" data-ui-kind="shared">Export</a>
 </p>
-<article class="script-read" aria-label="Script">
+<article class="script-read" aria-label="Script" data-ui="script-reading" data-ui-kind="unique">
 {{ body_html|safe }}
 </article>
 {% endblock %}

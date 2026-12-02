@@ -2,21 +2,21 @@
 {% block head %}<link rel="stylesheet" href="{{ page.asset("css/pitches.css") }}">{% endblock %}
 {% block scripts %}<script defer src="{{ page.asset("js/pitches.js") }}"></script>{% endblock %}
 {% block content %}
-<div class="sk">
-<h1 class="dt">Pitches</h1>
-<form class="add" id="pitch-add">
-  <input class="field" id="pitch-text" name="text" data-max="{{ max }}" maxlength="{{ max }}" placeholder="New pitch, then Enter…" aria-label="New pitch" autocomplete="off">
-  <button class="btn primary" type="submit">Add</button>
+<div class="sk" data-ui="layout" data-ui-kind="shared">
+<h1 class="dt" data-ui="page-header" data-ui-kind="region">Pitches</h1>
+<form class="add" id="pitch-add" data-ui="form" data-ui-kind="shared">
+  <input class="field" id="pitch-text" name="text" data-max="{{ max }}" maxlength="{{ max }}" placeholder="New pitch, then Enter…" aria-label="New pitch" autocomplete="off" data-ui="field" data-ui-kind="shared">
+  <button class="btn primary" type="submit" data-ui="button" data-ui-kind="shared" data-variant="primary">Add</button>
 </form>
-<p class="meta" id="pitch-error" role="alert" hidden></p>
-<div class="bscroll"><div class="board b3" id="pitch-board">
+<p class="meta" id="pitch-error" role="alert" hidden data-ui="form-error" data-ui-kind="shared"></p>
+<div class="bscroll" data-ui="layout" data-ui-kind="shared"><div class="board b3" id="pitch-board" data-ui="board" data-ui-kind="shared" data-variant="pitches">
 {% for col in cols %}
-  <div class="col" data-col="{{ col.key }}"><h5>{{ col.label }} <span data-count>{{ col.cards.len() }}</span></h5>
+  <div class="col" data-col="{{ col.key }}" data-ui="board-column" data-ui-kind="shared" data-variant="{{ col.key }}"><h5 data-ui="board-column-heading" data-ui-kind="shared">{{ col.label }} <span data-count data-ui="board-column-count" data-ui-kind="shared">{{ col.cards.len() }}</span></h5>
   {% for c in col.cards %}
-    <div class="sticky" data-id="{{ c.id }}">
-      <span class="ptext">{{ c.text }}</span>
-      <small>{{ c.day }}{% if c.ready %} · {% if c.started %}<a href="/sketch/scripts">script started</a>{% else %}<button type="button" class="linkbtn" data-start>Start first draft</button>{% endif %}{% endif %}</small>
-      <span class="prow"><button type="button" class="linkbtn" data-edit>Edit</button> <button type="button" class="linkbtn" data-archive>Archive</button></span>
+    <div class="sticky" data-id="{{ c.id }}" data-ui="sticky" data-ui-kind="shared" data-variant="pitch">
+      <span class="ptext" data-ui="sticky-text" data-ui-kind="shared">{{ c.text }}</span>
+      <small data-ui="sticky-meta" data-ui-kind="shared">{{ c.day }}{% if c.ready %} · {% if c.started %}<a href="/sketch/scripts" data-ui="link" data-ui-kind="shared">script started</a>{% else %}<button type="button" class="linkbtn" data-start data-ui="link-button" data-ui-kind="shared">Start first draft</button>{% endif %}{% endif %}</small>
+      <span class="prow" data-ui="sticky-actions" data-ui-kind="shared"><button type="button" class="linkbtn" data-edit data-ui="link-button" data-ui-kind="shared">Edit</button> <button type="button" class="linkbtn" data-archive data-ui="link-button" data-ui-kind="shared">Archive</button></span>
     </div>
   {% endfor %}
   </div>

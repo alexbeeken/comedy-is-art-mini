@@ -2,22 +2,22 @@
 {% block head %}<link rel="stylesheet" href="{{ page.asset("css/guests.css") }}">{% endblock %}
 {% block bar %}{% include "guests/_bar.html" %}{% endblock %}
 {% block content %}
-<h1 class="dt">Your scripts</h1>
-<p class="kicker">{{ kind_label }} code{% if !show_name.is_empty() %} · {{ show_name }}{% endif %} · expires {{ expires }}</p>
+<h1 class="dt" data-ui="page-header" data-ui-kind="region">Your scripts</h1>
+<p class="kicker" data-ui="kicker" data-ui-kind="shared">{{ kind_label }} code{% if !show_name.is_empty() %} · {{ show_name }}{% endif %} · expires {{ expires }}</p>
 {% if let Some(sid) = show_id %}
-<p><a class="btn" href="/g/shows/{{ sid }}/tech">Tech view</a></p>
+<p data-ui="paragraph" data-ui-kind="shared"><a class="btn" href="/g/shows/{{ sid }}/tech" data-ui="button" data-ui-kind="shared">Tech view</a></p>
 {% endif %}
 {% if scripts.is_empty() %}
-<p class="meta">Nothing to open right now.{% if kind != "cowriter" %} Scripts appear here once they are finalized.{% endif %}</p>
+<p class="meta" data-ui="empty-state" data-ui-kind="shared">Nothing to open right now.{% if kind != "cowriter" %} Scripts appear here once they are finalized.{% endif %}</p>
 {% else %}
-<div class="codes">
+<div class="codes" data-ui="record-list" data-ui-kind="shared">
 {% for s in scripts %}
-  <div><span><a href="/g/scripts/{{ s.id }}">{{ s.title }}</a></span><span class="ctl">
-    {% if kind == "cowriter" %}<a class="btn sm" href="/g/scripts/{{ s.id }}/comment">Comment</a>{% endif %}
-    {% if kind == "cast" %}<a class="btn sm" href="/g/scripts/{{ s.id }}/memorize">Memorize</a>{% endif %}
+  <div data-ui="record-row" data-ui-kind="shared"><span data-ui="record-title" data-ui-kind="shared"><a href="/g/scripts/{{ s.id }}" data-ui="link" data-ui-kind="shared">{{ s.title }}</a></span><span class="ctl" data-ui="layout" data-ui-kind="shared">
+    {% if kind == "cowriter" %}<a class="btn sm" href="/g/scripts/{{ s.id }}/comment" data-ui="button" data-ui-kind="shared" data-variant="small">Comment</a>{% endif %}
+    {% if kind == "cast" %}<a class="btn sm" href="/g/scripts/{{ s.id }}/memorize" data-ui="button" data-ui-kind="shared" data-variant="small">Memorize</a>{% endif %}
   </span></div>
 {% endfor %}
 </div>
 {% endif %}
-<form method="post" action="/signout"><button class="btn" type="submit">Sign out</button></form>
+<form method="post" action="/signout" data-ui="form" data-ui-kind="shared"><button class="btn" type="submit" data-ui="button" data-ui-kind="shared">Sign out</button></form>
 {% endblock %}

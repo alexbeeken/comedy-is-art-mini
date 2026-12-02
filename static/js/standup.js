@@ -5,6 +5,7 @@
   var API = '/api/standup/stickies/';
   var boardCtl = null;
 
+  var ui = CIA.ui;
   function $(id) { return document.getElementById(id); }
   function el(tag, cls, text) {
     var n = document.createElement(tag);
@@ -66,11 +67,11 @@
       if (!text) { return; }
       err.textContent = '';
       CIA.api('POST', API.slice(0, -1), { kind: kind, text: text }).then(function (s) {
-        var b = el('button', 'sticky');
+        var b = ui(el('button', 'sticky'), 'sticky', 'shared', s.kind);
         b.type = 'button';
         b.dataset.id = s.id;
         b.dataset.modal = '/standup/stickies/' + s.id + '/modal';
-        b.append(el('span', 'st', s.text), el('small', '', (s.kind === 'joke' ? 'Joke' : 'Observation') + ' · ' + s.time));
+        b.append(ui(el('span', 'st', s.text), 'sticky-text', 'shared'), ui(el('small', '', (s.kind === 'joke' ? 'Joke' : 'Observation') + ' · ' + s.time), 'sticky-meta', 'shared'));
         wall.insertBefore(b, wall.firstChild);
         bumpWall(1);
         input.value = '';
@@ -158,9 +159,10 @@
 
     function render() {
       box.replaceChildren.apply(box, list.map(function (w, i) {
-        var b = el('button', '', w.t);
+        var b = ui(el('button', '', w.t), 'cut-word', 'unique');
         b.type = 'button';
         b.setAttribute('aria-pressed', String(w.cut));
+        CIA.state(b, 'struck', w.cut);
         b.addEventListener('click', function () {
           snap();
           w.cut = !w.cut;
@@ -173,6 +175,7 @@
       var n = list.filter(function (w) { return !w.cut; }).length, gonen = Math.max(0, base - n);
       $('cut-n').textContent = n;
       $('cut-n').classList.toggle('hit', n <= goal);
+      CIA.state($('cut-n'), 'goal', n <= goal);
       $('cut-base').textContent = base;
       $('cut-gone').textContent = gonen;
       $('cut-pct').textContent = base ? Math.round(gonen / base * 100) : 0;

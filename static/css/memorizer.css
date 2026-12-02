@@ -1,19 +1,19 @@
 #mem-root { display: flex; flex-direction: column; gap: 16px; }
-.gbar a { margin-left: auto; color: var(--m-ink); }
+.gbar a { margin-left: auto; color: var(--color-ink); }
 .gbar .field { width: auto; padding: 2px 6px; }
 .pyr { display: flex; flex-wrap: wrap; gap: 5px; }
-.pyr i { width: 22px; height: 22px; border: 1px solid var(--m-ink); box-sizing: border-box; }
-.pyr .got { background: var(--m-accent); border-color: var(--m-accent); }
-.pyr .cur { background: var(--m-hi); }
+.pyr i { width: 22px; height: 22px; border: var(--border-width) var(--border-style) var(--color-ink); box-sizing: border-box; }
+.pyr .got { background: var(--color-accent); border-color: var(--color-accent); }
+.pyr .cur { background: var(--color-highlight); }
 .pyr .chunk { border-left-width: 6px; }
-.mstage { border-top: 2px solid var(--m-ink); padding-top: 16px; display: flex; flex-direction: column; gap: 12px; min-height: 15em; align-items: flex-start; max-width: 38em; }
+.mstage { border-top: var(--rule-width) var(--border-style) var(--color-ink); padding-top: 16px; display: flex; flex-direction: column; gap: 12px; min-height: 15em; align-items: flex-start; max-width: 38em; }
 .mstage p { max-width: none; }
 .mstage .field { max-width: none; }
-.mcue { color: var(--m-muted); }
+.mcue { color: var(--color-muted); }
 .mwho { font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; font-weight: 700; }
 .mline { font-size: 1.35rem; line-height: 1.35; font-weight: 500; }
-.mtyped { color: var(--m-muted); }
-.mbar { height: 5px; background: var(--m-line); align-self: stretch; }
-.mbar i { display: block; height: 100%; width: 100%; background: var(--m-hi); }
+.mtyped { color: var(--color-muted); }
+.mbar { height: 5px; background: var(--color-line); align-self: stretch; }
+.mbar i { display: block; height: 100%; width: 100%; background: var(--color-highlight); }
 #mem-spk { display: inline-flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
 #mem-spk[hidden] { display: none; }

@@ -1,4 +1,4 @@
-//! Settings page: daily goal, passkeys, sign out everywhere, Google link.
+//! Settings page: daily goal, passkeys, sign out everywhere, Google link, theme.
 //! The passkey APIs live in `features::auth::passkeys`.
 
 use askama::Template;
@@ -13,6 +13,7 @@ use crate::app::AppState;
 use crate::core::auth::{self, Owner, SessionScope};
 use crate::core::error::{PageError, PageResult};
 use crate::core::page::{render, Page};
+use crate::core::theme::{self, ActiveTheme, ThemeInfo};
 use crate::features::auth::passkeys::{self, PasskeyRow};
 
 pub fn router() -> Router<AppState> {
@@ -20,6 +21,7 @@ pub fn router() -> Router<AppState> {
         .route("/settings", get(settings))
         .route("/settings/goal", post(set_goal))
         .route("/settings/sign-out-everywhere", post(sign_out_everywhere))
+        .route("/settings/theme", post(set_theme))
 }
 
 #[derive(Template)]
@@ -27,6 +29,7 @@ pub fn router() -> Router<AppState> {
 struct SettingsTpl {
     page: Page,
     passkeys: Vec<PasskeyRow>,
+    themes: Vec<ThemeInfo>,
 }
 
 async fn settings(_: Owner, State(state): State<AppState>, page: Page) -> PageResult {
@@ -34,6 +37,7 @@ async fn settings(_: Owner, State(state): State<AppState>, page: Page) -> PageRe
     render(&SettingsTpl {
         page: page.at("/settings", "Settings"),
         passkeys,
+        themes: theme::list(),
     })
 }
 
@@ -60,6 +64,28 @@ async fn set_goal(
             [minutes],
         )
     })?;
+    Ok(Redirect::to("/settings").into_response())
+}
+
+#[derive(Deserialize)]
+struct ThemeForm {
+    #[serde(default)]
+    theme: String,
+}
+
+/// `POST /settings/theme`: makes `theme` (a built-in theme's name) the one active theme.
+/// Everyone, guests included, gets it from their next page load.
+async fn set_theme(
+    _: Owner,
+    State(state): State<AppState>,
+    Form(form): Form<ThemeForm>,
+) -> PageResult {
+    let name = form.theme.trim();
+    if !theme::exists(name) {
+        return Err(PageError::invalid("That theme is not installed."));
+    }
+    state.db.with(|conn| theme::store(conn, name))?;
+    state.theme.set(ActiveTheme::resolve(name));
     Ok(Redirect::to("/settings").into_response())
 }
 

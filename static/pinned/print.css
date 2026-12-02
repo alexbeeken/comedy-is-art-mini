@@ -1,0 +1,14 @@
+/* The print page's fixed look. Loaded after the theme, so whatever theme is active the
+   printed script stays black on white in a Courier stack. Tokens only. */
+:root { color-scheme: light; }
+.print-doc {
+  color-scheme: light;
+  --color-page: #FFFFFF; --color-surface: #FFFFFF; --color-ink: #111111; --color-muted: #6B6B6B;
+  --color-line: #DDDDDD; --color-accent: #0058A3; --color-desk: #F5F5F5; --color-sticky: #FFF1A0;
+  --color-highlight: #FFDB00; --color-on-highlight: #111111; --color-on-ink: #FFFFFF; --color-on-accent: #FFFFFF;
+  --color-danger: #B00020;
+  --font-body: system-ui, sans-serif;
+  --font-script: "Courier Prime", "Courier New", Courier, monospace;
+  --radius-sm: 0; --radius-md: 0; --border-width: 1px; --line-width: 1px; --rule-width: 2px; --border-style: solid;
+  --surface-texture: none; --page-image: none;
+}

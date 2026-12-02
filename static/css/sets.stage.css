@@ -1,11 +1,6 @@
-/* Stage view for a set: always dark, huge type, no app chrome. */
+/* Stage view for a set: always dark, huge type, no app chrome. It loads the theme, then
+   static/pinned/stage.css pins its colours and font (--st-*), so every theme looks the same here. */
 :root {
-  --st-bg: #000;
-  --st-fg: #fff;
-  --st-now: #FFDB00;
-  --st-done: #8A8A8A;
-  --st-over: #FF5A4F;
-  --st-line: #3a3a3a;
   --st-big: max(2.5rem, min(13vw, 9vh));
   --st-mid: max(1.6rem, min(7.8vw, 5.4vh));
   --st-small: max(1rem, min(4.55vw, 3.15vh));
@@ -14,7 +9,7 @@
 html, body { height: 100%; margin: 0; }
 body.stage {
   background: var(--st-bg); color: var(--st-fg); color-scheme: dark;
-  font: 1rem/1.15 system-ui, -apple-system, "Segoe UI", sans-serif;
+  font: 1rem/1.15 var(--st-font);
   display: flex; flex-direction: column; overflow: hidden;
   -webkit-tap-highlight-color: transparent; user-select: none;
 }
@@ -41,12 +36,12 @@ body.stage {
 .done h1 { margin: 0 0 .4em; font-size: var(--st-big); color: var(--st-now); line-height: 1.05; }
 .took { margin: 0 0 1em; font-size: var(--st-mid); font-variant-numeric: tabular-nums; }
 .log {
-  display: inline-block; padding: .6em 1em; border-radius: 8px; background: var(--st-now); color: #000;
+  display: inline-block; padding: .6em 1em; border-radius: var(--st-radius); background: var(--st-now); color: var(--st-on-now);
   font-size: var(--st-small); font-weight: 700; text-decoration: none;
 }
 .bar { display: flex; gap: 10px; padding: 10px 16px; border-top: 1px solid var(--st-line); background: var(--st-bg); }
 .btn {
-  flex: 1 1 0; text-align: center; padding: .8em .5em; border: 1px solid var(--st-done); border-radius: 8px;
+  flex: 1 1 0; text-align: center; padding: .8em .5em; border: 1px solid var(--st-done); border-radius: var(--st-radius);
   background: transparent; color: var(--st-fg); font: inherit; font-size: max(1rem, min(3.6vw, 2.8vh)); text-decoration: none; cursor: pointer;
 }
 .btn:focus-visible, .log:focus-visible { outline: 3px solid var(--st-now); outline-offset: 2px; }

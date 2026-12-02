@@ -4,6 +4,13 @@
   if (!root) { return; }
   var $ = function (id) { return document.getElementById(id); };
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) { e.className = cls; } if (text) { e.textContent = text; } return e; }
+  var ui = CIA.ui;
+  function step(i) {
+    var s = (i < m.tgt ? 'learned' : i === m.tgt ? 'current' : '') + (i === m.chunk ? ' chunk' : '');
+    var e = ui(el('i', (i < m.tgt ? 'got' : i === m.tgt ? 'cur' : '') + (i === m.chunk ? ' chunk' : '')), 'memorizer-step', 'unique');
+    if (s.trim()) { e.setAttribute('data-state', s.trim()); }
+    return e;
+  }
 
   var linesUrl = root.dataset.lines, progressUrl = root.dataset.progress, storeKey = root.dataset.store;
   var ML = [], ME = '', mine = [], saved = {};
@@ -64,37 +71,37 @@
       mT = setTimeout(go, ms);
     }
   }
-  function mBtn(label, fn, primary) { var b = el('button', 'btn' + (primary ? ' primary' : ''), label); b.type = 'button'; b.addEventListener('click', function () { fn(); }); return b; }
+  function mBtn(label, fn, primary) { var b = ui(el('button', 'btn' + (primary ? ' primary' : ''), label), 'button', 'shared', primary ? 'primary' : ''); b.type = 'button'; b.addEventListener('click', function () { fn(); }); return b; }
 
   function mPaint() {
     var st = $('mem-stage'), pyr = $('mem-pyr'), kids = [], focus = null, done = m.phase === 'done';
-    pyr.replaceChildren.apply(pyr, mine.map(function (_, i) { return el('i', (i < m.tgt ? 'got' : i === m.tgt ? 'cur' : '') + (i === m.chunk ? ' chunk' : '')); }));
+    pyr.replaceChildren.apply(pyr, mine.map(function (_, i) { return step(i); }));
     $('mem-play').textContent = m.playing ? 'Pause' : 'Play';
     if (m.phase === 'none') {
       $('mem-status').textContent = '';
       var msg = !ML.length ? 'This script has no spoken lines.'
         : !ME ? 'Pick your part in the menu above to start.'
         : ME + ' has no lines in this script.';
-      st.replaceChildren(el('p', 'mline', msg));
+      st.replaceChildren(ui(el('p', 'mline', msg), 'memorizer-line', 'unique'));
       return;
     }
     $('mem-status').textContent = done ? 'You have all ' + mine.length + ' of your lines.' : 'Learning your line ' + (m.tgt + 1) + ' of ' + mine.length + '. Restarts go back to your line ' + (m.chunk + 1) + '.';
     if (done) {
       focus = mBtn('Start over', function () { m.tgt = 0; m.chunk = 0; m.isNew = true; save(); mPass(); }, true);
-      kids.push(el('p', 'mline', 'That is the whole sketch.'), focus);
+      kids.push(ui(el('p', 'mline', 'That is the whole sketch.'), 'memorizer-line', 'unique'), focus);
     } else {
-      var line = ML[m.pos], isMine = line.part === ME, ctl = el('div', 'ctl');
-      if (isMine && m.pos > 0) { kids.push(el('p', 'mcue', ML[m.pos - 1].part + ': ' + ML[m.pos - 1].text)); }
-      kids.push(el('span', 'mwho', line.part + (isMine ? ' (you)' : '')));
+      var line = ML[m.pos], isMine = line.part === ME, ctl = ui(el('div', 'ctl'), 'layout', 'shared');
+      if (isMine && m.pos > 0) { kids.push(ui(el('p', 'mcue', ML[m.pos - 1].part + ': ' + ML[m.pos - 1].text), 'memorizer-cue', 'unique')); }
+      kids.push(ui(el('span', 'mwho', line.part + (isMine ? ' (you)' : '')), 'memorizer-speaker', 'unique', isMine ? 'mine' : ''));
       if (m.phase === 'other') {
-        kids.push(el('p', 'mline', line.text));
-        if (m.spoken) { kids.push(el('p', 'meta', m.playing ? 'Reading aloud…' : 'Press Play to hear this line.')); }
+        kids.push(ui(el('p', 'mline', line.text), 'memorizer-line', 'unique'));
+        if (m.spoken) { kids.push(ui(el('p', 'meta', m.playing ? 'Reading aloud…' : 'Press Play to hear this line.'), 'meta', 'shared')); }
         else { focus = mBtn('Next line', mNext, true); ctl.append(focus); }
       } else if (m.phase === 'preview') {
-        kids.push(el('span', 'tag obs', 'New line'), el('p', 'mline', line.text));
+        kids.push(ui(el('span', 'tag obs', 'New line'), 'tag', 'shared', 'new'), ui(el('p', 'mline', line.text), 'memorizer-line', 'unique'));
         focus = mBtn('Hide it and try', function () { m.isNew = false; m.phase = 'type'; mPaint(); }, true); ctl.append(focus);
       } else if (m.phase === 'type') {
-        var inp = el('input', 'field'), emsg = el('p', 'meta');
+        var inp = ui(el('input', 'field'), 'field', 'shared'), emsg = ui(el('p', 'meta'), 'form-error', 'shared');
         inp.id = 'mem-input'; inp.maxLength = 500; inp.placeholder = 'Type the line from memory'; inp.setAttribute('aria-label', 'Your line, from memory');
         var submit = function () {
           var v = inp.value.trim();
@@ -104,12 +111,12 @@
         inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); submit(); } });
         kids.push(inp, emsg); ctl.append(mBtn('Show the line', submit, true)); focus = inp;
       } else if (m.phase === 'say') {
-        kids.push(el('p', 'mline', line.text));
-        if (m.auto) { var bar = el('div', 'mbar'), fill = el('i'); fill.id = 'mem-bar'; bar.append(fill); kids.push(bar); }
+        kids.push(ui(el('p', 'mline', line.text), 'memorizer-line', 'unique'));
+        if (m.auto) { var bar = ui(el('div', 'mbar'), 'progress-track', 'shared', 'countdown'), fill = ui(el('i'), 'progress-fill', 'shared'); fill.id = 'mem-bar'; bar.append(fill); kids.push(bar); }
         focus = mBtn('Next line', mNext, !m.auto); ctl.append(focus);
       } else {
-        if (m.typed) { kids.push(el('p', 'mtyped', 'You typed: ' + m.typed)); }
-        kids.push(el('p', 'mline', line.text));
+        if (m.typed) { kids.push(ui(el('p', 'mtyped', 'You typed: ' + m.typed), 'memorizer-typed', 'unique')); }
+        kids.push(ui(el('p', 'mline', line.text), 'memorizer-line', 'unique'));
         if (m.phase === 'reveal') { focus = mBtn('Next line', mNext, true); ctl.append(focus); }
         else {
           focus = mBtn('Have it', function () {

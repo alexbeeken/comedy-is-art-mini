@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="{{ page.theme.name }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,16 +7,17 @@
 <link rel="icon" type="image/svg+xml" href="{{ page.asset("favicon.svg") }}">
 <link rel="stylesheet" href="{{ page.asset("css/base.css") }}">
 {% block head %}{% endblock %}
+<link rel="stylesheet" href="{{ page.theme_css() }}">
 <script defer src="{{ page.asset("js/core.js") }}"></script>
 {% block scripts %}{% endblock %}
 </head>
-<body>
-<div class="app guest">
-  <div class="gbar">{% block bar %}<b>Comedy is Art</b><span>{{ page.title }}</span>{% endblock %}</div>
-  <main class="post" id="main">
+<body data-ui="site" data-ui-kind="region" data-variant="guest">
+<div class="app guest" data-ui="app" data-ui-kind="region" data-variant="guest">
+  <div class="gbar" data-ui="guest-bar" data-ui-kind="region">{% block bar %}<b data-ui="guest-bar-title" data-ui-kind="region">Comedy is Art</b><span data-ui="guest-bar-item" data-ui-kind="region">{{ page.title }}</span>{% endblock %}</div>
+  <main class="post" id="main" data-ui="main" data-ui-kind="region">
 {% block content %}{% endblock %}
   </main>
 </div>
-<dialog id="modal" class="modal" aria-label="Dialog"></dialog>
+<dialog id="modal" class="modal" aria-label="Dialog" data-ui="modal" data-ui-kind="shared"></dialog>
 </body>
 </html>

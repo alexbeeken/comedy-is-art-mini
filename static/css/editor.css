@@ -7,23 +7,23 @@ dialog.modal:has(> .ed) { max-width: 64em; width: calc(100% - 20px); max-height:
 
 /* ---------------------------------------------------------------- header */
 .ed-head { align-items: center; }
-.ed-title { flex: 1 1 14em; min-width: 0; font: inherit; font-size: 1.1rem; font-weight: 700; border: 0; border-bottom: 1px solid transparent; padding: 2px 0; background: transparent; color: inherit; }
-.ed-title:hover, .ed-title:focus { border-bottom-color: var(--m-line); outline: none; }
-.ed-title:focus-visible { border-bottom-color: var(--m-accent); }
+.ed-title { flex: 1 1 14em; min-width: 0; font: inherit; font-size: 1.1rem; font-weight: 700; border: 0; border-bottom: var(--line-width) var(--border-style) transparent; padding: 2px 0; background: transparent; color: inherit; }
+.ed-title:hover, .ed-title:focus { border-bottom-color: var(--color-line); outline: none; }
+.ed-title:focus-visible { border-bottom-color: var(--color-accent); }
 .ed-fsx { display: none; }
 .ed-banner { margin: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 
 /* ---------------------------------------------------------------- type row */
 .ed-types button { background: none; border: 0; padding: 2px 0; font: inherit; color: inherit; cursor: pointer; }
-.ed-types button[aria-pressed="true"] { color: var(--m-ink); font-weight: 700; }
-.ed-types button:hover { color: var(--m-ink); }
-.ed-types button:focus-visible, .cuechip:focus-visible, .ed-addcue:focus-visible { outline: 2px solid var(--m-accent); outline-offset: 1px; }
-.cuechip { background: var(--m-hi); color: var(--m-hi-ink); padding: 0 8px; font-weight: 700; cursor: grab; user-select: none; }
+.ed-types button[aria-pressed="true"] { color: var(--color-ink); font-weight: 700; }
+.ed-types button:hover { color: var(--color-ink); }
+.ed-types button:focus-visible, .cuechip:focus-visible, .ed-addcue:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring-color); outline-offset: 1px; }
+.cuechip { background: var(--color-highlight); color: var(--color-on-highlight); padding: 0 8px; font-weight: 700; cursor: grab; user-select: none; }
 
 /* ---------------------------------------------------------------- page */
 .ed-desk { position: relative; overflow: auto; max-height: 62vh; }
 .ed-page { min-height: 12em; outline: none; white-space: pre-wrap; overflow-wrap: anywhere; }
-.ed-page:focus-visible { box-shadow: 0 0 0 2px var(--m-accent); }
+.ed-page:focus-visible { box-shadow: 0 0 0 var(--focus-ring-width) var(--focus-ring-color); }
 /* A speech reads as one unit: no gap between the name, parentheticals and lines. */
 .ed-page > :is(.who, .paren, .speech) + :is(.paren, .speech),
 .print-doc .page > :is(.who, .paren, .speech) + :is(.paren, .speech) { margin-top: -1.25em; }
@@ -32,24 +32,24 @@ dialog.modal:has(> .ed) { max-width: 64em; width: calc(100% - 20px); max-height:
 .ed-cue { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; user-select: none; }
 .ed-cue b { cursor: grab; }
 .ed-cue.dragging { opacity: 0.4; }
-.ed-cue-text { flex: 1 1 12em; min-width: 0; font: inherit; border: 0; border-bottom: 1px solid var(--m-line); background: transparent; color: inherit; padding: 1px 2px; }
-.ed-cue-text:focus { outline: none; border-bottom-color: var(--m-accent); }
-.ed-cue-del { background: none; border: 0; cursor: pointer; font-size: 1rem; line-height: 1; padding: 0 4px; color: var(--m-muted); }
-.ed-cue-del:hover, .ed-cue-del:focus-visible { color: var(--m-ink); }
-.ed-drop { position: absolute; left: 8px; right: 8px; height: 0; border-top: 3px solid var(--m-hi); pointer-events: none; z-index: 2; }
-.ed-addcue { position: absolute; left: 4px; z-index: 3; font-size: 0.72rem; padding: 0 6px; background: var(--m-bg); color: var(--m-muted); border: 1px solid var(--m-line); cursor: pointer; transform: translateY(2px); }
-.ed-addcue:hover, .ed-addcue:focus-visible { color: var(--m-ink); border-color: var(--m-ink); }
+.ed-cue-text { flex: 1 1 12em; min-width: 0; font: inherit; border: 0; border-bottom: var(--line-width) var(--border-style) var(--color-line); background: transparent; color: inherit; padding: 1px 2px; }
+.ed-cue-text:focus { outline: none; border-bottom-color: var(--color-accent); }
+.ed-cue-del { background: none; border: 0; cursor: pointer; font-size: 1rem; line-height: 1; padding: 0 4px; color: var(--color-muted); }
+.ed-cue-del:hover, .ed-cue-del:focus-visible { color: var(--color-ink); }
+.ed-drop { position: absolute; left: 8px; right: 8px; height: 0; border-top: 3px solid var(--color-highlight); pointer-events: none; z-index: 2; }
+.ed-addcue { position: absolute; left: 4px; z-index: 3; font-size: 0.72rem; padding: 0 6px; background: var(--color-surface); border-radius: var(--radius-sm); color: var(--color-muted); border: var(--line-width) var(--border-style) var(--color-line); cursor: pointer; transform: translateY(2px); }
+.ed-addcue:hover, .ed-addcue:focus-visible { color: var(--color-ink); border-color: var(--color-ink); }
 
 /* print menu */
 .ed-print { position: relative; }
 .ed-print > summary { list-style: none; }
 .ed-print > summary::-webkit-details-marker { display: none; }
-.ed-print-menu { position: absolute; bottom: 100%; left: 0; z-index: 5; background: var(--m-bg); border: 1px solid var(--m-ink); display: flex; flex-direction: column; min-width: 10em; }
-.ed-print-menu a { padding: 6px 10px; color: var(--m-ink); text-decoration: none; }
-.ed-print-menu a:hover, .ed-print-menu a:focus-visible { background: var(--m-desk); }
+.ed-print-menu { position: absolute; bottom: 100%; left: 0; z-index: 5; background: var(--color-surface); border-radius: var(--radius-md); border: var(--border-width) var(--border-style) var(--color-ink); display: flex; flex-direction: column; min-width: 10em; }
+.ed-print-menu a { padding: 6px 10px; color: var(--color-ink); text-decoration: none; }
+.ed-print-menu a:hover, .ed-print-menu a:focus-visible { background: var(--color-desk); }
 
 /* ---------------------------------------------------------------- full screen */
-dialog.modal.ed-fs { max-width: none; width: 100vw; height: 100vh; max-height: none; margin: 0; border: 0; background: var(--m-desk); padding: 16px clamp(12px, 4vw, 40px) 48px; box-sizing: border-box; }
+dialog.modal.ed-fs { max-width: none; width: 100vw; height: 100vh; max-height: none; margin: 0; border: 0; background: var(--color-desk); padding: 16px clamp(12px, 4vw, 40px) 48px; box-sizing: border-box; }
 .ed.fs { height: 100%; }
 .ed.fs .ed-types, .ed.fs .ed-ctl { display: none; }
 .ed.fs .ed-fsx { display: inline-block; }
@@ -62,25 +62,20 @@ dialog.modal.ed-fs { max-width: none; width: 100vw; height: 100vh; max-height: n
 }
 
 /* ---------------------------------------------------------------- print page */
-/* The print page stays light in every theme (this page does not load base.css). */
-.print-doc {
-  --m-bg: #FFFFFF; --m-ink: #111111; --m-muted: #6B6B6B; --m-line: #DDDDDD; --m-accent: #0058A3; --m-desk: #F5F5F5;
-  --m-sticky: #FFF1A0; --m-hi: #FFDB00; --m-hi-ink: #111111; --m-on-dark: #FFFFFF; --m-danger: #B00020;
-  color-scheme: light;
-}
-
-.print-doc { margin: 0; background: var(--m-desk); color: var(--m-ink); font-family: system-ui, sans-serif; }
+/* The print page keeps one fixed look in every theme: it loads the theme, then
+   static/pinned/print.css pins its tokens (this page does not load base.css). */
+.print-doc { margin: 0; background: var(--color-desk); color: var(--color-ink); font-family: var(--font-body); }
 .print-bar { max-width: 44em; margin: 16px auto; padding: 0 12px; font-size: 0.9rem; }
 .print-bar button { font: inherit; }
 .sheet { max-width: 44em; margin: 0 auto 24px; position: relative; }
-.sheet .pn { position: absolute; top: 8px; right: 16px; margin: 0; font-family: "Courier Prime", "Courier New", Courier, monospace; font-size: 12pt; z-index: 1; }
-.title-sheet { background: var(--m-bg); border: 1px solid var(--m-line); padding: 30vh 24px; text-align: center; font-family: "Courier Prime", "Courier New", Courier, monospace; font-size: 12pt; }
+.sheet .pn { position: absolute; top: 8px; right: 16px; margin: 0; font-family: var(--font-script); font-size: 12pt; z-index: 1; }
+.title-sheet { background: var(--color-surface); border: var(--line-width) var(--border-style) var(--color-line); padding: 30vh 24px; text-align: center; font-family: var(--font-script); font-size: 12pt; }
 .title-sheet h1 { font-size: 12pt; text-transform: uppercase; text-decoration: underline; margin: 0 0 2em; }
 .title-sheet p { margin: 0.5em 0; }
 
 @page { size: letter; margin: 1in 1in 1in 1.5in; }
 @media print {
-  .print-doc { background: var(--m-bg); }
+  .print-doc { background: var(--color-page); }
   .print-bar { display: none; }
   .sheet { max-width: none; margin: 0; break-after: page; }
   .sheet:last-child { break-after: auto; }

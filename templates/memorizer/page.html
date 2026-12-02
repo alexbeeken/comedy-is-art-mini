@@ -1,30 +1,30 @@
 {% extends "guest_base.html" %}
 {% block head %}<link rel="stylesheet" href="{{ page.asset("css/memorizer.css") }}">{% endblock %}
 {% block scripts %}{% if ready %}<script defer src="{{ page.asset("js/memorizer.js") }}"></script>{% endif %}{% endblock %}
-{% block bar %}<b>Memorizer</b><span>{{ title }}</span>{% if ready %}<label>You are <select id="mem-me" class="field" aria-label="Your part"><option value=""{% if part.is_empty() %} selected{% endif %}>Choose…</option>{% for p in parts %}<option value="{{ p }}"{% if *p == part %} selected{% endif %}>{{ p }}</option>{% endfor %}</select></label>{% endif %}<a href="{{ exit_href }}">Exit</a>{% endblock %}
+{% block bar %}<b data-ui="guest-bar-title" data-ui-kind="region">Memorizer</b><span data-ui="guest-bar-item" data-ui-kind="region">{{ title }}</span>{% if ready %}<label data-ui="guest-bar-item" data-ui-kind="region">You are <select id="mem-me" class="field" aria-label="Your part" data-ui="field" data-ui-kind="shared"><option value=""{% if part.is_empty() %} selected{% endif %}>Choose…</option>{% for p in parts %}<option value="{{ p }}"{% if *p == part %} selected{% endif %}>{{ p }}</option>{% endfor %}</select></label>{% endif %}<a href="{{ exit_href }}" data-ui="guest-bar-link" data-ui-kind="region">Exit</a>{% endblock %}
 {% block content %}
 {% if !ready %}
-<h1 class="dt">{{ title }}</h1>
-<p>Only finalized scripts can be memorized. Move this one to Finalized first.</p>
+<h1 class="dt" data-ui="page-header" data-ui-kind="region">{{ title }}</h1>
+<p data-ui="paragraph" data-ui-kind="shared">Only finalized scripts can be memorized. Move this one to Finalized first.</p>
 {% else %}
-<div id="mem-root" data-lines="{{ lines_url }}" data-progress="{{ progress_url }}" data-store="{{ store_key }}" data-part="{{ part }}">
-  <div class="ctl">
-    <div class="seg" role="group" aria-label="Mode">
-      <button type="button" id="mem-text" aria-pressed="true">Text</button>
-      <button type="button" id="mem-spoken" aria-pressed="false">Spoken</button>
+<div id="mem-root" data-lines="{{ lines_url }}" data-progress="{{ progress_url }}" data-store="{{ store_key }}" data-part="{{ part }}" data-ui="layout" data-ui-kind="shared">
+  <div class="ctl" data-ui="layout" data-ui-kind="shared">
+    <div class="seg" role="group" aria-label="Mode" data-ui="segmented" data-ui-kind="shared">
+      <button type="button" id="mem-text" aria-pressed="true" data-ui="segmented-option" data-ui-kind="shared">Text</button>
+      <button type="button" id="mem-spoken" aria-pressed="false" data-ui="segmented-option" data-ui-kind="shared">Spoken</button>
     </div>
-    <span id="mem-spk" hidden>
-      <button type="button" class="btn primary" id="mem-play">Play</button>
-      <label><input type="checkbox" id="mem-auto" checked> Move on by itself after my line</label>
+    <span id="mem-spk" hidden data-ui="layout" data-ui-kind="shared">
+      <button type="button" class="btn primary" id="mem-play" data-ui="button" data-ui-kind="shared" data-variant="primary">Play</button>
+      <label data-ui="checkbox-label" data-ui-kind="shared"><input type="checkbox" id="mem-auto" checked data-ui="checkbox" data-ui-kind="shared"> Move on by itself after my line</label>
     </span>
   </div>
-  <div class="pyr" id="mem-pyr" aria-hidden="true"></div>
-  <p class="meta" id="mem-status" role="status"></p>
-  <p class="meta" id="mem-error" role="alert" hidden></p>
-  <div class="mstage" id="mem-stage"></div>
-  <div class="ctl">
-    <button type="button" class="btn" id="mem-chunk">Start a chunk at this line</button>
-    <button type="button" class="btn" id="mem-top">Chunk from the top</button>
+  <div class="pyr" id="mem-pyr" aria-hidden="true" data-ui="memorizer-pyramid" data-ui-kind="unique"></div>
+  <p class="meta" id="mem-status" role="status" data-ui="meta" data-ui-kind="shared"></p>
+  <p class="meta" id="mem-error" role="alert" hidden data-ui="form-error" data-ui-kind="shared"></p>
+  <div class="mstage" id="mem-stage" data-ui="memorizer-stage" data-ui-kind="unique"></div>
+  <div class="ctl" data-ui="layout" data-ui-kind="shared">
+    <button type="button" class="btn" id="mem-chunk" data-ui="button" data-ui-kind="shared">Start a chunk at this line</button>
+    <button type="button" class="btn" id="mem-top" data-ui="button" data-ui-kind="shared">Chunk from the top</button>
   </div>
 </div>
 {% endif %}

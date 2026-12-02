@@ -347,7 +347,8 @@ fn escape(s: &str, out: &mut String) {
     }
 }
 
-/// Escaped HTML for the elements; class names match the editor CSS.
+/// Escaped HTML for the elements; class names match the editor CSS, and each line is
+/// tagged `data-ui="script-line"` with its kind as `data-variant` (docs/THEMING.md).
 pub fn render_html(elements: &[Element], opts: RenderOpts) -> String {
     let mut out = String::new();
     let mut counter = 0u32;
@@ -355,17 +356,20 @@ pub fn render_html(elements: &[Element], opts: RenderOpts) -> String {
         if is_break(e) {
             continue;
         }
-        let class = match e.kind {
-            ElementKind::Scene => "scene",
-            ElementKind::Action => "action",
-            ElementKind::Character => "who",
-            ElementKind::Dialogue => "speech",
-            ElementKind::Parenthetical => "paren",
-            ElementKind::Transition => "transition",
+        let (class, variant) = match e.kind {
+            ElementKind::Scene => ("scene", "scene"),
+            ElementKind::Action => ("action", "action"),
+            ElementKind::Character => ("who", "character"),
+            ElementKind::Dialogue => ("speech", "dialogue"),
+            ElementKind::Parenthetical => ("paren", "parenthetical"),
+            ElementKind::Transition => ("transition", "transition"),
             ElementKind::Cue => {
                 counter += 1;
                 if opts.cues {
-                    out.push_str("<p class=\"cue\"><b>Cue ");
+                    out.push_str(
+                        "<p class=\"cue\" data-ui=\"script-line\" data-ui-kind=\"shared\" data-variant=\"cue\">\
+                         <b data-ui=\"script-cue-label\" data-ui-kind=\"shared\">Cue ",
+                    );
                     out.push_str(&e.cue_number.unwrap_or(counter).to_string());
                     out.push_str("</b>");
                     escape(&e.text, &mut out);
@@ -376,6 +380,8 @@ pub fn render_html(elements: &[Element], opts: RenderOpts) -> String {
         };
         out.push_str("<p class=\"");
         out.push_str(class);
+        out.push_str("\" data-ui=\"script-line\" data-ui-kind=\"shared\" data-variant=\"");
+        out.push_str(variant);
         out.push_str("\">");
         escape(&e.text, &mut out);
         out.push_str("</p>\n");

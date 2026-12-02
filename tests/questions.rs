@@ -455,8 +455,8 @@ async fn pages_share_the_heading_and_nav_says_inspiration() {
         assert!(body.contains("id=\"insp-modes\""));
         assert!(body.contains("href=\"/inspiration\" class=\"on\""));
     }
-    assert!(words.contains("<span>Random words</span><span aria-hidden=\"true\">▾"));
-    assert!(qs.contains("<span>Questions</span><span aria-hidden=\"true\">▾"));
+    assert!(words.contains("<span data-ui=\"dropdown-label\" data-ui-kind=\"shared\">Random words</span><span aria-hidden=\"true\" data-ui=\"dropdown-caret\" data-ui-kind=\"shared\">▾"));
+    assert!(qs.contains("<span data-ui=\"dropdown-label\" data-ui-kind=\"shared\">Questions</span><span aria-hidden=\"true\" data-ui=\"dropdown-caret\" data-ui-kind=\"shared\">▾"));
     assert!(words.contains("id=\"word-a\"") && words.contains("id=\"word-b\""));
     assert!(words.contains("id=\"w-form\"") && words.contains("data-kind=\"joke\""));
     assert!(words.contains("maxlength=\"255\""));

@@ -1,20 +1,20 @@
-<form class="evform" data-routine-form data-id="{{ f.id }}">
-  <label>Weekday
-    <select class="field" name="weekday">
+<form class="evform" data-routine-form data-id="{{ f.id }}" data-ui="event-form" data-ui-kind="unique" data-variant="routine">
+  <label data-ui="field-label" data-ui-kind="shared">Weekday
+    <select class="field" name="weekday" data-ui="field" data-ui-kind="shared">
       {% for o in f.weekday_options() %}<option value="{{ o.0 }}"{% if o.2 %} selected{% endif %}>{{ o.1 }}</option>{% endfor %}
     </select>
   </label>
-  <label>Time <input class="field" type="time" name="start_time" value="{{ f.start_time }}"></label>
-  <label>Title <input class="field" type="text" name="title" value="{{ f.title }}" maxlength="255" required></label>
-  <label>Minutes <input class="field" type="number" name="minutes" value="{{ f.minutes }}" min="1" max="1440" required></label>
-  <label>Focus
-    <select class="field" name="focus">
+  <label data-ui="field-label" data-ui-kind="shared">Time <input class="field" type="time" name="start_time" value="{{ f.start_time }}" data-ui="field" data-ui-kind="shared"></label>
+  <label data-ui="field-label" data-ui-kind="shared">Title <input class="field" type="text" name="title" value="{{ f.title }}" maxlength="255" required data-ui="field" data-ui-kind="shared"></label>
+  <label data-ui="field-label" data-ui-kind="shared">Minutes <input class="field" type="number" name="minutes" value="{{ f.minutes }}" min="1" max="1440" required data-ui="field" data-ui-kind="shared"></label>
+  <label data-ui="field-label" data-ui-kind="shared">Focus
+    <select class="field" name="focus" data-ui="field" data-ui-kind="shared">
       {% for o in f.focus_options() %}<option value="{{ o.0 }}"{% if o.2 %} selected{% endif %}>{{ o.1 }}</option>{% endfor %}
     </select>
   </label>
-  <div class="actions">
-    <button type="submit" class="btn primary">{% if f.id == 0 %}Add{% else %}Save{% endif %}</button>
-    {% if f.id != 0 %}<button type="button" class="btn" data-delete>Delete</button>{% endif %}
-    <span class="meta err" role="alert"></span>
+  <div class="actions" data-ui="layout" data-ui-kind="shared">
+    <button type="submit" class="btn primary" data-ui="button" data-ui-kind="shared" data-variant="primary">{% if f.id == 0 %}Add{% else %}Save{% endif %}</button>
+    {% if f.id != 0 %}<button type="button" class="btn" data-delete data-ui="button" data-ui-kind="shared">Delete</button>{% endif %}
+    <span class="meta err" role="alert" data-ui="form-error" data-ui-kind="shared"></span>
   </div>
 </form>

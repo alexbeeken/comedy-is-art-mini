@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="{{ theme.name }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,26 +7,28 @@
 <title>{{ name }} · Stage</title>
 <link rel="icon" type="image/svg+xml" href="{{ icon }}">
 <link rel="stylesheet" href="{{ css }}">
+<link rel="stylesheet" href="{{ theme.css_url() }}">
+<link rel="stylesheet" href="{{ pinned_css }}">
 <script defer src="{{ js }}"></script>
 </head>
-<body class="stage">
-<header class="top">
-  <div class="clock" id="clock" role="timer" aria-label="Time on stage">0:00</div>
-  <div class="count" id="count" aria-live="polite"></div>
+<body class="stage" data-ui="site" data-ui-kind="region" data-variant="stage">
+<header class="top" data-ui="stage-header" data-ui-kind="unique">
+  <div class="clock" id="clock" role="timer" aria-label="Time on stage" data-ui="stage-clock" data-ui-kind="unique">0:00</div>
+  <div class="count" id="count" aria-live="polite" data-ui="stage-count" data-ui-kind="unique"></div>
 </header>
-<main class="body" id="body">
-  <p class="hint" id="hint">Tap to start the clock.</p>
-  <ol class="list" id="list"></ol>
-  <section class="done" id="done" hidden>
-    <h1>That's the set.</h1>
-    <p class="took" id="took"></p>
-    <a class="log" id="log" href="/calendar">Log this performance</a>
+<main class="body" id="body" data-ui="stage-body" data-ui-kind="unique">
+  <p class="hint" id="hint" data-ui="stage-hint" data-ui-kind="unique">Tap to start the clock.</p>
+  <ol class="list" id="list" data-ui="stage-list" data-ui-kind="unique"></ol>
+  <section class="done" id="done" hidden data-ui="stage-done" data-ui-kind="unique">
+    <h1 data-ui="stage-done-title" data-ui-kind="unique">That's the set.</h1>
+    <p class="took" id="took" data-ui="stage-took" data-ui-kind="unique"></p>
+    <a class="log" id="log" href="/calendar" data-ui="stage-log-link" data-ui-kind="unique">Log this performance</a>
   </section>
 </main>
-<footer class="bar" id="bar">
-  <a class="btn" href="/standup/sets" id="exit">Exit</a>
-  <button class="btn" type="button" id="back">Back</button>
-  <button class="btn" type="button" id="reset">Reset</button>
+<footer class="bar" id="bar" data-ui="stage-bar" data-ui-kind="unique">
+  <a class="btn" href="/standup/sets" id="exit" data-ui="stage-button" data-ui-kind="unique">Exit</a>
+  <button class="btn" type="button" id="back" data-ui="stage-button" data-ui-kind="unique">Back</button>
+  <button class="btn" type="button" id="reset" data-ui="stage-button" data-ui-kind="unique">Reset</button>
 </footer>
 <script type="application/json" id="stage-data">{{ data|safe }}</script>
 </body>

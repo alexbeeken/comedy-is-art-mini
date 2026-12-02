@@ -3,30 +3,43 @@
 {% block scripts %}<script defer src="{{ page.asset("js/auth.js") }}"></script>
 <script defer src="{{ page.asset("js/settings.js") }}"></script>{% endblock %}
 {% block content %}
-<h1 class="dt">Settings</h1>
+<h1 class="dt" data-ui="page-header" data-ui-kind="region">Settings</h1>
 
-<section class="setting" aria-labelledby="goal-h">
-  <h2 class="sec" id="goal-h">Daily writing goal</h2>
-  <form method="post" action="/settings/goal" class="seg" aria-label="Daily writing goal">
-    <button type="submit" name="minutes" value="30" aria-pressed="{% if page.goal_minutes == 30 %}true{% else %}false{% endif %}">30 min</button>
-    <button type="submit" name="minutes" value="60" aria-pressed="{% if page.goal_minutes == 60 %}true{% else %}false{% endif %}">60 min</button>
+<section class="setting" aria-labelledby="goal-h" data-ui="section" data-ui-kind="shared">
+  <h2 class="sec" id="goal-h" data-ui="section-heading" data-ui-kind="shared">Daily writing goal</h2>
+  <form method="post" action="/settings/goal" class="seg" aria-label="Daily writing goal" data-ui="segmented" data-ui-kind="shared">
+    <button type="submit" name="minutes" value="30" aria-pressed="{% if page.goal_minutes == 30 %}true{% else %}false{% endif %}" data-ui="segmented-option" data-ui-kind="shared">30 min</button>
+    <button type="submit" name="minutes" value="60" aria-pressed="{% if page.goal_minutes == 60 %}true{% else %}false{% endif %}" data-ui="segmented-option" data-ui-kind="shared">60 min</button>
   </form>
-  <p class="meta">Home ticks the writing task when the timer reaches this.</p>
+  <p class="meta" data-ui="meta" data-ui-kind="shared">Home ticks the writing task when the timer reaches this.</p>
 </section>
 
 {% include "settings/_passkeys.html" %}
 
-<section class="setting" aria-labelledby="google-h">
-  <h2 class="sec" id="google-h">Google Calendar</h2>
-  <p><a href="/settings/google">Google Calendar connection</a></p>
+<section class="setting" aria-labelledby="google-h" data-ui="section" data-ui-kind="shared">
+  <h2 class="sec" id="google-h" data-ui="section-heading" data-ui-kind="shared">Google Calendar</h2>
+  <p data-ui="paragraph" data-ui-kind="shared"><a href="/settings/google" data-ui="link" data-ui-kind="shared">Google Calendar connection</a></p>
 </section>
 
-<section class="setting" aria-labelledby="sessions-h">
-  <h2 class="sec" id="sessions-h">Sessions</h2>
-  <div class="ctl">
-    <form method="post" action="/signout"><button class="btn" type="submit">Sign out</button></form>
-    <form method="post" action="/settings/sign-out-everywhere"><button class="btn" type="submit">Sign out everywhere</button></form>
+<section class="setting" aria-labelledby="sessions-h" data-ui="section" data-ui-kind="shared">
+  <h2 class="sec" id="sessions-h" data-ui="section-heading" data-ui-kind="shared">Sessions</h2>
+  <div class="ctl" data-ui="layout" data-ui-kind="shared">
+    <form method="post" action="/signout" data-ui="form" data-ui-kind="shared"><button class="btn" type="submit" data-ui="button" data-ui-kind="shared">Sign out</button></form>
+    <form method="post" action="/settings/sign-out-everywhere" data-ui="form" data-ui-kind="shared"><button class="btn" type="submit" data-ui="button" data-ui-kind="shared">Sign out everywhere</button></form>
   </div>
-  <p class="meta">Sign out everywhere ends every owner session, this one included. Guest codes are not affected.</p>
+  <p class="meta" data-ui="meta" data-ui-kind="shared">Sign out everywhere ends every owner session, this one included. Guest codes are not affected.</p>
+</section>
+
+<section class="setting" aria-labelledby="theme-h" data-ui="section" data-ui-kind="shared">
+  <h2 class="sec" id="theme-h" data-ui="section-heading" data-ui-kind="shared">Theme</h2>
+  <ul class="themes" data-ui="theme-list" data-ui-kind="unique">
+    {% for t in themes %}
+    <li data-theme-option="{{ t.name }}" data-ui="theme-option" data-ui-kind="unique"{% if t.name == page.theme.name %} data-state="current"{% endif %}>
+      <span class="theme-text" data-ui="layout" data-ui-kind="shared"><b data-ui="theme-name" data-ui-kind="unique">{{ t.label }}</b><span class="meta" data-ui="meta" data-ui-kind="shared">{{ t.description }}</span></span>
+      {% if t.name == page.theme.name %}<span class="meta" data-ui="meta" data-ui-kind="shared">In use</span>{% else %}<form method="post" action="/settings/theme" data-ui="form" data-ui-kind="shared"><button class="btn" type="submit" name="theme" value="{{ t.name }}" data-ui="button" data-ui-kind="shared">Use {{ t.label }}</button></form>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  <p class="meta" data-ui="meta" data-ui-kind="shared">One theme for the whole app, guest pages and sign-in included. A change shows on the next page load.</p>
 </section>
 {% endblock %}

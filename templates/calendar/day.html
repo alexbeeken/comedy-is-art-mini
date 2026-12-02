@@ -1,39 +1,39 @@
-<p class="kicker">Selected day</p>
-<h2 class="dt dsel" data-day="{{ detail.day }}">{{ detail.day_fmt }}</h2>
-<div class="daydetail">
-  <div>
-    <h5>Sessions · {{ detail.session_minutes }} min</h5>
+<p class="kicker" data-ui="kicker" data-ui-kind="shared">Selected day</p>
+<h2 class="dt dsel" data-day="{{ detail.day }}" data-ui="day-detail-title" data-ui-kind="unique">{{ detail.day_fmt }}</h2>
+<div class="daydetail" data-ui="day-detail" data-ui-kind="unique">
+  <div data-ui="layout" data-ui-kind="shared">
+    <h5 data-ui="day-detail-heading" data-ui-kind="unique">Sessions · {{ detail.session_minutes }} min</h5>
     {% if detail.sessions.is_empty() %}
-    <p class="meta">No timer sessions.</p>
+    <p class="meta" data-ui="empty-state" data-ui-kind="shared">No timer sessions.</p>
     {% else %}
-    <div class="sess">
+    <div class="sess" data-ui="session-list" data-ui-kind="shared">
       {% for s in detail.sessions %}
-      <div><span>{{ s.start }} – {{ s.end }}</span><span class="f"><i class="dot {{ s.focus }}"></i>{{ s.label }}</span><span>{{ s.minutes }} min</span></div>
+      <div data-ui="session-row" data-ui-kind="shared"><span data-ui="session-time" data-ui-kind="shared">{{ s.start }} – {{ s.end }}</span><span class="f" data-ui="session-focus" data-ui-kind="shared"><i class="dot {{ s.focus }}" data-ui="focus-dot" data-ui-kind="shared" data-variant="{{ s.focus }}"></i>{{ s.label }}</span><span data-ui="session-length" data-ui-kind="shared">{{ s.minutes }} min</span></div>
       {% endfor %}
     </div>
     {% endif %}
   </div>
-  <div>
-    <h5>What you touched</h5>
+  <div data-ui="layout" data-ui-kind="shared">
+    <h5 data-ui="day-detail-heading" data-ui-kind="unique">What you touched</h5>
     {% if detail.touched.is_empty() %}
-    <p class="meta">Nothing recorded.</p>
+    <p class="meta" data-ui="empty-state" data-ui-kind="shared">Nothing recorded.</p>
     {% else %}
-    <ul>{% for t in detail.touched %}<li>{{ t }}</li>{% endfor %}</ul>
+    <ul data-ui="day-detail-list" data-ui-kind="unique">{% for t in detail.touched %}<li data-ui="day-detail-item" data-ui-kind="unique">{{ t }}</li>{% endfor %}</ul>
     {% endif %}
   </div>
-  <div>
-    <h5>Logged and planned</h5>
+  <div data-ui="layout" data-ui-kind="shared">
+    <h5 data-ui="day-detail-heading" data-ui-kind="unique">Logged and planned</h5>
     {% if detail.events.is_empty() && detail.routine.is_empty() %}
-    <p class="meta">Nothing logged.</p>
+    <p class="meta" data-ui="empty-state" data-ui-kind="shared">Nothing logged.</p>
     {% endif %}
     {% for f in detail.events %}
-    <details class="evrow">
-      <summary>{{ f.summary }}</summary>
+    <details class="evrow" data-ui="event-row" data-ui-kind="unique">
+      <summary data-ui="event-row-summary" data-ui-kind="unique">{{ f.summary }}</summary>
       {% include "calendar/event_form.html" %}
     </details>
     {% endfor %}
     {% for r in detail.routine %}
-    <p class="ev plan">Routine · {% if !r.time.is_empty() %}{{ r.time }} {% endif %}{{ r.title }} · {{ r.minutes }} min · {{ r.label }}</p>
+    <p class="ev plan" data-ui="calendar-event" data-ui-kind="unique" data-variant="routine" data-state="planned">Routine · {% if !r.time.is_empty() %}{{ r.time }} {% endif %}{{ r.title }} · {{ r.minutes }} min · {{ r.label }}</p>
     {% endfor %}
   </div>
 </div>

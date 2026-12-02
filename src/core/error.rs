@@ -96,17 +96,44 @@ impl From<ApiError> for PageError {
 
 impl IntoResponse for PageError {
     fn into_response(self) -> Response {
+        let page = ErrorPage {
+            status: self.status,
+            message: self.message,
+        };
+        // The `themed_error_pages` middleware re-renders this with the active theme.
+        let body = page.html(&crate::core::theme::ActiveTheme::default());
+        let mut res = (self.status, Html(body)).into_response();
+        res.extensions_mut().insert(page);
+        res
+    }
+}
+
+/// An HTML error page waiting for the active theme (see `app::themed_error_pages`).
+#[derive(Clone, Debug)]
+pub struct ErrorPage {
+    pub status: StatusCode,
+    pub message: String,
+}
+
+impl ErrorPage {
+    pub fn html(&self, theme: &crate::core::theme::ActiveTheme) -> String {
         let title = self.status.canonical_reason().unwrap_or("Error");
-        let body = format!(
-            "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">\
+        format!(
+            "<!doctype html><html lang=\"en\" data-theme=\"{name}\"><head><meta charset=\"utf-8\">\
              <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\
-             <title>{title}</title><link rel=\"stylesheet\" href=\"{css}\"></head>\
-             <body><main class=\"post\"><h1 class=\"dt\">{title}</h1><p>{msg}</p>\
-             <p><a href=\"/\">Home</a></p></main></body></html>",
+             <title>{title}</title><link rel=\"stylesheet\" href=\"{css}\">\
+             <link rel=\"stylesheet\" href=\"{theme_css}\"></head>\
+             <body data-ui=\"site\" data-ui-kind=\"region\" data-variant=\"error\">\
+             <main class=\"post\" data-ui=\"main\" data-ui-kind=\"region\">\
+             <h1 class=\"dt\" data-ui=\"page-header\" data-ui-kind=\"region\">{title}</h1>\
+             <p data-ui=\"paragraph\" data-ui-kind=\"shared\">{msg}</p>\
+             <p data-ui=\"paragraph\" data-ui-kind=\"shared\"><a href=\"/\" data-ui=\"link\" data-ui-kind=\"shared\">Home</a></p>\
+             </main></body></html>",
+            name = theme.name,
             css = crate::core::page::asset("css/base.css"),
+            theme_css = theme.css_url(),
             msg = escape(&self.message),
-        );
-        (self.status, Html(body)).into_response()
+        )
     }
 }
 

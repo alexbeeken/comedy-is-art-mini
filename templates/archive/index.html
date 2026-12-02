@@ -2,21 +2,21 @@
 {% block head %}<link rel="stylesheet" href="{{ page.asset("css/archive.css") }}">{% endblock %}
 {% block scripts %}<script defer src="{{ page.asset("js/archive.js") }}"></script>{% endblock %}
 {% block content %}
-<h1 class="dt">{{ heading }}</h1>
-<input type="search" class="field" id="a-search" placeholder="Search {{ noun }}…" aria-label="Search the archive" maxlength="255" data-kind="{{ kind }}">
-<p class="meta" id="a-msg" role="status"></p>
-<div id="a-list">
+<h1 class="dt" data-ui="page-header" data-ui-kind="region">{{ heading }}</h1>
+<input type="search" class="field" id="a-search" placeholder="Search {{ noun }}…" aria-label="Search the archive" maxlength="255" data-kind="{{ kind }}" data-ui="field" data-ui-kind="shared" data-variant="search">
+<p class="meta" id="a-msg" role="status" data-ui="meta" data-ui-kind="shared"></p>
+<div id="a-list" data-ui="layout" data-ui-kind="shared">
 {% for g in groups %}
-  <details class="day" data-day="{{ g.day }}">
-    <summary><span>{{ g.label }}</span><span class="meta">{{ g.count }} {% if g.count == 1 %}item{% else %}items{% endif %}</span></summary>
-    <div>
+  <details class="day" data-day="{{ g.day }}" data-ui="day-group" data-ui-kind="shared">
+    <summary data-ui="day-group-summary" data-ui-kind="shared"><span data-ui="day-group-label" data-ui-kind="shared">{{ g.label }}</span><span class="meta" data-ui="day-group-count" data-ui-kind="shared">{{ g.count }} {% if g.count == 1 %}item{% else %}items{% endif %}</span></summary>
+    <div data-ui="day-group-body" data-ui-kind="shared">
     {% for e in g.entries %}
-      <div class="ar" data-row data-id="{{ e.id }}" data-kind="{{ e.kind }}">
-        <button type="button" class="ans" data-reveal aria-expanded="false">{{ e.text }}</button>
-        <span class="meta">{{ e.place }}{% if e.kind == "script" %} (script){% endif %}</span>
-        <div class="ra">
-          <button type="button" class="btn sm" data-restore>Restore</button>
-          <button type="button" class="btn sm" data-delete>Delete forever</button>
+      <div class="ar" data-row data-id="{{ e.id }}" data-kind="{{ e.kind }}" data-ui="log-entry" data-ui-kind="shared" data-variant="archive">
+        <button type="button" class="ans" data-reveal aria-expanded="false" data-ui="log-entry-text" data-ui-kind="shared">{{ e.text }}</button>
+        <span class="meta" data-ui="meta" data-ui-kind="shared">{{ e.place }}{% if e.kind == "script" %} (script){% endif %}</span>
+        <div class="ra" data-ui="log-entry-actions" data-ui-kind="shared">
+          <button type="button" class="btn sm" data-restore data-ui="button" data-ui-kind="shared" data-variant="small">Restore</button>
+          <button type="button" class="btn sm" data-delete data-ui="button" data-ui-kind="shared" data-variant="small">Delete forever</button>
         </div>
       </div>
     {% endfor %}
@@ -24,5 +24,5 @@
   </details>
 {% endfor %}
 </div>
-<p class="meta" id="a-empty"{% if !groups.is_empty() %} hidden{% endif %}>Nothing in the archive.</p>
+<p class="meta" id="a-empty"{% if !groups.is_empty() %} hidden{% endif %} data-ui="empty-state" data-ui-kind="shared">Nothing in the archive.</p>
 {% endblock %}

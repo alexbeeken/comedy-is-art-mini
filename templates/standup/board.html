@@ -2,13 +2,13 @@
 {% block head %}<link rel="stylesheet" href="{{ page.asset("css/standup.css") }}">{% endblock %}
 {% block scripts %}<script defer src="{{ page.asset("js/standup.js") }}"></script>{% endblock %}
 {% block content %}
-<div class="post">
-  <h1 class="dt">Board</h1>
-  <div class="bscroll"><div class="board" id="board">
+<div class="post" data-ui="layout" data-ui-kind="shared">
+  <h1 class="dt" data-ui="page-header" data-ui-kind="region">Board</h1>
+  <div class="bscroll" data-ui="layout" data-ui-kind="shared"><div class="board" id="board" data-ui="board" data-ui-kind="shared" data-variant="standup">
     {% for c in columns %}
-    <div class="col" data-col="{{ c.key }}"><h5>{{ c.label }} <span data-count>{{ c.stickies.len() }}</span></h5>
+    <div class="col" data-col="{{ c.key }}" data-ui="board-column" data-ui-kind="shared" data-variant="{{ c.key }}"><h5 data-ui="board-column-heading" data-ui-kind="shared">{{ c.label }} <span data-count data-ui="board-column-count" data-ui-kind="shared">{{ c.stickies.len() }}</span></h5>
       {% for s in c.stickies %}
-      <div class="sticky" data-id="{{ s.id }}" tabindex="0" role="button"><span class="st">{{ s.text }}</span><small class="bm" data-date="{{ s.date }}">{{ s.date }} · {{ s.words }} words</small></div>
+      <div class="sticky" data-id="{{ s.id }}" tabindex="0" role="button" data-ui="sticky" data-ui-kind="shared" data-variant="{{ s.kind|lower }}"><span class="st" data-ui="sticky-text" data-ui-kind="shared">{{ s.text }}</span><small class="bm" data-date="{{ s.date }}" data-ui="sticky-meta" data-ui-kind="shared">{{ s.date }} · {{ s.words }} words</small></div>
       {% endfor %}
     </div>
     {% endfor %}

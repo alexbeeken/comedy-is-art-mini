@@ -1,38 +1,38 @@
-<div class="ed" id="script-editor" data-id="{{ s.id }}" data-version="{{ s.version }}" data-stage="{{ s.stage }}" data-days="{{ s.days }}" data-cue-max="{{ cue_max }}">
-  <div class="mhead ed-head">
-    <input class="ed-title" id="ed-title" value="{{ s.title }}" data-max="{{ title_max }}" required aria-label="Script title">
-    <span class="meta" data-ed-meta>{{ s.meta() }}</span>
-    <span class="meta" data-save-status role="status">Saved</span>
-    <button type="button" class="btn ed-fsx" data-ed-exit>× Exit full screen</button>
+<div class="ed" id="script-editor" data-id="{{ s.id }}" data-version="{{ s.version }}" data-stage="{{ s.stage }}" data-days="{{ s.days }}" data-cue-max="{{ cue_max }}" data-ui="script-editor" data-ui-kind="unique">
+  <div class="mhead ed-head" data-ui="modal-head" data-ui-kind="shared">
+    <input class="ed-title" id="ed-title" value="{{ s.title }}" data-max="{{ title_max }}" required aria-label="Script title" data-ui="script-title-input" data-ui-kind="unique">
+    <span class="meta" data-ed-meta data-ui="meta" data-ui-kind="shared">{{ s.meta() }}</span>
+    <span class="meta" data-save-status role="status" data-ui="save-status" data-ui-kind="shared">Saved</span>
+    <button type="button" class="btn ed-fsx" data-ed-exit data-ui="button" data-ui-kind="shared">× Exit full screen</button>
   </div>
-  <p class="banner ed-banner" data-ed-banner role="alert" hidden><span data-ed-banner-text></span> <button type="button" class="btn" data-ed-reload hidden>Reload</button></p>
-  <div class="els ed-types" role="toolbar" aria-label="Line type">
-    <button type="button" data-type="scene">Scene</button>
-    <button type="button" data-type="action">Action</button>
-    <button type="button" data-type="character">Character</button>
-    <button type="button" data-type="dialogue">Dialogue</button>
-    <button type="button" data-type="parenthetical">Parenthetical</button>
-    <button type="button" data-type="transition">Transition</button>
-    <span class="sp"></span>
-    <span class="cuechip" draggable="true" tabindex="0" role="button" data-ed-chip title="Drag between two lines, or press Enter to add a cue below the current line">Cue: drag into the script</span>
+  <p class="banner ed-banner" data-ed-banner role="alert" hidden data-ui="banner" data-ui-kind="shared"><span data-ed-banner-text data-ui="layout" data-ui-kind="shared"></span> <button type="button" class="btn" data-ed-reload hidden data-ui="button" data-ui-kind="shared">Reload</button></p>
+  <div class="els ed-types" role="toolbar" aria-label="Line type" data-ui="line-type-bar" data-ui-kind="unique">
+    <button type="button" data-type="scene" data-ui="line-type" data-ui-kind="unique" data-variant="scene">Scene</button>
+    <button type="button" data-type="action" data-ui="line-type" data-ui-kind="unique" data-variant="action">Action</button>
+    <button type="button" data-type="character" data-ui="line-type" data-ui-kind="unique" data-variant="character">Character</button>
+    <button type="button" data-type="dialogue" data-ui="line-type" data-ui-kind="unique" data-variant="dialogue">Dialogue</button>
+    <button type="button" data-type="parenthetical" data-ui="line-type" data-ui-kind="unique" data-variant="parenthetical">Parenthetical</button>
+    <button type="button" data-type="transition" data-ui="line-type" data-ui-kind="unique" data-variant="transition">Transition</button>
+    <span class="sp" data-ui="layout" data-ui-kind="shared"></span>
+    <span class="cuechip" draggable="true" tabindex="0" role="button" data-ed-chip title="Drag between two lines, or press Enter to add a cue below the current line" data-ui="cue-chip" data-ui-kind="unique">Cue: drag into the script</span>
   </div>
-  <div class="desk ed-desk">
-    <button type="button" class="ed-addcue" data-ed-addcue hidden>+ Add cue here</button>
-    <div class="page ed-page" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Script. Tab changes the line type; Escape leaves the script." spellcheck="true" data-ed-page></div>
+  <div class="desk ed-desk" data-ui="script-desk" data-ui-kind="shared" data-variant="editor">
+    <button type="button" class="ed-addcue" data-ed-addcue hidden data-ui="add-cue" data-ui-kind="unique">+ Add cue here</button>
+    <div class="page ed-page" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Script. Tab changes the line type; Escape leaves the script." spellcheck="true" data-ed-page data-ui="script-page" data-ui-kind="shared" data-variant="editor"></div>
   </div>
-  <textarea hidden data-ed-src aria-hidden="true">{{ s.body }}</textarea>
-  <div class="ctl ed-ctl">
-    <details class="ed-print">
-      <summary class="btn">Print</summary>
-      <div class="ed-print-menu">
-        <a href="/sketch/scripts/{{ s.id }}/print?cues=1" target="_blank" rel="noopener" data-ed-flush>With cues</a>
-        <a href="/sketch/scripts/{{ s.id }}/print?cues=0" target="_blank" rel="noopener" data-ed-flush>Without cues</a>
+  <textarea hidden data-ed-src aria-hidden="true" data-ui="layout" data-ui-kind="shared">{{ s.body }}</textarea>
+  <div class="ctl ed-ctl" data-ui="layout" data-ui-kind="shared">
+    <details class="ed-print" data-ui="print-menu" data-ui-kind="unique">
+      <summary class="btn" data-ui="button" data-ui-kind="shared">Print</summary>
+      <div class="ed-print-menu" data-ui="dropdown-menu" data-ui-kind="shared">
+        <a href="/sketch/scripts/{{ s.id }}/print?cues=1" target="_blank" rel="noopener" data-ed-flush data-ui="dropdown-item" data-ui-kind="shared">With cues</a>
+        <a href="/sketch/scripts/{{ s.id }}/print?cues=0" target="_blank" rel="noopener" data-ed-flush data-ui="dropdown-item" data-ui-kind="shared">Without cues</a>
       </div>
     </details>
-    <a class="btn" href="/sketch/scripts/{{ s.id }}/export.fountain" download data-ed-flush>Export</a>
-    <button type="button" class="btn" data-ed-fs>Full screen</button>
-    <a class="btn" href="/sketch/scripts/{{ s.id }}/comments">Comments ({{ s.comments }})</a>
-    <span class="sp"></span>
-    <button type="button" class="btn primary" data-close>Close</button>
+    <a class="btn" href="/sketch/scripts/{{ s.id }}/export.fountain" download data-ed-flush data-ui="button" data-ui-kind="shared">Export</a>
+    <button type="button" class="btn" data-ed-fs data-ui="button" data-ui-kind="shared">Full screen</button>
+    <a class="btn" href="/sketch/scripts/{{ s.id }}/comments" data-ui="button" data-ui-kind="shared">Comments ({{ s.comments }})</a>
+    <span class="sp" data-ui="layout" data-ui-kind="shared"></span>
+    <button type="button" class="btn primary" data-close data-ui="button" data-ui-kind="shared" data-variant="primary">Close</button>
   </div>
 </div>

@@ -6,7 +6,7 @@
 .set-head h2 { flex: 1 1 10em; margin: 0; overflow-wrap: anywhere; }
 .set-total { font-weight: 600; }
 .set-list { list-style: none; margin: 8px 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.set-item { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px 10px; border: 1px solid currentColor; border-radius: 6px; min-width: 0; }
+.set-item { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px 10px; border: var(--border-width) var(--border-style) currentColor; border-radius: var(--radius-lg); min-width: 0; }
 .set-item[draggable="true"] { cursor: grab; }
 .set-item.dragging { opacity: .4; }
 .set-item .st { flex: 1 1 12em; min-width: 0; overflow-wrap: anywhere; }
@@ -15,5 +15,5 @@
 .set-add .field { flex: 1 1 14em; min-width: 0; }
 .set-pick { max-height: 14em; overflow: auto; }
 .set-item .short { flex: 0 1 12em; min-width: 8em; font-style: normal; }
-.set-item .short::placeholder { color: var(--m-muted); font-style: italic; opacity: 1; }
+.set-item .short::placeholder { color: var(--color-muted); font-style: italic; opacity: 1; }
 .set-slot { display: inline-flex; gap: 6px; align-items: center; }

@@ -1,0 +1,6 @@
+{
+  "name": "minimal",
+  "label": "Minimal",
+  "description": "White page, black text, hairlines and one blue. Follows the system dark mode.",
+  "dark": true
+}

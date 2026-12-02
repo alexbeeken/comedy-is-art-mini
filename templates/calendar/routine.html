@@ -2,17 +2,17 @@
 {% block head %}<link rel="stylesheet" href="{{ page.asset("css/calendar.css") }}">{% endblock %}
 {% block scripts %}<script defer src="{{ page.asset("js/calendar.js") }}"></script>{% endblock %}
 {% block content %}
-<div class="calhead">
-  <h1 class="dt">Weekly routine</h1>
-  <span class="meta"><a href="/calendar">‹ Calendar</a></span>
+<div class="calhead" data-ui="layout" data-ui-kind="shared">
+  <h1 class="dt" data-ui="page-header" data-ui-kind="region">Weekly routine</h1>
+  <span class="meta" data-ui="back-link" data-ui-kind="shared"><a href="/calendar" data-ui="link" data-ui-kind="shared">‹ Calendar</a></span>
 </div>
-<p class="kicker">Routine items show on the calendar as planned items on their weekday, from today forward.</p>
-<div class="routine">
+<p class="kicker" data-ui="kicker" data-ui-kind="shared">Routine items show on the calendar as planned items on their weekday, from today forward.</p>
+<div class="routine" data-ui="routine-list" data-ui-kind="unique">
   {% for f in rows %}
   {% include "calendar/routine_form.html" %}
   {% endfor %}
   {% let f = new_row %}
-  <h5 class="sec">Add an item</h5>
+  <h5 class="sec" data-ui="section-heading" data-ui-kind="shared">Add an item</h5>
   {% include "calendar/routine_form.html" %}
 </div>
 {% endblock %}

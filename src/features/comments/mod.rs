@@ -15,7 +15,7 @@ use crate::core::auth::{access, GuestCtx, GuestKind, Owner, Viewer};
 use crate::core::error::{ApiError, ApiResult, PageError, PageResult};
 use crate::core::fountain::{self, ElementKind, RenderOpts};
 use crate::core::limits;
-use crate::core::page::{render, Mode, Page};
+use crate::core::page::{render, Page};
 use crate::core::time;
 use crate::features::guests::{code_snapshot, day_of, drop_orphan_snapshots};
 
@@ -119,7 +119,7 @@ async fn g_scripts_id_comment(
             .map(|t| t.with_timezone(&Local).format("%m-%d-%y").to_string())
             .unwrap_or_default();
         Ok(GuestTpl {
-            page: Page::new(Mode::default()).at("", "Comment"),
+            page: Page::guest(&state, "Comment"),
             script_id: id,
             code_id: g.code_id,
             title,
