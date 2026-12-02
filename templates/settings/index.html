@@ -30,6 +30,23 @@
   <p class="meta" data-ui="meta" data-ui-kind="shared">Sign out everywhere ends every owner session, this one included. Guest codes are not affected.</p>
 </section>
 
+<section class="setting" aria-labelledby="backups-h" data-ui="section" data-ui-kind="shared">
+  <h2 class="sec" id="backups-h" data-ui="section-heading" data-ui-kind="shared">Backups</h2>
+  {% if let Some(b) = backups %}
+  {% if let Some(w) = b.warning %}<p class="banner" role="alert" data-ui="banner" data-ui-kind="shared" data-variant="error">{{ w }}</p>{% endif %}
+  {% if b.snapshots.is_empty() %}<p data-ui="paragraph" data-ui-kind="shared">No backups yet.</p>{% else %}
+  <ul class="backups" data-ui="backup-list" data-ui-kind="unique">
+    {% for s in b.snapshots %}
+    <li data-ui="backup-row" data-ui-kind="unique" data-state="{% if s.good %}ok{% else %}bad{% endif %}"><span class="mark" aria-hidden="true" data-ui="backup-mark" data-ui-kind="unique" data-state="{% if s.good %}ok{% else %}bad{% endif %}">{% if s.good %}✓{% else %}✗{% endif %}</span><b data-ui="backup-day" data-ui-kind="unique">{{ s.day }}</b><span data-ui="backup-status" data-ui-kind="unique">{{ s.status }}</span><span class="meta" data-ui="meta" data-ui-kind="shared">{{ s.size }}</span></li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  <p class="meta" data-ui="meta" data-ui-kind="shared">Last checked {{ b.checked }}. One backup a day; each one is re-checked every night, and old ones are removed only after a new one passes.</p>
+  {% else %}
+  <p class="meta" data-ui="meta" data-ui-kind="shared">The backup script has not run on this server. docs/INSTALL.md explains how to turn it on.</p>
+  {% endif %}
+</section>
+
 <section class="setting" aria-labelledby="theme-h" data-ui="section" data-ui-kind="shared">
   <h2 class="sec" id="theme-h" data-ui="section-heading" data-ui-kind="shared">Theme</h2>
   <ul class="themes" data-ui="theme-list" data-ui-kind="unique">

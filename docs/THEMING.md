@@ -58,6 +58,7 @@ Every token below is defined by Minimal in its light block, so a theme that sets
 | `--color-sticky-meta` | Small text on stickies | `#4A4A4A` / `#D6D6D6` |
 | `--color-cut` | Struck words in cut mode | `#767676` / `#8C8C8C` |
 | `--color-danger` | Destructive confirm buttons, form errors | `#B00020` / `#FF8A99` |
+| `--color-ok` | The tick beside a verified backup | `#1B7F4B` / `#7DD9A6` |
 | `--color-shadow` | Colour used by the shadow tokens | `rgba(0, 0, 0, 0.18)` / `rgba(0, 0, 0, 0.6)` |
 | `--color-scrim` | Modal backdrop | `transparent` / `rgba(0, 0, 0, 0.72)` |
 | `--color-focus-standup` | Stand-up focus in the timer, calendar and charts | `#FFDB00` |
@@ -199,7 +200,7 @@ The owner nav, top to bottom: `nav-list` holds Home and the shared pages (`nav-l
 |---|---|---|---|---|---|
 | `back-link` | shared | The line holding a "Back to ..." link. | routine, owner comments, portfolio reader, ideas, tape view |  |  |
 | `badge` | shared | Round count or day badge on a sticky or set row (on sketch script cards: the number of days the script text was edited). | sets, sketch board |  |  |
-| `banner` | shared | Highlighted notice band. | setup, sign-in, home (backup warning), cowriter comments, script editor, tech view | error |  |
+| `banner` | shared | Highlighted notice band. | setup, sign-in, home and settings (backup warning), cowriter comments, script editor, tech view | error |  |
 | `board` | shared | A kanban board. | stand-up board, sketch board | standup, sketch |  |
 | `board-column` | shared | A board column. | stand-up board, sketch board | the column key: observation, joke, tightened, done, ideas, legs, drafts, ready | over (drag target) |
 | `board-column-count` | shared | Count in a column heading. | stand-up board, sketch board |  |  |
@@ -418,6 +419,11 @@ The owner nav, top to bottom: `nav-list` holds Home and the shared pages (`nav-l
 | `task-title` | unique | Task name. | home |  |  |
 | `tech-cues` | unique | Cues on the current page. | tech view |  |  |
 | `tech-view` | unique | Tech view pager. | tech view |  |  |
+| `backup-list` | unique | Backups the server holds. | settings |  |  |
+| `backup-row` | unique | One backup. | settings |  | ok, bad |
+| `backup-mark` | unique | Tick or cross in front of a backup. | settings |  | ok, bad |
+| `backup-day` | unique | The day a backup was taken. | settings |  |  |
+| `backup-status` | unique | Verified, Corrupted or Rejected. | settings |  |  |
 | `theme-list` | unique | Installed themes. | settings |  |  |
 | `theme-name` | unique | Theme label. | settings |  |  |
 | `theme-option` | unique | One theme. | settings |  | current |

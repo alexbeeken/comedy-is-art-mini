@@ -30,6 +30,8 @@ struct SettingsTpl {
     page: Page,
     passkeys: Vec<PasskeyRow>,
     themes: Vec<ThemeInfo>,
+    /// What the backup script last reported; `None` when it is not installed.
+    backups: Option<crate::core::backup_status::Report>,
 }
 
 async fn settings(_: Owner, State(state): State<AppState>, page: Page) -> PageResult {
@@ -38,6 +40,7 @@ async fn settings(_: Owner, State(state): State<AppState>, page: Page) -> PageRe
         page: page.at("/settings", "Settings"),
         passkeys,
         themes: theme::list(),
+        backups: crate::core::backup_status::report(&state.config.data_dir, chrono::Utc::now()),
     })
 }
 

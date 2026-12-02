@@ -14,7 +14,8 @@
 #
 # Old snapshots are deleted only after a new one has passed, so a run of bad backups
 # can never replace the good ones. The result of each run goes to
-# <data dir>/backup-status, which the app reads to warn on its Home page.
+# <data dir>/backup-status and <data dir>/backup-list, which the app reads to warn on
+# its Home page and to list the snapshots in Settings.
 #
 # Needs the sqlite3 command (apt install sqlite3).
 #
@@ -87,6 +88,21 @@ write_status() {
 	chown "$RUN_AS:$RUN_AS" "$tmp"
 	chmod 0600 "$tmp"
 	mv -f "$tmp" "$STATUS"
+
+	# One line per file for the list in Settings: state, name, modified (Unix time), bytes.
+	local f state
+	tmp=$DATA/backup-list.tmp
+	for f in $(ls -1 "$DIR"/comedy-????-??-??.db "$DIR"/*.corrupt "$DIR"/rejected-*.db 2>/dev/null | sort -r); do
+		case $f in
+			*.corrupt) state=corrupt ;;
+			*/rejected-*) state=rejected ;;
+			*) state=ok ;;
+		esac
+		printf '%s\t%s\t%s\t%s\n' "$state" "$(basename "$f")" "$(stat -c %Y "$f")" "$(stat -c %s "$f")"
+	done >"$tmp"
+	chown "$RUN_AS:$RUN_AS" "$tmp"
+	chmod 0600 "$tmp"
+	mv -f "$tmp" "$DATA/backup-list"
 }
 
 finish() {
