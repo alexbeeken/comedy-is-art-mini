@@ -1,6 +1,6 @@
 # Theming
 
-Every page of the app can be restyled by a **theme**: a folder under `themes/` with a stylesheet of token values and, if it wants, rules on `data-ui` selectors and a few images or fonts. Exactly one theme is active for the whole install, guests and the sign-in page included. The look the app shipped with is the theme **Minimal** (`themes/minimal/`).
+Every page of the app can be restyled by a **theme**: a folder under `themes/` with a stylesheet of token values and, if it wants, rules on `data-ui` selectors and a few images or fonts. Exactly one theme is active for the whole install, guests and the sign-in page included. The look the app shipped with is the theme **Minimal** (`themes/minimal/`); **Notebook** (`themes/notebook/`, light only) is a fully decorated example that uses most of what this file describes.
 
 You do not need to read the templates to write a theme. This file lists every token (section 2) and every tagged element (section 4).
 
@@ -117,7 +117,7 @@ Every token below is defined by Minimal in its light block, so a theme that sets
 
 ### Images
 
-Use `url(assets/<file>)` (resolved against `/theme/theme.css`) or `none`.
+Use `url(/theme/assets/<file>)` or `none`. The path must be absolute: a relative `url()` inside a custom property is resolved against the stylesheet that uses the property (structure CSS under `/static/css/`), not the one that sets it, so `url(assets/x.svg)` in a token asks for `/static/css/assets/x.svg`. Plain rules written in `theme.css` itself (`background: url(assets/x.svg)`, `@font-face`) may stay relative. `tests/theming.rs` checks both.
 
 | Token | Controls | Minimal |
 |---|---|---|
@@ -140,10 +140,21 @@ The `--deco-*` slots are `content` values, so an image there is inline by defaul
    `dark` says whether the theme defines a dark palette. With `false`, put only a light `:root` block in `theme.css`: the app never assumes dark tokens exist, so your light palette shows even when the system is dark. Set `color-scheme: light` in that block so form controls match.
 3. In `theme.css`, set every token in section 2. The structure CSS reads all of them and a missing one falls back to the CSS initial value (often transparent or zero), so start from Minimal's full list and change values.
 4. Restyle anything further with `data-ui` selectors (section 4). Your rules load last; for rules the structure CSS writes with two classes, match its specificity, for example `[data-ui="button"][data-variant~="primary"]`.
-5. Put fonts and images in `assets/` (`.woff2`, `.svg`, `.png`, `.webp`) and reference them relatively: `src: url(assets/hand.woff2)`, `--page-image: url(assets/paper.webp)`.
-6. Build: themes are embedded in the binary. `cargo test` checks that the package is complete. Pick it in Settings.
+5. Put fonts and images in `assets/` (`.woff2`, `.svg`, `.png`, `.webp`) and reference them: relatively in rules (`src: url(assets/hand.woff2)`), absolutely in token values (`--page-image: url(/theme/assets/paper.webp)`).
+6. Build: themes are embedded in the binary. `build.rs` makes cargo rebuild when anything under `themes/` is added, removed or edited, so a new theme folder needs no other change. `cargo test` checks that the package is complete and that every `url()` names one of its assets. Pick it in Settings.
 
 Keep it light: the app runs on a Raspberry Pi Zero. Prefer SVG and a single WOFF2 subset over large images.
+
+### Things that bite
+
+- Two-class structure rules win over one attribute selector. Scope your rules (`[data-theme="<name>"] [data-ui="..."]`) or match the structure's specificity. Board stickies in scripts and pitches get their blue from `.sk .sticky`; `[data-ui="sticky"][data-variant~="pitch"]` alone does not beat it.
+- The print page and the stage view use some shared tags too (`site`, `script-page`, `script-line`, `script-cue-label`, `link`). Exclude them, for example `[data-ui="script-page"]:not([data-variant~="print"])`, or your look leaks onto the printed script.
+- `rotate`, `transform`, `filter` or `contain` on the nav or `timer-slot` make that element the containing block of the timer panel (`position: fixed`), which then opens inside it. Decorate them without those properties.
+- `--sticky-rotate` also applies to the sticky being dragged (`[data-state~="dragging"]`); set it back to `0deg` there if you rotate stickies.
+- `--deco-*` images are inline replaced content at the SVG's own `width`/`height`; size them in the SVG file and place them on the pseudo-element (`display`, `margin`, `vertical-align`).
+- Segmented options, line types and timer focus buttons have only `aria-pressed`, no `data-state`.
+- The error page (`[data-ui="site"][data-variant~="error"]`) has no `app` wrapper: its `main` sits directly in the body.
+- Minimal's light `--color-scrim` is `transparent`; set a real one.
 
 ## 4. Registry
 

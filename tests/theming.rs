@@ -373,6 +373,72 @@ fn theme_packages_are_complete() {
     assert!(theme::list().iter().any(|t| t.name == "minimal" && t.dark));
 }
 
+/// Every `url(...)` in a theme's CSS points at a file in its own `assets/`. A relative
+/// `url()` inside a custom property resolves against the stylesheet that *uses* the
+/// property (structure CSS under /static/css/), so token values must be absolute
+/// (`/theme/assets/x`); plain rules in theme.css may use `assets/x`.
+#[test]
+fn theme_urls_point_at_their_own_assets() {
+    for dir in fs::read_dir(Path::new(ROOT).join("themes")).unwrap() {
+        let dir = dir.unwrap().path();
+        let name = dir.file_name().unwrap().to_str().unwrap().to_string();
+        let raw = read(&dir.join("theme.css"));
+        let mut css = String::new();
+        let mut rest = raw.as_str();
+        while let Some(i) = rest.find("/*") {
+            css.push_str(&rest[..i]);
+            rest = rest[i..].split_once("*/").map_or("", |(_, r)| r);
+        }
+        css.push_str(rest);
+        for decl in css.split([';', '{', '}']) {
+            let mut rest = decl;
+            while let Some(i) = rest.find("url(") {
+                let after = &rest[i + 4..];
+                let end = after.find(')').expect("closed url(");
+                let url = after[..end].trim().trim_matches(['"', '\'']);
+                rest = &after[end..];
+                let is_token = decl.trim_start().starts_with("--");
+                let file = if let Some(f) = url.strip_prefix("/theme/assets/") {
+                    f
+                } else if let Some(f) = url.strip_prefix("assets/") {
+                    assert!(
+                        !is_token,
+                        "{name}: token {decl:?} needs url(/theme/assets/...)"
+                    );
+                    f
+                } else {
+                    panic!("{name}: {url:?} is not a theme asset");
+                };
+                assert!(
+                    dir.join("assets").join(file).is_file(),
+                    "{name}: {url} does not exist"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn notebook_is_a_light_only_theme() {
+    let nb = theme::list()
+        .into_iter()
+        .find(|t| t.name == "notebook")
+        .expect("notebook is built in");
+    assert!(!nb.dark);
+    let css = read(&Path::new(ROOT).join("themes/notebook/theme.css"));
+    assert!(!css.contains("prefers-color-scheme"), "no dark palette");
+    // It defines every documented token in its one light block.
+    let (defined, _) = props(&css);
+    let missing: Vec<_> = documented_tokens().difference(&defined).cloned().collect();
+    assert!(missing.is_empty(), "notebook misses tokens: {missing:?}");
+    // Fonts and drawings stay small (it runs on a Pi Zero).
+    let total: u64 = fs::read_dir(Path::new(ROOT).join("themes/notebook/assets"))
+        .unwrap()
+        .map(|e| e.unwrap().metadata().unwrap().len())
+        .sum();
+    assert!(total < 300 * 1024, "notebook assets are {total} bytes");
+}
+
 // ------------------------------------------------------------------ selection and serving
 
 #[tokio::test]
