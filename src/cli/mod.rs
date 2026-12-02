@@ -55,7 +55,10 @@ pub fn serve(config: Config) -> CliResult {
         let state = AppState::new(db, config);
         app::startup(&state);
         let listener = tokio::net::TcpListener::bind(&bind).await?;
-        println!("Comedy is Art listening on http://{bind}");
+        println!(
+            "Comedy is Art listening on http://{bind}, public URL {}/",
+            state.config.public_url
+        );
         axum::serve(
             listener,
             app::router(state).into_make_service_with_connect_info::<SocketAddr>(),

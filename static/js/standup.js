@@ -2,7 +2,6 @@
 (function () {
   'use strict';
 
-  var API = '/api/standup/stickies/';
   var boardCtl = null;
 
   var ui = CIA.ui;
@@ -66,7 +65,7 @@
       var text = input.value.trim();
       if (!text) { return; }
       err.textContent = '';
-      CIA.api('POST', API.slice(0, -1), { kind: kind, text: text }).then(function (s) {
+      CIA.api('POST', '/api/standup/stickies', { kind: kind, text: text }).then(function (s) {
         var b = ui(el('button', 'sticky'), 'sticky', 'shared', s.kind);
         b.type = 'button';
         b.dataset.id = s.id;
@@ -90,11 +89,11 @@
       actions: [{
         label: 'Archive',
         run: function (s) {
-          CIA.api('POST', API + s.dataset.id + '/archive').then(function () { removeSticky(s.dataset.id); }).catch(fail);
+          CIA.api('POST', '/api/standup/stickies/' + s.dataset.id + '/archive').then(function () { removeSticky(s.dataset.id); }).catch(fail);
         }
       }],
       onMove: function (id, col, beforeId) {
-        return CIA.api('POST', API + id + '/move', { col: col, before_id: beforeId ? Number(beforeId) : null });
+        return CIA.api('POST', '/api/standup/stickies/' + id + '/move', { col: col, before_id: beforeId ? Number(beforeId) : null });
       }
     });
     function open(s) { CIA.openModal('/standup/stickies/' + s.dataset.id + '/modal').catch(fail); }
@@ -122,7 +121,7 @@
     var autosave = CIA.autosave(function () {
       var t = current().trim();
       if (gone || !t) { return Promise.resolve(); }
-      return CIA.api('PUT', API + id + '/text', { text: t });
+      return CIA.api('PUT', '/api/standup/stickies/' + id + '/text', { text: t });
     });
 
     function finish(extra) {
@@ -131,7 +130,7 @@
     $('m-close').addEventListener('click', function () { finish().catch(fail); });
     $('m-archive').addEventListener('click', function () {
       gone = true;
-      CIA.api('POST', API + id + '/archive').then(function () {
+      CIA.api('POST', '/api/standup/stickies/' + id + '/archive').then(function () {
         removeSticky(id);
         CIA.closeModal();
       }).catch(function (e) { gone = false; fail(e); });
@@ -219,7 +218,7 @@
     });
     $('m-move').addEventListener('click', function () {
       finish(function () {
-        return CIA.api('POST', API + id + '/move', { col: 'tightened', before_id: null }).then(function () {
+        return CIA.api('POST', '/api/standup/stickies/' + id + '/move', { col: 'tightened', before_id: null }).then(function () {
           var col = document.querySelector('.col[data-col="tightened"]');
           stickies(id).forEach(function (s) { if (col && s.closest('.col')) { col.appendChild(s); } });
           if (boardCtl) { boardCtl.refresh(); }

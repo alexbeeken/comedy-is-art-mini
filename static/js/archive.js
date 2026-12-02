@@ -76,7 +76,7 @@
     }, 200);
   });
 
-  function url(row) { return '/api/archive/' + row.dataset.kind + '/' + row.dataset.id; }
+  function rowPath(row) { return row.dataset.kind + '/' + row.dataset.id; }
 
   list.addEventListener('click', function (ev) {
     var t = ev.target.closest('button');
@@ -84,7 +84,7 @@
     if (!row) { return; }
     var ra = row.querySelector('.ra');
     if (t.hasAttribute('data-restore')) {
-      CIA.api('POST', url(row) + '/restore')
+      CIA.api('POST', '/api/archive/' + rowPath(row) + '/restore')
         .then(function () { removeRow(row); msg('Restored.'); })
         .catch(function (e) { msg(e.message); });
     } else if (t.hasAttribute('data-delete')) {
@@ -93,7 +93,7 @@
     } else if (t.hasAttribute('data-no')) {
       ra.replaceChildren.apply(ra, actions());
     } else if (t.hasAttribute('data-yes')) {
-      CIA.api('DELETE', url(row))
+      CIA.api('DELETE', '/api/archive/' + rowPath(row))
         .then(function () { removeRow(row); msg('Deleted.'); })
         .catch(function (e) { msg(e.message); });
     }

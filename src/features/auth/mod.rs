@@ -220,8 +220,9 @@ pub fn startup(state: &AppState) {
     }
     let code = state.auth.issue_setup_code(SETUP_CODE_TTL);
     println!(
-        "Setup code: {} (valid 15 minutes)",
-        format_setup_code(&code)
+        "Setup code: {} (valid 15 minutes). Enter it at {}/setup",
+        format_setup_code(&code),
+        state.config.public_url
     );
 }
 

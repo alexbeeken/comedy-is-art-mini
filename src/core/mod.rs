@@ -2,6 +2,7 @@
 
 pub mod activity;
 pub mod auth;
+pub mod base;
 pub mod db;
 pub mod error;
 pub mod fountain;

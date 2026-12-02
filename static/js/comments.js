@@ -198,7 +198,7 @@
     ask('reset', 'Discard everything you have written and start over?');
   });
   $('cw-cancel').addEventListener('click', function () {
-    if (!state.comments.length && !state.name) { window.location.href = '/g'; return; }
+    if (!state.comments.length && !state.name) { window.location.href = window.CIA.url('/g'); return; }
     ask('cancel', 'Leave without sending? Your comments will be lost.');
   });
   $('cw-no').addEventListener('click', closeAsk);
@@ -206,7 +206,7 @@
     var what = pending;
     closeAsk();
     clearAll();
-    if (what === 'cancel') { window.location.href = '/g'; }
+    if (what === 'cancel') { window.location.href = window.CIA.url('/g'); }
     else { msg.textContent = 'Cleared. You can start again.'; $('cw-sent').hidden = true; }
   });
 

@@ -36,7 +36,7 @@ jobs:
           mkdir "$name"
           cp "target/${{ matrix.target }}/release/comedy" "$name/"
           cp deploy/comedy.service deploy/backup.service deploy/backup.timer \
-             deploy/Caddyfile.example deploy/env.example LICENSE "$name/"
+             deploy/Caddyfile.example deploy/nginx-subpath.example deploy/env.example LICENSE "$name/"
           tar czf "$name.tar.gz" "$name"
       - uses: actions/upload-artifact@v4
         with:

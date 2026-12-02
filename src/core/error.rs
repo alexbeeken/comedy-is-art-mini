@@ -121,7 +121,8 @@ impl ErrorPage {
         format!(
             "<!doctype html><html lang=\"en\" data-theme=\"{name}\"><head><meta charset=\"utf-8\">\
              <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\
-             <title>{title}</title><link rel=\"stylesheet\" href=\"{css}\">\
+             <title>{title}</title><link rel=\"icon\" type=\"image/svg+xml\" href=\"{icon}\">\
+             <link rel=\"stylesheet\" href=\"{css}\">\
              <link rel=\"stylesheet\" href=\"{theme_css}\"></head>\
              <body data-ui=\"site\" data-ui-kind=\"region\" data-variant=\"error\">\
              <main class=\"post\" data-ui=\"main\" data-ui-kind=\"region\">\
@@ -130,6 +131,7 @@ impl ErrorPage {
              <p data-ui=\"paragraph\" data-ui-kind=\"shared\"><a href=\"/\" data-ui=\"link\" data-ui-kind=\"shared\">Home</a></p>\
              </main></body></html>",
             name = theme.name,
+            icon = crate::core::page::asset("favicon.svg"),
             css = crate::core::page::asset("css/base.css"),
             theme_css = theme.css_url(),
             msg = escape(&self.message),

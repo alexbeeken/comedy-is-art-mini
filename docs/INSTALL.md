@@ -89,6 +89,45 @@ systemctl restart comedy
 
 Now only Caddy can reach the app. Open `https://your.domain`, sign in with the long code, and add a passkey from Settings. Do not skip the `COMEDY_PUBLIC_URL` change: it makes cookies `Secure` and sets the passkey domain.
 
+## Alternative: under a path on a host you already serve
+
+If you already run nginx for a domain with other apps on it, the app can live under a
+path such as `https://example.org/writing/` instead of having its own domain. Skip
+Caddy (step 5). Then:
+
+1. Add the two `location` blocks from `nginx-subpath.example` to the existing
+   `server { ... }` block for `example.org` (the one with the TLS certificate), with
+   your path in place of `/writing`. nginx strips the path before passing requests on
+   and forwards `Host`, `X-Forwarded-For` and `X-Forwarded-Proto`.
+
+   ```sh
+   nano /etc/nginx/sites-enabled/example.org   # paste the blocks inside server { }
+   nginx -t && systemctl reload nginx
+   ```
+
+2. Give the app the full public URL, path included, without a trailing slash:
+
+   ```sh
+   nano /etc/comedy/env
+   #   COMEDY_BIND=127.0.0.1:8087
+   #   COMEDY_PUBLIC_URL=https://example.org/writing
+   systemctl restart comedy
+   ```
+
+   The app reads the path from `COMEDY_PUBLIC_URL` and puts it in front of every link,
+   redirect and stylesheet URL it sends, and scopes its cookies to `Path=/writing/` so
+   the other apps on the host never see them. The path may only use letters, digits,
+   `.`, `_` and `-` per segment; anything else stops the app at startup with an error.
+   On first start the setup code line in the journal ends with the full setup address
+   (`.../writing/setup`).
+
+3. Open `https://example.org/writing/` and sign in. Passkeys belong to the host
+   (`example.org`), so another app on the same host that also uses passkeys shares
+   that domain with this one; that is fine, each app only accepts its own.
+
+Keep the `location` path and the path in `COMEDY_PUBLIC_URL` the same. If they differ,
+pages load without styles and links go to the wrong place.
+
 ## Updating
 
 ```sh
