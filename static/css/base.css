@@ -68,6 +68,8 @@ button.sticky:hover { box-shadow: inset 0 0 0 2px var(--color-ink); }
 .sticky[data-variant~="joke"] { background-color: var(--sticky-joke); }
 .sticky[data-variant~="pitch"] { background-color: var(--sticky-pitch); }
 .sticky[data-variant~="script"] { background-color: var(--sticky-script); }
+/* stickies keep one size: long text is cut after four lines with an ellipsis; opening it shows the rest */
+.sticky > [data-ui="sticky-text"] { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden; overflow-wrap: anywhere; min-height: 5.2em; }
 .sticky small { font-size: 0.7rem; color: var(--color-sticky-meta); font-variant-numeric: tabular-nums; }
 .badge { position: absolute; top: -8px; right: -8px; background: var(--color-ink); color: var(--color-on-ink); font-size: 0.68rem; font-weight: 700; padding: 1px 8px; border-radius: var(--radius-pill); font-variant-numeric: tabular-nums; }
 .bscroll { overflow-x: auto; }

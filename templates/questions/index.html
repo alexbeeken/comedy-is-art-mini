@@ -7,7 +7,7 @@
 {% match question %}
 {% when Some with (q) %}
 <h1 class="qtext" id="q-text" data-id="{{ q.id }}" data-ui="question-prompt" data-ui-kind="unique">{{ q.text }}</h1>
-<textarea class="field" id="q-answer" maxlength="255" data-max="255" placeholder="Write whatever comes up…" aria-label="Your answer" data-ui="field" data-ui-kind="shared"></textarea>
+<textarea class="field" id="q-answer" maxlength="1000" data-max="1000" placeholder="Write whatever comes up…" aria-label="Your answer" data-ui="field" data-ui-kind="shared"></textarea>
 <div class="ctl" id="q-ctl" data-ui="layout" data-ui-kind="shared">
   <button type="button" class="btn" data-save="observation" data-ui="button" data-ui-kind="shared">Save as observation (stand-up)</button>
   <button type="button" class="btn" data-save="idea" data-ui="button" data-ui-kind="shared">Save as idea (sketch)</button>

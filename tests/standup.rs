@@ -56,19 +56,19 @@ async fn create_both_kinds_and_validate() {
         422
     );
     assert_eq!(
-        post(json!({"kind": "joke", "text": "x".repeat(501)}))
+        post(json!({"kind": "joke", "text": "x".repeat(1001)}))
             .await
             .status,
         422
     );
     assert_eq!(
-        post(json!({"kind": "observation", "text": "x".repeat(256)}))
+        post(json!({"kind": "observation", "text": "x".repeat(1001)}))
             .await
             .status,
         422
     );
     assert_eq!(
-        post(json!({"kind": "observation", "text": "x".repeat(255)}))
+        post(json!({"kind": "observation", "text": "x".repeat(1000)}))
             .await
             .status,
         200
@@ -134,16 +134,13 @@ async fn column_limits_on_text() {
         )
         .await
     };
-    // 500 allowed from Joke on, 501 not
-    assert_eq!(put(id, "x".repeat(500)).await.status, 200);
-    assert_eq!(put(id, "x".repeat(501)).await.status, 422);
+    // 1,000 allowed in every column, 1,001 not
+    assert_eq!(put(id, "x".repeat(1000)).await.status, 200);
+    assert_eq!(put(id, "x".repeat(1001)).await.status, 422);
     assert_eq!(put(id, "  ".into()).await.status, 422);
-    // moved back to Observation: keeps long text, may shrink, may not grow
     assert_eq!(mv(&c, id, "observation", None).await, 200);
-    assert_eq!(put(id, "x".repeat(400)).await.status, 200);
-    assert_eq!(put(id, "x".repeat(450)).await.status, 422);
-    assert_eq!(put(id, "x".repeat(255)).await.status, 200);
-    assert_eq!(put(id, "x".repeat(256)).await.status, 422);
+    assert_eq!(put(id, "x".repeat(1000)).await.status, 200);
+    assert_eq!(put(id, "x".repeat(1001)).await.status, 422);
     assert_eq!(put(9999, "x".into()).await.status, 404);
 }
 
@@ -327,11 +324,11 @@ async fn ideas_wall_takes_all_three_types() {
 }
 
 #[tokio::test]
-async fn jokes_may_run_to_500_on_the_wall() {
+async fn notes_may_run_to_1000_on_the_wall() {
     let app = TestApp::new();
     let c = app.owner();
-    let long = "a".repeat(400);
-    for (kind, ok) in [("joke", 200), ("observation", 422)] {
+    let long = "a".repeat(1000);
+    for (kind, ok) in [("joke", 200), ("observation", 200)] {
         let r = c
             .api(
                 Method::POST,

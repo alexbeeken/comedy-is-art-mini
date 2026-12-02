@@ -254,7 +254,7 @@ Sets: ordered sets of tightened jokes with running time. Each joke has an option
 
 ## 8. Text limits
 
-Enforce in three places: `maxlength`/`CIA.counter` in the browser, validation in the handler (422), `CHECK` in the schema. Question 255, answer 255, observation/idea sticky 255, joke 500, pitch 255, cue 255, comment 255, script 100,000 (no counter shown). Use `core::limits` constants.
+Enforce in three places: `maxlength`/`CIA.counter` in the browser, validation in the handler (422), `CHECK` in the schema. Question 255, answer 1000, observation and joke stickies 1000, pitch 255, cue 255, comment 1000, script 100,000 (no counter shown). Use `core::limits` constants.
 
 ## 9. Testing and definition of done
 
