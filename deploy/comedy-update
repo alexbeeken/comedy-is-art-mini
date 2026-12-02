@@ -1,0 +1,149 @@
+#!/bin/bash
+# comedy-update: install the newest published build if this machine does not have it.
+#
+# Run as root, normally by comedy-update.timer. Each run:
+#   1. reads SHA256SUMS from the release named by COMEDY_UPDATE_CHANNEL;
+#   2. stops there if that build is already installed (or already failed here);
+#   3. downloads the build, checks it against SHA256SUMS, backs up the database;
+#   4. swaps the binary, restarts the service and waits for /healthz;
+#   5. if the app does not come up, puts the old binary and the backup back.
+#
+# Optional settings, in /etc/comedy/update.env (KEY=value lines):
+#   COMEDY_UPDATE_REPO      GitHub owner/name       (default alexbeeken/comedy-is-art-mini)
+#   COMEDY_UPDATE_CHANNEL   release tag to follow   (default main-latest)
+set -euo pipefail
+
+[ -r /etc/comedy/update.env ] && . /etc/comedy/update.env
+REPO=${COMEDY_UPDATE_REPO:-alexbeeken/comedy-is-art-mini}
+CHANNEL=${COMEDY_UPDATE_CHANNEL:-main-latest}
+
+BIN=/usr/local/bin/comedy
+SERVICE=comedy
+RUN_AS=comedy
+STATE=/var/lib/comedy-update
+BACKUPS=/var/backups/comedy
+KEEP=5                 # pre-update backups to keep
+WAIT=${COMEDY_UPDATE_WAIT:-60}     # seconds to wait for the app after a restart
+# COMEDY_UPDATE_BASE points the check somewhere else, for rehearsing an update.
+BASE=${COMEDY_UPDATE_BASE:-https://github.com/$REPO/releases/download/$CHANNEL}
+
+# The app's own settings: where the database is and where it listens.
+set -a
+. /etc/comedy/env
+set +a
+DATA=${COMEDY_DATA_DIR:?COMEDY_DATA_DIR is not set in /etc/comedy/env}
+BIND=${COMEDY_BIND:-127.0.0.1:8087}
+HEALTH=http://127.0.0.1:${BIND##*:}/healthz
+
+case $(uname -m) in
+	aarch64) TARGET=aarch64-unknown-linux-gnu ;;
+	armv7l) TARGET=armv7-unknown-linux-gnueabihf ;;
+	*) echo "comedy-update: no build for $(uname -m)" >&2; exit 1 ;;
+esac
+NAME=comedy-$TARGET
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+install -d -m 0755 "$STATE"
+
+# --- 1. What is published? -------------------------------------------------
+code=$(curl -sSL --max-time 60 -o "$work/SHA256SUMS" -w '%{http_code}' "$BASE/SHA256SUMS") || {
+	echo "could not reach $BASE; will try again next run"
+	exit 0
+}
+if [ "$code" = 404 ]; then
+	echo "no build published at $BASE yet"
+	exit 0
+elif [ "$code" != 200 ]; then
+	echo "got HTTP $code for SHA256SUMS; will try again next run"
+	exit 0
+fi
+want=$(awk -v f="$NAME.tar.gz" '$2 == f || $2 == "*" f { print $1 }' "$work/SHA256SUMS")
+if ! [[ $want =~ ^[0-9a-f]{64}$ ]]; then
+	echo "SHA256SUMS has no line for $NAME.tar.gz; will try again next run"
+	exit 0
+fi
+
+# --- 2. Do we have it? -----------------------------------------------------
+[ "$want" = "$(cat "$STATE/installed" 2>/dev/null || true)" ] && exit 0
+if [ "$want" = "$(cat "$STATE/failed" 2>/dev/null || true)" ]; then
+	# This exact build was tried and rolled back. Wait for a newer one.
+	exit 0
+fi
+
+# --- 3. Download, check, back up -------------------------------------------
+curl -fsSL --max-time 600 -o "$work/$NAME.tar.gz" "$BASE/$NAME.tar.gz" || {
+	echo "download failed; will try again next run"
+	exit 0
+}
+if ! (cd "$work" && echo "$want  $NAME.tar.gz" | sha256sum -c --quiet -); then
+	echo "download does not match SHA256SUMS (a release may be mid-upload); will try again next run"
+	exit 0
+fi
+# Take out only the two files we use, by name, so nothing else in the archive is written.
+tar -xzf "$work/$NAME.tar.gz" -C "$work" --no-same-owner "$NAME/comedy"
+tar -xzf "$work/$NAME.tar.gz" -C "$work" --no-same-owner "$NAME/VERSION" 2>/dev/null || true
+new=$work/$NAME/comedy
+if [ ! -f "$new" ] || [ -L "$new" ]; then
+	echo "comedy-update: the archive has no comedy binary" >&2
+	exit 1
+fi
+version=$(head -c 12 "$work/$NAME/VERSION" 2>/dev/null | tr -cd '0-9A-Za-z.-' || true)
+version=${version:-${want:0:12}}
+echo "new build $version found; installing"
+
+stamp=$(date +%Y%m%d-%H%M%S)
+backup=$BACKUPS/pre-update-$stamp-$version.db
+install -d -m 0700 "$BACKUPS"
+# The app user writes the snapshot inside its own data directory; root then files it.
+rm -f "$DATA/pre-update.tmp"
+runuser -u "$RUN_AS" -- env COMEDY_DATA_DIR="$DATA" "$BIN" backup "$DATA/pre-update.tmp" >/dev/null
+mv "$DATA/pre-update.tmp" "$backup"
+ls -1t "$BACKUPS"/pre-update-*.db | tail -n +$((KEEP + 1)) | xargs -r rm --
+
+# --- 4. Swap and restart ---------------------------------------------------
+healthy() {
+	local i
+	for ((i = 0; i < WAIT; i++)); do
+		if systemctl is-active --quiet "$SERVICE" \
+			&& curl -fsS --max-time 3 -o /dev/null "$HEALTH" 2>/dev/null; then
+			return 0
+		fi
+		sleep 1
+	done
+	return 1
+}
+
+cp -p "$BIN" "$BIN.prev"
+install -m 0755 "$new" "$BIN.new"
+mv -f "$BIN.new" "$BIN"
+systemctl restart "$SERVICE" || true
+
+if healthy; then
+	echo "$want" >"$STATE/installed"
+	rm -f "$STATE/failed"
+	echo "updated to $version (database backup: $backup)"
+	exit 0
+fi
+
+# --- 5. Roll back ----------------------------------------------------------
+echo "comedy-update: build $version did not come up within ${WAIT}s; rolling back" >&2
+journalctl -u "$SERVICE" -n 15 --no-pager >&2 || true
+systemctl stop "$SERVICE" || true
+mv -f "$BIN.prev" "$BIN"
+# The new build may have changed the database before failing, so the old binary gets
+# the snapshot taken just before the update. What the failed build left is kept aside.
+aside=$BACKUPS/failed-$stamp-$version
+install -d -m 0700 "$aside"
+for f in comedy.db comedy.db-wal comedy.db-shm; do
+	[ -e "$DATA/$f" ] && mv "$DATA/$f" "$aside/"
+done
+install -m 0600 -o "$RUN_AS" -g "$RUN_AS" "$backup" "$DATA/comedy.db"
+systemctl start "$SERVICE" || true
+echo "$want" >"$STATE/failed"
+if healthy; then
+	echo "comedy-update: rolled back; the previous build is running. Build $version will not be tried again." >&2
+else
+	echo "comedy-update: rolled back, but the app is still not answering. Check: journalctl -u $SERVICE" >&2
+fi
+exit 1
