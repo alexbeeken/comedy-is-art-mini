@@ -414,6 +414,7 @@ The owner nav, top to bottom: `nav-list` holds Home and the shared pages (`nav-l
 | `task` | unique | One of today's two tasks. | home |  | done |
 | `task-check` | unique | Its tick box. | home |  | done |
 | `task-detail` | unique | Progress text. | home |  |  |
+| `mascot` | unique | Picture of Junebug the cat, top right. | home |  |  |
 | `task-list` | unique | Today's tasks. | home |  |  |
 | `task-title` | unique | Task name. | home |  |  |
 | `tech-cues` | unique | Cues on the current page. | tech view |  |  |
