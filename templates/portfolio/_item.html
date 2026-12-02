@@ -1,0 +1,12 @@
+<li class="pf-item" data-id="{{ e.id }}" data-ui="portfolio-item" data-ui-kind="unique">
+    <div class="pf-main" data-ui="layout" data-ui-kind="shared">
+      <a class="pf-title" href="/sketch/portfolio/{{ e.id }}" data-ui="portfolio-title" data-ui-kind="unique">{{ e.title }}</a>
+      <small class="meta" data-ui="meta" data-ui-kind="shared">{% if !e.finalized.is_empty() %}{{ e.finalized }} · {% endif %}{{ e.pages_label }} · {{ e.days_label }}</small>
+    </div>
+    <div class="pf-actions" data-ui="layout" data-ui-kind="shared">
+      <button type="button" class="btn" data-modal="/sketch/scripts/{{ e.id }}/modal" data-ui="button" data-ui-kind="shared">Open</button>
+      <a class="btn" href="/sketch/scripts/{{ e.id }}/print" data-ui="button" data-ui-kind="shared">Print</a>
+      <a class="btn" href="/sketch/scripts/{{ e.id }}/export.fountain" data-ui="button" data-ui-kind="shared">Export</a>
+      <button type="button" class="btn" data-remove="{{ e.id }}" data-ui="button" data-ui-kind="shared">Remove from portfolio</button>
+    </div>
+  </li>

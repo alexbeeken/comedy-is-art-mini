@@ -43,8 +43,9 @@
     <p class="meta" data-ui="meta" data-ui-kind="shared">Scripts this cowriter can read and comment on. Lasts 1 day.</p>
     <div class="codes" id="g-scripts" data-ui="record-list" data-ui-kind="shared" data-variant="pick">
       {% for s in scripts %}
-      <div data-ui="record-row" data-ui-kind="shared"><label data-ui="checkbox-label" data-ui-kind="shared"><input type="checkbox" value="{{ s.id }}" data-ui="checkbox" data-ui-kind="shared"> {{ s.title }}</label><small data-ui="record-detail" data-ui-kind="shared">{{ s.stage }}</small></div>
+      {% include "guests/_pick.html" %}
       {% endfor %}
+      {%- let more = scripts_more.clone() %}{% include "_more.html" %}
     </div>
   </div>
 
@@ -65,10 +66,9 @@
 {% else %}
 <div class="codes" id="g-codes" data-ui="record-list" data-ui-kind="shared">
 {% for c in codes %}
-  <div data-id="{{ c.id }}" data-ui="record-row" data-ui-kind="shared"{% if !c.live %} data-state="ended"{% endif %}><span data-ui="record-title" data-ui-kind="shared"><b data-ui="record-label" data-ui-kind="shared">{{ c.kind }}</b> · {{ c.scope }}<small data-ui="record-detail" data-ui-kind="shared">{{ c.detail }}</small></span>
-    {% if c.live %}<button type="button" class="btn sm" data-revoke data-ui="button" data-ui-kind="shared" data-variant="small">Revoke</button>{% else %}<button type="button" class="btn sm" data-remove data-ui="button" data-ui-kind="shared" data-variant="small">Remove</button>{% endif %}
-  </div>
+  {% include "guests/_code.html" %}
 {% endfor %}
+{%- let more = codes_more.clone() %}{% include "_more.html" %}
 </div>
 {% endif %}
 </div>

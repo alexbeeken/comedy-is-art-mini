@@ -15,12 +15,17 @@
   var oc = $('oc-root');
   if (oc) {
     /* Each session shows its snapshot with every comment's range highlighted. */
-    Array.prototype.forEach.call(document.querySelectorAll('[data-snapshot]'), function (snap) {
-      var rows = snap.closest('details').querySelectorAll('[data-start]');
-      Array.prototype.forEach.call(rows, function (row) {
-        highlightIn(snap, { id: row.dataset.id, start: Number(row.dataset.start), end: Number(row.dataset.end) });
+    var marks = function (scope) {
+      Array.prototype.forEach.call(scope.querySelectorAll('[data-snapshot]'), function (snap) {
+        var rows = snap.closest('details').querySelectorAll('[data-start]');
+        Array.prototype.forEach.call(rows, function (row) {
+          highlightIn(snap, { id: row.dataset.id, start: Number(row.dataset.start), end: Number(row.dataset.end) });
+        });
       });
-    });
+    };
+    marks(document);
+    /* older sessions arrive through Show more */
+    document.addEventListener('cia:more-loaded', function (e) { e.detail.added.forEach(marks); });
     document.addEventListener('click', function (e) {
       var b = e.target.closest('[data-resolve], [data-delete]');
       if (!b) { return; }

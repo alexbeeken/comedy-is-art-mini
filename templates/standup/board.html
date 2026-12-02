@@ -6,10 +6,11 @@
   <h1 class="dt" data-ui="page-header" data-ui-kind="region">Board</h1>
   <div class="bscroll" data-ui="layout" data-ui-kind="shared"><div class="board" id="board" data-ui="board" data-ui-kind="shared" data-variant="standup">
     {% for c in columns %}
-    <div class="col" data-col="{{ c.key }}" data-ui="board-column" data-ui-kind="shared" data-variant="{{ c.key }}"><h5 data-ui="board-column-heading" data-ui-kind="shared">{{ c.label }} <span data-count data-ui="board-column-count" data-ui-kind="shared">{{ c.stickies.len() }}</span></h5>
+    <div class="col" data-col="{{ c.key }}"{% if c.unloaded > 0 %} data-unloaded="{{ c.unloaded }}"{% endif %} data-ui="board-column" data-ui-kind="shared" data-variant="{{ c.key }}"><h5 data-ui="board-column-heading" data-ui-kind="shared">{{ c.label }} <span data-count data-ui="board-column-count" data-ui-kind="shared">{{ c.total }}</span></h5>
       {% for s in c.stickies %}
-      <div class="sticky" data-id="{{ s.id }}" tabindex="0" role="button" data-ui="sticky" data-ui-kind="shared" data-variant="{{ s.kind|lower }}"><span class="st" data-ui="sticky-text" data-ui-kind="shared">{{ s.text }}</span><small class="bm" data-date="{{ s.date }}" data-ui="sticky-meta" data-ui-kind="shared">{{ s.date }} · {{ s.words }} words</small></div>
+      {% include "standup/_sticky.html" %}
       {% endfor %}
+      {%- let more = c.more.clone() %}{% include "_more.html" %}
     </div>
     {% endfor %}
   </div></div>

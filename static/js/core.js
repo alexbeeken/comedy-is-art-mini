@@ -11,7 +11,23 @@
  * CIA.closeModal()                 -> closes it; 'cia:modal-closed' fires on document
  * CIA.board(root, { onMove, actions, adjacent }) -> (actions: [{label, run(sticky)}] extra menu entries) drag and drop of .sticky[data-id] between .col[data-col],
  *                                     plus a "Move to" menu on each sticky; adjacent: true allows only the
- *                                     neighbouring column(s) as targets (the menu lists only those)
+ *                                     neighbouring column(s) as targets (the menu lists only those).
+ *                                     onMove(id, col, beforeId, place): beforeId is the next card in the
+ *                                     DOM; place = { before, after, top } says where it landed among the
+ *                                     cards that are loaded (columns may be partly loaded, see CIA.more):
+ *                                     before the next card, else after the previous one, else at the top.
+ *                                     "Move to" puts the card at the top of the target column.
+ *                                     A column's [data-count] is its true total: the cards in the DOM
+ *                                     plus data-unloaded (cards not loaded yet).
+ * CIA.more(button)                 -> loads the next page of a paged list (issue #85). Declarative:
+ *                                     <button data-more="/x/more?after=…"> (templates/_more.html) fetches
+ *                                     that HTML fragment and inserts its elements before the button;
+ *                                     a [data-more] button in the fragment replaces this one (none = the
+ *                                     end). Elements whose data-id is already in the list are skipped;
+ *                                     a details[data-day] that is already there gets the new entries
+ *                                     in its body. Fires 'cia:more-loaded' (detail.added) on the list.
+ * CIA.moreButton(path, render)     -> the same button for a JSON list: CIA.api('GET', path) must return
+ *                                     { items, next }; render(item) makes each element. null when !path.
  * CIA.autosave(fn, ms = 3000)      -> debounced saver; call it after each change; .flush() saves now
  * CIA.counter(input, max)          -> "n / max" near the limit, enforces maxlength
  * CIA.fmtDay('2026-12-01')         -> '12-01-26'
@@ -31,6 +47,7 @@
  *   <i data-w="62">                 sets style.width to 62% (CSP forbids style="" attributes)
  *   [data-reveal] inside [data-row] toggles .open on the row (row actions hidden until clicked)
  *   input/textarea[data-max]        gets CIA.counter(el, data-max)
+ *   <button data-more="/x/more?…">  Show more: CIA.more appends the next page of the list
  */
 (function () {
   'use strict';
@@ -200,11 +217,19 @@
       return h ? (h.firstChild && h.firstChild.nodeType === 3 ? h.firstChild.textContent : h.textContent).trim() : col.dataset.col;
     };
 
+    /* The true total: the cards in the DOM plus the ones not loaded yet. */
     function updateCounts() {
       cols().forEach(function (c) {
-        var n = c.querySelectorAll('.sticky[data-id]').length;
+        var n = c.querySelectorAll('.sticky[data-id]').length + (Number(c.dataset.unloaded) || 0);
         c.querySelectorAll('[data-count]').forEach(function (el) { el.textContent = n; });
       });
+    }
+
+    /* The nearest card before or after `sticky` in its column. */
+    function neighbour(sticky, dir) {
+      var n = sticky[dir];
+      while (n && !n.matches('.sticky[data-id]')) { n = n[dir]; }
+      return n;
     }
 
     /* With opts.adjacent a sticky may only land in its own column or a neighbouring one. */
@@ -216,12 +241,19 @@
 
     function commit(sticky, fromCol, fromNext) {
       var col = sticky.closest('.col[data-col]');
-      var next = sticky.nextElementSibling;
-      while (next && !next.matches('.sticky[data-id]')) { next = next.nextElementSibling; }
+      var next = neighbour(sticky, 'nextElementSibling');
+      var prev = neighbour(sticky, 'previousElementSibling');
+      /* before the next loaded card; else right after the previous one (more may follow
+         unloaded); else the column shows no other card: the top */
+      var place = {
+        before: next ? next.dataset.id : null,
+        after: !next && prev ? prev.dataset.id : null,
+        top: !next && !prev
+      };
       updateCounts();
       if (!opts.onMove) { return; }
       Promise.resolve()
-        .then(function () { return opts.onMove(sticky.dataset.id, col.dataset.col, next ? next.dataset.id : null); })
+        .then(function () { return opts.onMove(sticky.dataset.id, col.dataset.col, place.before, place); })
         .catch(function (err) {
           fromCol.insertBefore(sticky, fromNext && fromNext.parentNode === fromCol ? fromNext : null);
           updateCounts();
@@ -229,9 +261,10 @@
         });
     }
 
+    /* "Move to" lands at the top of the target column (the rest of it may not be loaded). */
     function moveTo(sticky, col) {
       var fromCol = sticky.parentNode, fromNext = sticky.nextSibling;
-      col.appendChild(sticky);
+      col.insertBefore(sticky, col.querySelector(':scope > .sticky[data-id], :scope > [data-more]'));
       commit(sticky, fromCol, fromNext);
       sticky.focus();
     }
@@ -284,6 +317,17 @@
 
     function wire() { root.querySelectorAll('.sticky[data-id]').forEach(addMenu); }
     wire();
+    /* a page of cards came in through Show more: fewer are left to load */
+    root.addEventListener('cia:more-loaded', function (e) {
+      var col = e.target.closest && e.target.closest('.col[data-col]');
+      if (col) {
+        var got = e.detail.added.filter(function (n) { return n.matches('.sticky[data-id]'); }).length;
+        var left = e.detail.next ? Math.max(0, (Number(col.dataset.unloaded) || 0) - got) : 0;
+        if (left) { col.dataset.unloaded = left; } else { delete col.dataset.unloaded; }
+      }
+      wire();
+      updateCounts();
+    });
 
     /* pointer drag (mouse and pen; touch uses the menu so the page still scrolls) */
     var drag = null;
@@ -335,7 +379,8 @@
         var r = o.getBoundingClientRect();
         if (e.clientY < r.top + r.height / 2) { before = o; }
       });
-      col.insertBefore(drag.ph, before);
+      /* below the last loaded card the gap stays above Show more */
+      col.insertBefore(drag.ph, before || col.querySelector(':scope > [data-more]'));
     });
 
     function end(e, cancel) {
@@ -362,6 +407,79 @@
     root.ownerDocument.addEventListener('pointercancel', function (e) { end(e, true); });
 
     return { refresh: function () { wire(); updateCounts(); } };
+  }
+
+  /* ------------------------------------------------------------ Show more (issue #85) */
+
+  function moreButton(path, render) {
+    if (!path) { return null; }
+    var b = ui(document.createElement('button'), 'show-more', 'shared');
+    b.type = 'button';
+    b.className = 'btn more';
+    b.textContent = 'Show more';
+    b.dataset.more = path;
+    if (render) { b.ciaRender = render; }
+    return b;
+  }
+
+  /* Puts `node` into `host` before `anchor`, unless the list already has it (a card moved
+     in while paging, a row added on this page). A day group split across pages is joined. */
+  function addPaged(host, node, anchor, added) {
+    var key = node.getAttribute('data-id');
+    if (key !== null && host.querySelector(':scope > [data-id="' + CSS.escape(key) + '"]')) { return; }
+    var day = node.matches('details[data-day]') ? node.getAttribute('data-day') : null;
+    var same = day && host.querySelector(':scope > details[data-day="' + CSS.escape(day) + '"]');
+    if (same) {
+      var into = same.querySelector('[data-ui="day-group-body"]');
+      var from = node.querySelector('[data-ui="day-group-body"]');
+      if (into && from) {
+        var tail = into.querySelector(':scope > [data-more]');
+        Array.prototype.slice.call(from.children).forEach(function (c) { addPaged(into, c, tail, added); });
+      }
+      return;
+    }
+    host.insertBefore(node, anchor);
+    added.push(node);
+  }
+
+  async function more(btn) {
+    if (btn.dataset.busy) { return; }
+    btn.dataset.busy = '1';
+    btn.disabled = true;
+    state(btn, 'loading', true);
+    var host = btn.parentNode, render = btn.ciaRender;
+    try {
+      var nodes, next = null;
+      if (render) {
+        var r = await api('GET', btn.dataset.more);
+        nodes = (r.items || []).map(render);
+        next = moreButton(r.next, render);
+      } else {
+        var res = await fetch(url(btn.dataset.more), { credentials: 'same-origin', headers: { 'X-CIA': '1', 'Accept': 'text/html' } });
+        if (!res.ok) { throw new Error('Could not load more (' + res.status + ')'); }
+        var t = document.createElement('template');
+        t.innerHTML = await res.text();
+        nodes = Array.prototype.slice.call(t.content.children).filter(function (n) {
+          if (n.matches('[data-more]')) { next = n; return false; }
+          return true;
+        });
+      }
+      var added = [];
+      nodes.forEach(function (n) { addPaged(host, n, btn, added); });
+      if (next) { btn.replaceWith(next); } else { btn.remove(); }
+      added.forEach(function (n) { widths(n); counters(n); });
+      host.dispatchEvent(new CustomEvent('cia:more-loaded', { bubbles: true, detail: { added: added, next: next } }));
+      /* keyboard users keep their place: focus moves to the new button (or the first new row) */
+      if (document.activeElement === document.body || !document.activeElement) {
+        var f = next || added[0];
+        if (f && f.focus) { f.focus({ preventScroll: true }); }
+      }
+    } catch (err) {
+      delete btn.dataset.busy;
+      btn.disabled = false;
+      state(btn, 'loading', false);
+      notice(err && err.message ? err.message : 'Could not load more.');
+    }
   }
 
   /* ------------------------------------------------------------ autosave */
@@ -456,6 +574,12 @@
   }
 
   document.addEventListener('click', function (e) {
+    var m = e.target.closest('button[data-more]');
+    if (m) {
+      e.preventDefault();
+      more(m);
+      return;
+    }
     var t = e.target.closest('[data-modal]');
     if (t) {
       e.preventDefault();
@@ -505,6 +629,8 @@
     openModal: openModal,
     closeModal: closeModal,
     board: board,
+    more: more,
+    moreButton: moreButton,
     autosave: autosave,
     counter: counter,
     fmtDay: fmtDay,

@@ -4,8 +4,8 @@
 //! may not open is a 404, the same as one that does not exist.
 
 use askama::Template;
-use axum::extract::{Path, State};
-use axum::response::{IntoResponse, Redirect};
+use axum::extract::{Path, Query, State};
+use axum::response::{Html, IntoResponse, Redirect};
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use chrono::{Duration, Utc};
@@ -19,6 +19,7 @@ use crate::core::error::{ApiError, ApiResult, PageError, PageResult};
 use crate::core::fountain::{self, RenderOpts};
 use crate::core::limits;
 use crate::core::page::{render, Page};
+use crate::core::paging::{self, Cursor, PageQuery};
 use crate::core::time;
 use crate::features::scripts::col_label;
 
@@ -28,6 +29,8 @@ const COWRITER_DAYS: i64 = 1;
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/sketch/guests", get(sketch_guests))
+        .route("/sketch/guests/codes", get(codes_more))
+        .route("/sketch/guests/scripts", get(scripts_more))
         .route("/api/guests", post(create))
         .route("/api/guests/{id}/revoke", post(revoke))
         .route("/api/guests/{id}", delete(remove))
@@ -141,7 +144,9 @@ struct IndexTpl {
     page: Page,
     shows: Vec<ShowOpt>,
     scripts: Vec<ScriptOpt>,
+    scripts_more: Option<String>,
     codes: Vec<CodeRow>,
+    codes_more: Option<String>,
     label_max: usize,
 }
 
@@ -180,11 +185,23 @@ fn plural(n: usize, one: &str, many: &str) -> String {
     format!("{n} {}", if n == 1 { one } else { many })
 }
 
-type PageData = (Vec<ShowOpt>, Vec<ScriptOpt>, Vec<CodeRow>);
+type PageData = (
+    Vec<ShowOpt>,
+    (Vec<ScriptOpt>, Option<String>),
+    (Vec<CodeRow>, Option<String>),
+);
+
+/// Guest codes and cowriter scripts per page (issue #85), and the most a client may ask for.
+const PAGE: i64 = 30;
+const MAX: i64 = 100;
+/// Shows offered for a tech or cast code: the most recent ones.
+const SHOW_CHOICES: i64 = 100;
 
 fn load_shows(conn: &Connection) -> rusqlite::Result<Vec<ShowOpt>> {
     let mut shows = Vec::new();
-    let mut st = conn.prepare("SELECT id, name FROM shows ORDER BY id DESC")?;
+    let mut st = conn.prepare(&format!(
+        "SELECT id, name FROM shows ORDER BY id DESC LIMIT {SHOW_CHOICES}"
+    ))?;
     let rows: Vec<(i64, String)> = st
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
         .collect::<Result<_, _>>()?;
@@ -208,22 +225,43 @@ fn load_shows(conn: &Connection) -> rusqlite::Result<Vec<ShowOpt>> {
     Ok(shows)
 }
 
-fn load_scripts(conn: &Connection) -> rusqlite::Result<Vec<ScriptOpt>> {
-    let mut st = conn.prepare(
-        "SELECT id, title, col FROM scripts WHERE archived_at IS NULL AND col <> 'ideas'
-         ORDER BY updated_at DESC, id DESC",
+/// Scripts a cowriter code can pick, most recently changed first.
+fn load_scripts(
+    conn: &Connection,
+    after: Option<&Cursor>,
+    limit: i64,
+) -> rusqlite::Result<(Vec<ScriptOpt>, Option<String>)> {
+    let (at, id) = after.map_or(("~".to_string(), i64::MAX), |c| {
+        (c.key(0).to_string(), c.id)
+    });
+    let mut st = conn.prepare_cached(
+        "SELECT id, title, col, updated_at FROM scripts WHERE archived_at IS NULL AND col <> 'ideas'
+           AND (updated_at, id) < (?1, ?2)
+         ORDER BY updated_at DESC, id DESC LIMIT ?3",
     )?;
-    let v = st
-        .query_map([], |r| {
+    let mut v: Vec<(String, ScriptOpt)> = st
+        .query_map(rusqlite::params![at, id, limit + 1], |r| {
             let col: String = r.get(2)?;
-            Ok(ScriptOpt {
-                id: r.get(0)?,
-                title: r.get(1)?,
-                stage: col_label(&col),
-            })
+            Ok((
+                r.get(3)?,
+                ScriptOpt {
+                    id: r.get(0)?,
+                    title: r.get(1)?,
+                    stage: col_label(&col),
+                },
+            ))
         })?
         .collect::<Result<_, _>>()?;
-    Ok(v)
+    let more = paging::trim(&mut v, limit);
+    let next = match v.last() {
+        Some((at, s)) if more => Some(paging::more_url(
+            "/sketch/guests/scripts",
+            &[],
+            &Cursor::of(&[at], s.id),
+        )),
+        _ => None,
+    };
+    Ok((v.into_iter().map(|(_, s)| s).collect(), next))
 }
 
 struct CodeRecord {
@@ -237,29 +275,46 @@ struct CodeRecord {
     sessions: usize,
 }
 
-fn load_codes(conn: &Connection) -> rusqlite::Result<Vec<CodeRow>> {
+/// Guest codes, newest first, a page at a time.
+fn load_codes(
+    conn: &Connection,
+    after: Option<&Cursor>,
+    limit: i64,
+) -> rusqlite::Result<(Vec<CodeRow>, Option<String>)> {
     let now = time::now_utc();
     let today = time::fmt_day(&time::today());
-    let mut st = conn.prepare(
+    let mut st = conn.prepare_cached(
         "SELECT g.id, g.kind, g.label, g.expires_at, g.revoked_at, g.last_used_at, sh.name,
                 (SELECT count(*) FROM comment_sessions c WHERE c.guest_code_id = g.id)
          FROM guest_codes g LEFT JOIN shows sh ON sh.id = g.show_id
-         ORDER BY g.id DESC",
+         WHERE g.id < ?1 ORDER BY g.id DESC LIMIT ?2",
     )?;
-    let records: Vec<CodeRecord> = st
-        .query_map([], |r| {
-            Ok(CodeRecord {
-                id: r.get(0)?,
-                kind: r.get(1)?,
-                label: r.get(2)?,
-                expires: r.get(3)?,
-                revoked: r.get(4)?,
-                last_used: r.get(5)?,
-                show: r.get(6)?,
-                sessions: r.get::<_, i64>(7)? as usize,
-            })
-        })?
+    let mut records: Vec<CodeRecord> = st
+        .query_map(
+            rusqlite::params![after.map_or(i64::MAX, |c| c.id), limit + 1],
+            |r| {
+                Ok(CodeRecord {
+                    id: r.get(0)?,
+                    kind: r.get(1)?,
+                    label: r.get(2)?,
+                    expires: r.get(3)?,
+                    revoked: r.get(4)?,
+                    last_used: r.get(5)?,
+                    show: r.get(6)?,
+                    sessions: r.get::<_, i64>(7)? as usize,
+                })
+            },
+        )?
         .collect::<Result<_, _>>()?;
+    let more = paging::trim(&mut records, limit);
+    let next = match records.last() {
+        Some(c) if more => Some(paging::more_url(
+            "/sketch/guests/codes",
+            &[],
+            &Cursor::of(&[], c.id),
+        )),
+        _ => None,
+    };
 
     let mut codes = Vec::new();
     for c in records {
@@ -324,22 +379,69 @@ fn load_codes(conn: &Connection) -> rusqlite::Result<Vec<CodeRow>> {
             live,
         });
     }
-    Ok(codes)
+    Ok((codes, next))
 }
 
 fn load_page(conn: &Connection) -> rusqlite::Result<PageData> {
-    Ok((load_shows(conn)?, load_scripts(conn)?, load_codes(conn)?))
+    Ok((
+        load_shows(conn)?,
+        load_scripts(conn, None, PAGE)?,
+        load_codes(conn, None, PAGE)?,
+    ))
 }
 
 async fn sketch_guests(_: Owner, page: Page, State(state): State<AppState>) -> PageResult {
-    let (shows, scripts, codes) = state.db.with(|conn| load_page(conn))?;
+    let (shows, (scripts, scripts_more), (codes, codes_more)) =
+        state.db.with(|conn| load_page(conn))?;
     render(&IndexTpl {
         page: page.at("/sketch/guests", "Guest codes"),
         shows,
         scripts,
+        scripts_more,
         codes,
+        codes_more,
         label_max: limits::LABEL,
     })
+}
+
+#[derive(Template)]
+#[template(path = "guests/codes_more.html")]
+struct CodesMoreTpl {
+    codes: Vec<CodeRow>,
+    more: Option<String>,
+}
+
+#[derive(Template)]
+#[template(path = "guests/scripts_more.html")]
+struct ScriptsMoreTpl {
+    scripts: Vec<ScriptOpt>,
+    more: Option<String>,
+}
+
+/// `GET /sketch/guests/codes?after=…`: older guest codes (HTML).
+async fn codes_more(
+    _: Owner,
+    State(state): State<AppState>,
+    Query(p): Query<PageQuery>,
+) -> ApiResult<axum::response::Response> {
+    let limit = p.limit(PAGE, MAX);
+    let (codes, more) = state
+        .db
+        .with(|conn| load_codes(conn, p.cursor().as_ref(), limit))?;
+    Ok(Html(CodesMoreTpl { codes, more }.render()?).into_response())
+}
+
+/// `GET /sketch/guests/scripts?after=…`: more scripts for the cowriter picker (HTML).
+async fn scripts_more(
+    _: Owner,
+    State(state): State<AppState>,
+    Query(p): Query<PageQuery>,
+) -> ApiResult<axum::response::Response> {
+    let limit = p.limit(PAGE, MAX);
+    let (scripts, more) = state
+        .db
+        .with(|conn| load_scripts(conn, p.cursor().as_ref(), limit))?;
+    Ok(Html(ScriptsMoreTpl { scripts, more }.render()?).into_response())
 }
 
 // ---------------------------------------------------------------- create

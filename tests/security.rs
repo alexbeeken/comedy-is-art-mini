@@ -75,6 +75,9 @@ const ROUTES: &[(&str, &str, For)] = &[
     ("GET", "/api/inspiration/words", For::Owner),
     ("GET", "/questions", For::Owner),
     ("GET", "/inspiration/questions/manage", For::Owner),
+    ("GET", "/inspiration/questions/manage/more", For::Owner),
+    ("GET", "/inspiration/questions/groups", For::Owner),
+    ("GET", "/inspiration/questions/day", For::Owner),
     ("GET", "/questions/manage", For::Owner),
     ("POST", "/api/questions", For::Owner),
     ("GET", "/api/questions/next", For::Owner),
@@ -84,6 +87,8 @@ const ROUTES: &[(&str, &str, For)] = &[
     ("POST", "/api/questions/{id}/restore", For::Owner),
     // tape
     ("GET", "/tape", For::Owner),
+    ("GET", "/tape/groups", For::Owner),
+    ("GET", "/tape/day", For::Owner),
     ("GET", "/tape/{id}", For::Owner),
     ("POST", "/api/tape", For::Owner),
     ("DELETE", "/api/tape/{id}", For::Owner),
@@ -94,6 +99,7 @@ const ROUTES: &[(&str, &str, For)] = &[
     ("GET", "/calendar", For::Owner),
     ("GET", "/calendar/day/{day}", For::Owner),
     ("GET", "/calendar/routine", For::Owner),
+    ("GET", "/calendar/day/{day}/sessions", For::Owner),
     ("POST", "/api/calendar/events", For::Owner),
     ("PATCH", "/api/calendar/events/{id}", For::Owner),
     ("DELETE", "/api/calendar/events/{id}", For::Owner),
@@ -117,6 +123,9 @@ const ROUTES: &[(&str, &str, For)] = &[
     ("GET", "/ideas", For::Owner),
     ("GET", "/standup/ideas", For::Owner),
     ("GET", "/standup/board", For::Owner),
+    ("GET", "/standup/board/more", For::Owner),
+    ("GET", "/ideas/more", For::Owner),
+    ("GET", "/ideas/earlier", For::Owner),
     ("GET", "/standup/stickies/{id}/modal", For::Owner),
     ("POST", "/api/standup/stickies", For::Owner),
     ("POST", "/api/standup/stickies/{id}/move", For::Owner),
@@ -124,6 +133,7 @@ const ROUTES: &[(&str, &str, For)] = &[
     ("PUT", "/api/standup/stickies/{id}/text", For::Owner),
     // scripts (the sketch board)
     ("GET", "/sketch/board", For::Owner),
+    ("GET", "/sketch/board/more", For::Owner),
     ("GET", "/sketch/pitches", For::Owner),
     ("GET", "/sketch/scripts", For::Owner),
     ("GET", "/sketch/notes/{id}/modal", For::Owner),
@@ -140,6 +150,8 @@ const ROUTES: &[(&str, &str, For)] = &[
     ("PUT", "/api/scripts/{id}", For::Owner),
     // shows
     ("GET", "/sketch/shows", For::Owner),
+    ("GET", "/sketch/shows/more", For::Owner),
+    ("GET", "/api/shows/{id}/candidates", For::Owner),
     ("GET", "/sketch/shows/{id}/tech", For::Owner),
     ("GET", "/g/shows/{id}/tech", For::Guests(&[Tech])),
     ("POST", "/api/shows", For::Owner),
@@ -151,6 +163,8 @@ const ROUTES: &[(&str, &str, For)] = &[
     ("GET", "/api/shows/{id}/versions", For::Guests(&[Tech])),
     // guests
     ("GET", "/sketch/guests", For::Owner),
+    ("GET", "/sketch/guests/codes", For::Owner),
+    ("GET", "/sketch/guests/scripts", For::Owner),
     ("POST", "/api/guests", For::Owner),
     ("POST", "/api/guests/{id}/revoke", For::Owner),
     ("DELETE", "/api/guests/{id}", For::Owner),
@@ -162,6 +176,7 @@ const ROUTES: &[(&str, &str, For)] = &[
     ),
     // comments
     ("GET", "/sketch/scripts/{id}/comments", For::Owner),
+    ("GET", "/sketch/scripts/{id}/comments/more", For::Owner),
     ("GET", "/g/scripts/{id}/comment", For::Guests(&[Cowriter])),
     ("POST", "/api/g/comments", For::Guests(&[Cowriter])),
     ("GET", "/api/scripts/{id}/comments/count", For::Owner),
@@ -180,6 +195,7 @@ const ROUTES: &[(&str, &str, For)] = &[
     // sets
     ("GET", "/standup/sets", For::Owner),
     ("GET", "/api/sets", For::Owner),
+    ("GET", "/api/sets/jokes", For::Owner),
     ("POST", "/api/sets", For::Owner),
     ("PUT", "/api/sets/{id}", For::Owner),
     ("DELETE", "/api/sets/{id}", For::Owner),
@@ -191,11 +207,14 @@ const ROUTES: &[(&str, &str, For)] = &[
     // archive
     ("GET", "/standup/archive", For::Owner),
     ("GET", "/sketch/archive", For::Owner),
+    ("GET", "/standup/archive/list", For::Owner),
+    ("GET", "/sketch/archive/list", For::Owner),
     ("GET", "/api/archive", For::Owner),
     ("POST", "/api/archive/{kind}/{id}/restore", For::Owner),
     ("DELETE", "/api/archive/{kind}/{id}", For::Owner),
     // portfolio
     ("GET", "/sketch/portfolio", For::Owner),
+    ("GET", "/sketch/portfolio/more", For::Owner),
     ("GET", "/sketch/portfolio/{id}", For::Owner),
 ];
 

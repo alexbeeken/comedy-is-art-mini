@@ -1,0 +1,19 @@
+<details class="day" data-ui="day-group" data-ui-kind="shared">
+    <summary data-ui="day-group-summary" data-ui-kind="shared"><span data-ui="day-group-label" data-ui-kind="shared">{{ g.label }}</span><span class="meta" data-ui="day-group-count" data-ui-kind="shared">{{ g.count }} {{ g.noun() }}</span></summary>
+    <div data-ui="day-group-body" data-ui-kind="shared">
+    {% if !g.version_note.is_empty() %}
+      <p class="meta" data-ui="meta" data-ui-kind="shared">{{ g.version_note }}{% if g.outdated %} · Your script has changed since this version{% endif %}</p>
+      <div class="desk" data-ui="script-desk" data-ui-kind="shared"><div class="page" data-snapshot data-ui="script-page" data-ui-kind="shared" data-variant="snapshot">{{ g.snapshot_html|safe }}</div></div>
+    {% endif %}
+    {% for c in g.comments %}
+      <div class="qa" data-row data-id="{{ c.id }}" data-start="{{ c.start }}" data-end="{{ c.end }}" data-ui="log-entry" data-ui-kind="shared" data-variant="comment"{% if c.resolved %} data-state="resolved"{% endif %}>
+        <span class="meta" data-ui="meta" data-ui-kind="shared">“{{ c.quote }}”{% if c.changed %} · text has changed{% endif %}{% if c.resolved %} · resolved{% endif %}</span>
+        <button type="button" class="ans" data-reveal aria-expanded="false" data-ui="log-entry-text" data-ui-kind="shared">{{ c.text }}</button>
+        <div class="qs" data-ui="log-entry-actions" data-ui-kind="shared">
+          {% if !c.resolved %}<button type="button" class="btn sm" data-resolve data-ui="button" data-ui-kind="shared" data-variant="small">Resolve</button>{% endif %}
+          <button type="button" class="btn sm" data-delete data-ui="button" data-ui-kind="shared" data-variant="small">Delete</button>
+        </div>
+      </div>
+    {% endfor %}
+    </div>
+  </details>

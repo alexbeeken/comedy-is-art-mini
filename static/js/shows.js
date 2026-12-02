@@ -63,6 +63,51 @@
       }
     });
 
+    /* With many scripts the "Add a script" menu is a search: 30 matches at a time
+       (CIA.moreButton for the rest), each with its own Add button. */
+    var searchTimer = null;
+    root.addEventListener('input', function (e) {
+      var box = e.target.closest('[data-add-search]');
+      if (!box) { return; }
+      var show = box.closest('.show');
+      var out = show.querySelector('[data-add-results]');
+      var render = function (item) {
+        var row = CIA.ui(document.createElement('div'), 'record-row', 'shared');
+        row.dataset.id = item.id;
+        var label = CIA.ui(document.createElement('span'), 'record-title', 'shared');
+        label.textContent = item.title;
+        var small = CIA.ui(document.createElement('small'), 'record-detail', 'shared');
+        small.textContent = item.stage;
+        label.appendChild(small);
+        var add = CIA.ui(document.createElement('button'), 'button', 'shared', 'small');
+        add.type = 'button';
+        add.className = 'btn sm';
+        add.textContent = 'Add';
+        add.setAttribute('aria-label', 'Add ' + item.title);
+        add.addEventListener('click', function () {
+          CIA.api('POST', '/api/shows/' + show.dataset.show + '/scripts', { script_id: item.id }).then(reload, fail);
+        });
+        row.append(label, add);
+        return row;
+      };
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(function () {
+        var q = box.value.trim();
+        if (!q) { out.replaceChildren(); out.hidden = true; return; }
+        CIA.api('GET', '/api/shows/' + show.dataset.show + '/candidates?q=' + encodeURIComponent(q)).then(function (r) {
+          out.replaceChildren.apply(out, r.items.map(render));
+          if (!r.items.length) {
+            out.append(CIA.ui(document.createElement('p'), 'empty-state', 'shared'));
+            out.lastChild.className = 'meta';
+            out.lastChild.textContent = 'No matching scripts.';
+          }
+          var more = CIA.moreButton(r.next, render);
+          if (more) { out.append(more); }
+          out.hidden = false;
+        }, fail);
+      }, 200);
+    });
+
     root.addEventListener('submit', function (e) {
       var rf = e.target.closest('[data-rename-form]');
       if (!rf) { return; }

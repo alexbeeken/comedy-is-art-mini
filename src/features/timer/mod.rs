@@ -21,6 +21,8 @@ use crate::core::time::{fmt_utc, parse_utc};
 /// Seconds without a heartbeat after which a running session counts as abandoned.
 pub const STALE_SECONDS: i64 = 300;
 pub const FOCI: [&str; 4] = ["standup", "sketch", "improv", "none"];
+/// Sessions the timer panel lists (the latest of today); the calendar day has them all.
+pub const PANEL_SESSIONS: i64 = 20;
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -225,13 +227,45 @@ fn goal_minutes(conn: &Connection) -> i64 {
 fn build<Tz: TimeZone>(conn: &Connection, now: DateTime<Utc>, tz: &Tz) -> rusqlite::Result<Value> {
     let run = running_row(conn)?;
     let day = day_str(now, tz);
+    // Today's totals by focus: closed sessions summed in SQL, the open one counted to now.
     let mut by_focus = [0i64; 4];
-    let mut sessions = Vec::new();
-    let mut stmt = conn.prepare(
-        "SELECT id, focus, started_at, ended_at, seconds FROM timer_sessions
-         WHERE day = ?1 ORDER BY started_at, id",
+    let mut stmt = conn.prepare_cached(
+        "SELECT focus, SUM(seconds) FROM timer_sessions
+         WHERE day = ?1 AND ended_at IS NOT NULL AND seconds IS NOT NULL GROUP BY focus",
     )?;
-    let rows = stmt.query_map([&day], |r| {
+    for row in stmt.query_map([&day], |r| {
+        Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))
+    })? {
+        let (focus, s) = row?;
+        if let Some(i) = FOCI.iter().position(|f| *f == focus) {
+            by_focus[i] += s;
+        }
+    }
+    let mut stmt = conn.prepare_cached(
+        "SELECT focus, started_at FROM timer_sessions
+         WHERE day = ?1 AND (ended_at IS NULL OR seconds IS NULL)",
+    )?;
+    for row in stmt.query_map([&day], |r| {
+        Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+    })? {
+        let (focus, started) = row?;
+        if let Some(i) = FOCI.iter().position(|f| *f == focus) {
+            by_focus[i] += parse_utc(&started).map_or(0, |t| secs(t, now));
+        }
+    }
+    // The panel lists today's latest sessions (the calendar day lists them all).
+    let sessions_total: i64 = conn.query_row(
+        "SELECT count(*) FROM timer_sessions WHERE day = ?1",
+        [&day],
+        |r| r.get(0),
+    )?;
+    let mut stmt = conn.prepare_cached(
+        "SELECT * FROM (
+             SELECT id, focus, started_at, ended_at, seconds FROM timer_sessions
+              WHERE day = ?1 ORDER BY started_at DESC, id DESC LIMIT ?2)
+         ORDER BY started_at, id",
+    )?;
+    let rows = stmt.query_map(rusqlite::params![&day, PANEL_SESSIONS], |r| {
         Ok((
             r.get::<_, i64>(0)?,
             r.get::<_, String>(1)?,
@@ -240,15 +274,13 @@ fn build<Tz: TimeZone>(conn: &Connection, now: DateTime<Utc>, tz: &Tz) -> rusqli
             r.get::<_, Option<i64>>(4)?,
         ))
     })?;
+    let mut sessions = Vec::new();
     for row in rows {
         let (id, focus, started, ended, seconds) = row?;
         let s = match (&ended, seconds) {
             (Some(_), Some(s)) => s,
             _ => parse_utc(&started).map_or(0, |t| secs(t, now)),
         };
-        if let Some(i) = FOCI.iter().position(|f| *f == focus) {
-            by_focus[i] += s;
-        }
         sessions.push(json!({"id": id, "focus": focus, "started_at": started,
                              "ended_at": ended, "seconds": s}));
     }
@@ -264,6 +296,8 @@ fn build<Tz: TimeZone>(conn: &Connection, now: DateTime<Utc>, tz: &Tz) -> rusqli
         "by_focus": by,
         "goal_minutes": goal_minutes(conn),
         "sessions_today": sessions,
+        "sessions_today_total": sessions_total,
+        "today": day,
     }))
 }
 

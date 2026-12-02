@@ -3,7 +3,8 @@
 use std::collections::{BTreeMap, HashSet};
 
 use askama::Template;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
+use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{delete, get, patch, post};
 use axum::{Json, Router};
 use rusqlite::{Connection, OptionalExtension};
@@ -16,12 +17,15 @@ use crate::core::error::{ApiError, ApiResult, PageResult};
 use crate::core::fountain::{self, RenderOpts};
 use crate::core::limits;
 use crate::core::page::{render, Page};
+use crate::core::paging::{self, Cursor, PageQuery};
 use crate::core::time;
 use crate::features::scripts::col_label;
 
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/sketch/shows", get(sketch_shows))
+        .route("/sketch/shows/more", get(shows_more))
+        .route("/api/shows/{id}/candidates", get(candidates))
         .route("/sketch/shows/{id}/tech", get(sketch_shows_id_tech))
         .route("/g/shows/{id}/tech", get(g_shows_id_tech))
         .route("/api/shows", post(create))
@@ -97,6 +101,8 @@ struct ShowView {
     lines: Vec<Line>,
     total: usize,
     options: Vec<(i64, String)>,
+    /// More scripts could be added than a menu should list: a search box instead.
+    search: bool,
 }
 
 #[derive(Template)]
@@ -106,76 +112,200 @@ struct IndexTpl {
     shows: Vec<ShowView>,
     unplaced: i64,
     max: usize,
+    more: Option<String>,
+}
+
+#[derive(Template)]
+#[template(path = "shows/more.html")]
+struct MoreTpl {
+    shows: Vec<ShowView>,
+    max: usize,
+    more: Option<String>,
+}
+
+/// Shows per page (issue #85), and the most a client may ask for.
+const SHOWS_PAGE: i64 = 30;
+const SHOWS_MAX: i64 = 100;
+/// Scripts the "Add a script" menu lists; with more candidates it becomes a search.
+const MENU: i64 = 30;
+/// Scripts a show may hold (adding more is refused), so its running order is bounded.
+const MAX_SHOW_SCRIPTS: i64 = 100;
+
+/// Shows in date order (undated last), keyset on `(show_day IS NULL, show_day, id)`.
+fn load_shows(
+    conn: &Connection,
+    after: Option<&Cursor>,
+    limit: i64,
+) -> rusqlite::Result<(Vec<ShowView>, Option<String>)> {
+    let (undated, day, after_id) = match after {
+        Some(c) => (c.key(0).parse().unwrap_or(0), c.key(1).to_string(), c.id),
+        None => (-1, String::new(), i64::MIN),
+    };
+    let mut all: Vec<(i64, String, Option<String>)> = {
+        let mut st = conn.prepare_cached(
+            "SELECT id, name, show_day FROM shows
+              WHERE (show_day IS NULL, ifnull(show_day, ''), id) > (?1, ?2, ?3)
+              ORDER BY show_day IS NULL, show_day, id LIMIT ?4",
+        )?;
+        let rows = st.query_map(rusqlite::params![undated, day, after_id, limit + 1], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+        })?;
+        rows.collect::<rusqlite::Result<_>>()?
+    };
+    let more = paging::trim(&mut all, limit);
+    let next = match all.last() {
+        Some((id, _, d)) if more => Some(paging::more_url(
+            "/sketch/shows/more",
+            &[],
+            &Cursor::of(
+                &[
+                    if d.is_none() { "1" } else { "0" },
+                    d.as_deref().unwrap_or(""),
+                ],
+                *id,
+            ),
+        )),
+        _ => None,
+    };
+    let mut menu = conn.prepare_cached(
+        "SELECT id, title FROM scripts s WHERE archived_at IS NULL AND col <> 'ideas'
+           AND NOT EXISTS (SELECT 1 FROM show_scripts ss WHERE ss.show_id = ?1 AND ss.script_id = s.id)
+         ORDER BY title, id LIMIT ?2",
+    )?;
+    let mut shows = Vec::new();
+    {
+        for (id, name, day) in all {
+            let list = show_scripts(conn, id)?;
+            let mut options: Vec<(i64, String)> = menu
+                .query_map(rusqlite::params![id, MENU + 1], |r| {
+                    Ok((r.get(0)?, r.get(1)?))
+                })?
+                .collect::<rusqlite::Result<_>>()?;
+            let search = paging::trim(&mut options, MENU);
+            let lines: Vec<Line> = list
+                .iter()
+                .enumerate()
+                .map(|(i, s)| Line {
+                    id: s.id,
+                    n: i + 1,
+                    title: s.title.clone(),
+                    stage: col_label(&s.col),
+                    not_ready: s.not_ready(),
+                    pages: fountain::page_count(&fountain::parse(&s.body)),
+                })
+                .collect();
+            let total = lines.iter().map(|l| l.pages).sum();
+            let day = day.unwrap_or_default();
+            shows.push(ShowView {
+                id,
+                name,
+                day_text: if day.is_empty() {
+                    String::new()
+                } else {
+                    time::fmt_day(&day)
+                },
+                day,
+                lines,
+                total,
+                options: if search { Vec::new() } else { options },
+                search,
+            });
+        }
+    }
+    Ok((shows, next))
 }
 
 async fn sketch_shows(_: Owner, page: Page, State(state): State<AppState>) -> PageResult {
-    let (shows, unplaced) = state
-        .db
-        .with(|conn| -> rusqlite::Result<(Vec<ShowView>, i64)> {
-            let all: Vec<(i64, String, Option<String>)> = {
-                let mut st = conn.prepare(
-                    "SELECT id, name, show_day FROM shows ORDER BY show_day IS NULL, show_day, id",
-                )?;
-                let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
-                rows.collect::<rusqlite::Result<_>>()?
-            };
-            let scripts: Vec<(i64, String)> = {
-                let mut st = conn.prepare(
-                    "SELECT id, title FROM scripts WHERE archived_at IS NULL AND col <> 'ideas'
-                     ORDER BY title, id",
-                )?;
-                let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
-                rows.collect::<rusqlite::Result<_>>()?
-            };
-            let mut shows = Vec::new();
-            for (id, name, day) in all {
-                let list = show_scripts(conn, id)?;
-                let in_show: HashSet<i64> = list.iter().map(|s| s.id).collect();
-                let lines: Vec<Line> = list
-                    .iter()
-                    .enumerate()
-                    .map(|(i, s)| Line {
-                        id: s.id,
-                        n: i + 1,
-                        title: s.title.clone(),
-                        stage: col_label(&s.col),
-                        not_ready: s.not_ready(),
-                        pages: fountain::page_count(&fountain::parse(&s.body)),
-                    })
-                    .collect();
-                let total = lines.iter().map(|l| l.pages).sum();
-                let day = day.unwrap_or_default();
-                shows.push(ShowView {
-                    id,
-                    name,
-                    day_text: if day.is_empty() {
-                        String::new()
-                    } else {
-                        time::fmt_day(&day)
-                    },
-                    day,
-                    lines,
-                    total,
-                    options: scripts
-                        .iter()
-                        .filter(|(sid, _)| !in_show.contains(sid))
-                        .cloned()
-                        .collect(),
-                });
-            }
-            let unplaced = conn.query_row(
-                "SELECT count(*) FROM scripts s WHERE s.archived_at IS NULL AND s.col <> 'ideas'
-                 AND NOT EXISTS (SELECT 1 FROM show_scripts ss WHERE ss.script_id = s.id)",
-                [],
-                |r| r.get(0),
-            )?;
-            Ok((shows, unplaced))
-        })?;
+    let (shows, more, unplaced) = state.db.with(|conn| -> rusqlite::Result<_> {
+        let (shows, more) = load_shows(conn, None, SHOWS_PAGE)?;
+        let unplaced = conn.query_row(
+            "SELECT count(*) FROM scripts s WHERE s.archived_at IS NULL AND s.col <> 'ideas'
+             AND NOT EXISTS (SELECT 1 FROM show_scripts ss WHERE ss.script_id = s.id)",
+            [],
+            |r| r.get(0),
+        )?;
+        Ok((shows, more, unplaced))
+    })?;
     render(&IndexTpl {
         page: page.at("/sketch/shows", "Shows"),
         shows,
         unplaced,
         max: limits::NAME,
+        more,
+    })
+}
+
+/// `GET /sketch/shows/more?after=…`: the next shows (HTML).
+async fn shows_more(
+    _: Owner,
+    State(state): State<AppState>,
+    Query(p): Query<PageQuery>,
+) -> ApiResult<Response> {
+    let limit = p.limit(SHOWS_PAGE, SHOWS_MAX);
+    let (shows, more) = state
+        .db
+        .with(|conn| load_shows(conn, p.cursor().as_ref(), limit))?;
+    let tpl = MoreTpl {
+        shows,
+        max: limits::NAME,
+        more,
+    };
+    Ok(Html(tpl.render()?).into_response())
+}
+
+#[derive(Deserialize)]
+struct CandidateQuery {
+    #[serde(default)]
+    q: String,
+}
+
+/// `GET /api/shows/{id}/candidates?q=…&after=…`: scripts that could join the show,
+/// by title, 30 at a time: `{ items: [{id, title, stage}], next }`.
+async fn candidates(
+    _: Owner,
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+    Query(c): Query<CandidateQuery>,
+    Query(p): Query<PageQuery>,
+) -> ApiResult<Json<Value>> {
+    let limit = p.limit(MENU, SHOWS_MAX);
+    let (title, after_id) = p
+        .cursor()
+        .map_or((String::new(), i64::MIN), |c| (c.key(0).to_string(), c.id));
+    let pat = format!(
+        "%{}%",
+        c.q.trim()
+            .replace('\\', "\\\\")
+            .replace('%', "\\%")
+            .replace('_', "\\_")
+    );
+    state.db.with(|conn| {
+        show_exists(conn, id)?;
+        let mut st = conn.prepare_cached(
+            "SELECT id, title, col FROM scripts s WHERE archived_at IS NULL AND col <> 'ideas'
+               AND NOT EXISTS (SELECT 1 FROM show_scripts ss WHERE ss.show_id = ?1 AND ss.script_id = s.id)
+               AND title LIKE ?2 ESCAPE '\\' AND (title, id) > (?3, ?4)
+             ORDER BY title, id LIMIT ?5",
+        )?;
+        let mut rows: Vec<(i64, String, String)> = st
+            .query_map(rusqlite::params![id, pat, title, after_id, limit + 1], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+        let more = paging::trim(&mut rows, limit);
+        let next = match rows.last() {
+            Some((sid, t, _)) if more => Some(paging::more_url(
+                &format!("/api/shows/{id}/candidates"),
+                &[("q", &c.q)],
+                &Cursor::of(&[t], *sid),
+            )),
+            _ => None,
+        };
+        let items: Vec<Value> = rows
+            .into_iter()
+            .map(|(sid, t, col)| json!({ "id": sid, "title": t, "stage": col_label(&col) }))
+            .collect();
+        Ok(Json(json!({ "items": items, "next": next })))
     })
 }
 
@@ -289,6 +419,16 @@ async fn add_script(
         )?;
         if dup > 0 {
             return Err(ApiError::conflict("That script is already in this show."));
+        }
+        let n: i64 = conn.query_row(
+            "SELECT count(*) FROM show_scripts WHERE show_id = ?1",
+            [id],
+            |r| r.get(0),
+        )?;
+        if n >= MAX_SHOW_SCRIPTS {
+            return Err(ApiError::invalid(format!(
+                "A show can hold at most {MAX_SHOW_SCRIPTS} scripts."
+            )));
         }
         conn.execute(
             "INSERT INTO show_scripts (show_id, script_id, position)

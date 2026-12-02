@@ -2,9 +2,9 @@
 //! Only the video id and the note text are stored.
 
 use askama::Template;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::{header, HeaderValue, StatusCode};
-use axum::response::IntoResponse;
+use axum::response::{Html, IntoResponse};
 use axum::routing::{get, patch, post};
 use axum::{Json, Router};
 use rusqlite::{params, Connection};
@@ -17,6 +17,7 @@ use crate::core::auth::Owner;
 use crate::core::error::{ApiError, ApiResult, PageError, PageResult};
 use crate::core::limits;
 use crate::core::page::{render, Page};
+use crate::core::paging::{self, DayGroup, DayLog, PageQuery};
 use crate::core::time;
 
 /// Longest timestamp accepted: 48 hours, in seconds.
@@ -26,6 +27,8 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/tape", get(list_page))
         .route("/tape/{id}", get(tape_page))
+        .route("/tape/groups", get(tape_groups))
+        .route("/tape/day", get(tape_day))
         .route("/api/tape", post(create_tape))
         .route("/api/tape/{id}", axum::routing::delete(delete_tape))
         .route("/api/tape/{id}/notes", post(add_note))
@@ -96,16 +99,99 @@ struct TapeRow {
     notes: i64,
 }
 
-struct DayGroup {
-    label: String,
-    tapes: Vec<TapeRow>,
-}
-
 #[derive(Template)]
 #[template(path = "tape/index.html")]
 struct IndexTpl {
     page: Page,
-    groups: Vec<DayGroup>,
+    groups: Vec<DayGroup<TapeRow>>,
+    more: Option<String>,
+}
+
+#[derive(Template)]
+#[template(path = "tape/groups_more.html")]
+struct GroupsMoreTpl {
+    groups: Vec<DayGroup<TapeRow>>,
+    more: Option<String>,
+}
+
+#[derive(Template)]
+#[template(path = "tape/day_more.html")]
+struct DayMoreTpl {
+    tapes: Vec<TapeRow>,
+    more: Option<String>,
+}
+
+/// Notes a tape may hold (adding more is refused): the view follows playback, so it
+/// shows every note of the tape at once, and this keeps that list bounded.
+pub const MAX_NOTES: i64 = 1000;
+
+/// Past tapes by day, newest first (issue #85: 30 days a page, 30 tapes a day before
+/// the day's own Show more).
+const LOG: DayLog = DayLog {
+    days_sql: "SELECT day, count(*) FROM tapes WHERE day < ?1
+               GROUP BY day ORDER BY day DESC LIMIT ?2",
+    rows_sql: "SELECT t.day, t.id, t.title,
+                      (SELECT count(*) FROM tape_notes n WHERE n.tape_id = t.id)
+                 FROM (SELECT *, row_number() OVER (PARTITION BY day ORDER BY id DESC) AS rn
+                         FROM tapes WHERE day BETWEEN ?1 AND ?2) t
+                WHERE t.rn <= ?3 ORDER BY t.day DESC, t.id DESC",
+    body_url: "/tape/day",
+    groups_url: "/tape/groups",
+};
+
+/// Columns from `from` on: id, title, note count.
+fn tape_row(r: &rusqlite::Row, from: usize) -> rusqlite::Result<TapeRow> {
+    Ok(TapeRow {
+        id: r.get(from)?,
+        title: r.get(from + 1)?,
+        notes: r.get(from + 2)?,
+    })
+}
+
+/// `GET /tape/groups?after=…`: older day groups (HTML).
+async fn tape_groups(
+    _: Owner,
+    State(st): State<AppState>,
+    Query(p): Query<PageQuery>,
+) -> ApiResult<axum::response::Response> {
+    let limit = p.limit(paging::GROUPS_PAGE, paging::GROUPS_MAX);
+    let (groups, more) = st.db.with(|conn| {
+        LOG.groups(conn, p.cursor().as_ref(), limit, paging::GROUP_BODY, |r| {
+            tape_row(r, 1)
+        })
+    })?;
+    Ok(Html(GroupsMoreTpl { groups, more }.render()?).into_response())
+}
+
+#[derive(Deserialize)]
+struct DayParam {
+    day: String,
+}
+
+/// `GET /tape/day?day=…&after=…`: the rest of one day's tapes (HTML).
+async fn tape_day(
+    _: Owner,
+    State(st): State<AppState>,
+    Query(d): Query<DayParam>,
+    Query(p): Query<PageQuery>,
+) -> ApiResult<axum::response::Response> {
+    if time::parse_day(&d.day).is_none() {
+        return Err(ApiError::invalid("Day must be YYYY-MM-DD."));
+    }
+    let limit = p.limit(paging::GROUP_BODY, paging::GROUP_BODY_MAX);
+    let (tapes, more) = st.db.with(|conn| {
+        paging::day_entries(
+            conn,
+            "SELECT t.id, t.title, (SELECT count(*) FROM tape_notes n WHERE n.tape_id = t.id)
+               FROM tapes t WHERE t.day = ?1 AND t.id < ?2 ORDER BY t.id DESC LIMIT ?3",
+            LOG.body_url,
+            &d.day,
+            p.cursor().as_ref(),
+            limit,
+            |r| tape_row(r, 0),
+        )
+    })?;
+    Ok(Html(DayMoreTpl { tapes, more }.render()?).into_response())
 }
 
 struct NoteView {
@@ -132,41 +218,15 @@ pub fn fmt_time(seconds: i64) -> String {
 }
 
 async fn list_page(_: Owner, page: Page, State(st): State<AppState>) -> PageResult {
-    let groups = st.db.with(|conn| -> rusqlite::Result<Vec<DayGroup>> {
-        let mut stmt = conn.prepare(
-            "SELECT t.id, t.title, t.day,
-                    (SELECT count(*) FROM tape_notes n WHERE n.tape_id = t.id)
-             FROM tapes t ORDER BY t.day DESC, t.id DESC",
-        )?;
-        let rows = stmt.query_map([], |r| {
-            Ok((
-                r.get::<_, String>(2)?,
-                TapeRow {
-                    id: r.get(0)?,
-                    title: r.get(1)?,
-                    notes: r.get(3)?,
-                },
-            ))
-        })?;
-        let mut groups: Vec<(String, DayGroup)> = Vec::new();
-        for row in rows {
-            let (day, tape) = row?;
-            match groups.last_mut() {
-                Some((d, g)) if *d == day => g.tapes.push(tape),
-                _ => groups.push((
-                    day.clone(),
-                    DayGroup {
-                        label: time::fmt_day(&day),
-                        tapes: vec![tape],
-                    },
-                )),
-            }
-        }
-        Ok(groups.into_iter().map(|(_, g)| g).collect())
+    let (groups, more) = st.db.with(|conn| {
+        LOG.groups(conn, None, paging::GROUPS_PAGE, paging::GROUP_BODY, |r| {
+            tape_row(r, 1)
+        })
     })?;
     render(&IndexTpl {
         page: page.at("/tape", "Tape"),
         groups,
+        more,
     })
 }
 
@@ -183,10 +243,10 @@ async fn tape_page(
                 [id],
                 |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
             )?;
-            let mut stmt = conn.prepare(
+            let mut stmt = conn.prepare(&format!(
                 "SELECT id, seconds, text FROM tape_notes WHERE tape_id = ?1
-                 ORDER BY seconds, id",
-            )?;
+                 ORDER BY seconds, id LIMIT {MAX_NOTES}"
+            ))?;
             let notes = stmt
                 .query_map([id], |r| {
                     let seconds: i64 = r.get(1)?;
@@ -302,6 +362,16 @@ async fn add_note(
     check_seconds(body.seconds)?;
     let note_id = st.db.with(|conn| -> ApiResult<i64> {
         tape_exists(conn, id)?;
+        let n: i64 = conn.query_row(
+            "SELECT count(*) FROM tape_notes WHERE tape_id = ?1",
+            [id],
+            |r| r.get(0),
+        )?;
+        if n >= MAX_NOTES {
+            return Err(ApiError::invalid(format!(
+                "A tape can hold at most {MAX_NOTES} notes."
+            )));
+        }
         let now = time::now_utc();
         conn.execute(
             "INSERT INTO tape_notes (tape_id, seconds, text, created_at, updated_at)

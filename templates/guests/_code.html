@@ -1,0 +1,3 @@
+<div data-id="{{ c.id }}" data-ui="record-row" data-ui-kind="shared"{% if !c.live %} data-state="ended"{% endif %}><span data-ui="record-title" data-ui-kind="shared"><b data-ui="record-label" data-ui-kind="shared">{{ c.kind }}</b> · {{ c.scope }}<small data-ui="record-detail" data-ui-kind="shared">{{ c.detail }}</small></span>
+    {% if c.live %}<button type="button" class="btn sm" data-revoke data-ui="button" data-ui-kind="shared" data-variant="small">Revoke</button>{% else %}<button type="button" class="btn sm" data-remove data-ui="button" data-ui-kind="shared" data-variant="small">Remove</button>{% endif %}
+  </div>

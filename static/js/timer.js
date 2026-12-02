@@ -122,6 +122,12 @@
       row.append(ui(el('span', '', hhmm(Date.parse(s.started_at)) + ' – ' + end), 'session-time', 'shared'), f, ui(el('span', 'sd', fmt(secs)), 'session-length', 'shared'));
       sess.append(row);
     });
+    /* the panel lists the latest sessions; the calendar day has every one */
+    if (st.total > st.sessions.length && st.today) {
+      var all = ui(el('a', 'meta', 'All ' + st.total + ' sessions today'), 'link', 'shared');
+      all.href = CIA.url('/calendar?day=' + st.today);
+      sess.append(all);
+    }
   }
 
   function paint() {
@@ -170,6 +176,8 @@
     st.offset = Date.parse(d.now) - Date.now();
     st.goal = d.goal_minutes * 60;
     st.sessions = d.sessions_today;
+    st.total = d.sessions_today_total || st.sessions.length;
+    if (d.today) { st.today = d.today; }
     st.running = d.running ? { id: d.running.id, focus: d.running.focus, start: Date.parse(d.running.started_at) } : null;
     var elapsed = st.running ? Math.max(0, (Date.parse(d.now) - st.running.start) / 1000) : 0;
     st.closed = d.today_seconds - elapsed;

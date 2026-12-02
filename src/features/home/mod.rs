@@ -66,44 +66,95 @@ struct Stats {
     /// day -> seconds per focus (standup, sketch, improv, none).
     secs: BTreeMap<String, [i64; 4]>,
     answers: HashMap<String, i64>,
+    /// The oldest day loaded.
+    from: NaiveDate,
 }
 
-fn load(conn: &rusqlite::Connection) -> rusqlite::Result<Stats> {
-    let mut secs: BTreeMap<String, [i64; 4]> = BTreeMap::new();
+/// Days loaded per query when the streak runs back past what is loaded.
+const STREAK_WINDOW: i64 = 120;
+
+/// Per-day totals for `from..=to` only, from aggregate queries (issue #85: home never
+/// loads every session or answer to count them). A running session counts up to now.
+fn load(
+    conn: &rusqlite::Connection,
+    from: &str,
+    to: &str,
+    stats: &mut Stats,
+) -> rusqlite::Result<()> {
     let now = Utc::now();
-    let mut stmt =
-        conn.prepare("SELECT day, focus, seconds, started_at, ended_at FROM timer_sessions")?;
-    let rows = stmt.query_map([], |r| {
+    let mut stmt = conn.prepare_cached(
+        "SELECT day, focus, SUM(max(coalesce(seconds, 0), 0)) FROM timer_sessions
+          WHERE day BETWEEN ?1 AND ?2 AND ended_at IS NOT NULL GROUP BY day, focus",
+    )?;
+    let rows = stmt.query_map([from, to], |r| {
         Ok((
             r.get::<_, String>(0)?,
             r.get::<_, String>(1)?,
-            r.get::<_, Option<i64>>(2)?,
-            r.get::<_, String>(3)?,
-            r.get::<_, Option<String>>(4)?,
+            r.get::<_, i64>(2)?,
         ))
     })?;
     for row in rows {
-        let (day, focus, seconds, started, ended) = row?;
-        let s = if ended.is_none() {
-            time::parse_utc(&started)
-                .map(|t| (now - t).num_seconds().max(0))
-                .unwrap_or(0)
-        } else {
-            seconds.unwrap_or(0).max(0)
-        };
+        let (day, focus, s) = row?;
         let i = FOCUS.iter().position(|f| *f == focus).unwrap_or(3);
-        secs.entry(day).or_default()[i] += s;
+        stats.secs.entry(day).or_default()[i] += s;
     }
-    let mut answers = HashMap::new();
-    let mut stmt = conn.prepare("SELECT day, count(*) FROM answers GROUP BY day")?;
-    for row in stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))? {
+    // At most one session runs (indexed on ended_at IS NULL).
+    let mut stmt = conn.prepare_cached(
+        "SELECT day, focus, started_at FROM timer_sessions
+          WHERE ended_at IS NULL AND day BETWEEN ?1 AND ?2",
+    )?;
+    let rows = stmt.query_map([from, to], |r| {
+        Ok((
+            r.get::<_, String>(0)?,
+            r.get::<_, String>(1)?,
+            r.get::<_, String>(2)?,
+        ))
+    })?;
+    for row in rows {
+        let (day, focus, started) = row?;
+        let s = time::parse_utc(&started)
+            .map(|t| (now - t).num_seconds().max(0))
+            .unwrap_or(0);
+        let i = FOCUS.iter().position(|f| *f == focus).unwrap_or(3);
+        stats.secs.entry(day).or_default()[i] += s;
+    }
+    let mut stmt = conn.prepare_cached(
+        "SELECT day, count(*) FROM answers WHERE day BETWEEN ?1 AND ?2 GROUP BY day",
+    )?;
+    for row in stmt.query_map([from, to], |r| {
+        Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))
+    })? {
         let (d, n) = row?;
-        answers.insert(d, n);
+        stats.answers.insert(d, n);
     }
-    Ok(Stats { secs, answers })
+    Ok(())
 }
 
 impl Stats {
+    /// Totals from `from` to today, enough for today, the last 7 days and this month.
+    fn recent(
+        conn: &rusqlite::Connection,
+        from: NaiveDate,
+        today: NaiveDate,
+    ) -> rusqlite::Result<Stats> {
+        let mut stats = Stats {
+            secs: BTreeMap::new(),
+            answers: HashMap::new(),
+            from,
+        };
+        load(conn, &key(from), &key(today), &mut stats)?;
+        Ok(stats)
+    }
+
+    /// Loads `STREAK_WINDOW` more days before what is loaded.
+    fn extend(&mut self, conn: &rusqlite::Connection) -> rusqlite::Result<()> {
+        let to = self.from - Duration::days(1);
+        let from = self.from - Duration::days(STREAK_WINDOW);
+        load(conn, &key(from), &key(to), self)?;
+        self.from = from;
+        Ok(())
+    }
+
     fn total(&self, day: &str) -> i64 {
         self.secs.get(day).map(|a| a.iter().sum()).unwrap_or(0)
     }
@@ -117,19 +168,37 @@ impl Stats {
         self.total(&d) >= goal_secs && self.answered(&d) >= QUESTION_GOAL
     }
 
-    /// Consecutive days with both tasks done, ending today or yesterday.
-    fn streak(&self, today: NaiveDate, goal_secs: i64) -> i64 {
+    /// Consecutive days with both tasks done, ending today or yesterday. Loads older
+    /// days a window at a time only while the streak reaches back past them.
+    fn streak(
+        &mut self,
+        conn: &rusqlite::Connection,
+        today: NaiveDate,
+        goal_secs: i64,
+    ) -> rusqlite::Result<i64> {
         let mut day = if self.both_done(today, goal_secs) {
             today
         } else {
             today - Duration::days(1)
         };
         let mut n = 0;
-        while self.both_done(day, goal_secs) {
+        loop {
+            if day < self.from {
+                // Nothing older than the first answer can count.
+                let oldest: Option<String> =
+                    conn.query_row("SELECT min(day) FROM answers", [], |r| r.get(0))?;
+                if oldest.is_none_or(|o| key(day) < o) {
+                    break;
+                }
+                self.extend(conn)?;
+            }
+            if !self.both_done(day, goal_secs) {
+                break;
+            }
             n += 1;
             day -= Duration::days(1);
         }
-        n
+        Ok(n)
     }
 }
 
@@ -141,8 +210,10 @@ async fn index(_: Owner, page: Page, State(state): State<AppState>) -> PageResul
     let today = time::today_date();
     let goal = i64::from(page.goal_minutes);
     let goal_secs = goal * 60;
-    let (stats, counts) = state.db.with(|conn| -> rusqlite::Result<_> {
-        let stats = load(conn)?;
+    let (stats, streak, counts) = state.db.with(|conn| -> rusqlite::Result<_> {
+        let month_start = today.with_day(1).unwrap_or(today);
+        let mut stats = Stats::recent(conn, month_start.min(today - Duration::days(6)), today)?;
+        let streak = stats.streak(conn, today, goal_secs)?;
         let sticky = |col: &str| {
             count(
                 conn,
@@ -167,7 +238,7 @@ async fn index(_: Owner, page: Page, State(state): State<AppState>) -> PageResul
             card("legs")? + card("drafts")?,
             card("ready")?,
         ];
-        Ok((stats, counts))
+        Ok((stats, streak, counts))
     })?;
 
     let today_key = key(today);
@@ -222,7 +293,7 @@ async fn index(_: Owner, page: Page, State(state): State<AppState>) -> PageResul
         answered,
         answers_pct: (answered * 100 / QUESTION_GOAL).min(100),
         answers_done: answered >= QUESTION_GOAL,
-        streak: stats.streak(today, goal_secs),
+        streak,
         week_total: hm(week_min),
         month_name: today.format("%B").to_string(),
         month_total: hm(month_min),

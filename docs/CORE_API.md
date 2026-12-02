@@ -28,6 +28,12 @@ async fn page(_: Owner, page: Page) -> PageResult {
 - `limits::` constants plus `max_len(field, value, max)` and `required(field, value, max)` → `Result<(), ApiError>`.
 - `activity::log(conn, Kind, Option<ref_id>)`.
 
+## Bounded lists (`core::paging`, issue #85)
+
+- Every list query has a `LIMIT`. Paged endpoints take `Query<PageQuery>` (`?after=&limit=`): `p.limit(default, max)` clamps, `p.cursor()` decodes the keyset `Cursor { keys, id }` (`Cursor::of(&[key], id).encode()`; `paging::real(f64)` for REAL keys). Fetch `limit + 1` rows and `paging::trim(&mut rows, limit)` says whether a next page exists; `paging::more_url(path, &[(k, v)], &cursor)` is its app path.
+- Templates: `{% let more = x.more.clone() %}{% include "_more.html" %}` renders the Show more button (nothing when `None`) as the last child of the list; fragment endpoints render the next items plus `_more.html`.
+- Helpers: `board_page` (a board column by `(position, id)`), `board_position` + `Place` (where a moved card lands), `DayLog::groups` / `day_entries` (day-group logs: groups a page, entries per group).
+
 ## Tests (`core::testing`)
 
 - `TestApp::new()` (has an owner) / `TestApp::empty()` (no owner); `TestApp::with_base("/writing")` / `empty_with_base` serve under a base path (requests use app paths, responses carry the base; `.base()`); `TestApp::with_public_url("https://example.org/writing")` / `empty_with_url` take any public URL (clients send its origin as `Origin`). Clients: `.anon()`, `.owner()`, `.guest(kind, Option<show_id>, &[script_ids])`.

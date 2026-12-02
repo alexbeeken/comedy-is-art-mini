@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use chrono::{DateTime, Datelike, Duration, Local, NaiveDate, Utc};
 use rusqlite::Connection;
 
+use crate::core::paging::{self, Cursor};
 use crate::core::time;
 
 pub const FOCI: [(&str, &str); 4] = [
@@ -177,31 +178,32 @@ pub fn build_month(
         end.format("%Y-%m-%d").to_string(),
     );
 
-    // seconds per day per focus
+    // seconds per day per focus: one aggregate row per (day, focus) in the grid's 6 weeks
     let mut secs: HashMap<String, [i64; 4]> = HashMap::new();
-    let mut stmt = conn.prepare(
-        "SELECT day, focus, seconds, started_at, last_heartbeat_at FROM timer_sessions
-         WHERE day BETWEEN ?1 AND ?2",
-    )?;
+    let mut stmt = conn.prepare_cached(&format!(
+        "SELECT day, focus, SUM({SESSION_SECS}) FROM timer_sessions
+         WHERE day BETWEEN ?1 AND ?2 GROUP BY day, focus"
+    ))?;
     let rows = stmt.query_map([&a, &b], |r| {
         Ok((
             r.get::<_, String>(0)?,
             r.get::<_, String>(1)?,
-            r.get::<_, Option<i64>>(2)?,
-            r.get::<_, String>(3)?,
-            r.get::<_, String>(4)?,
+            r.get::<_, i64>(2)?,
         ))
     })?;
     for row in rows {
-        let (day, focus, s, started, hb) = row?;
-        secs.entry(day).or_default()[focus_index(&focus)] += session_seconds(s, &started, &hb);
+        let (day, focus, s) = row?;
+        secs.entry(day).or_default()[focus_index(&focus)] += s;
     }
 
+    // Events in the grid's 6 weeks (at most MAX_EVENTS_PER_DAY a day, see api.rs).
     let mut events: HashMap<String, Vec<EventRow>> = HashMap::new();
-    let mut stmt = conn.prepare(
+    let mut stmt = conn.prepare(&format!(
         "SELECT day, kind, title, planned, start_time FROM events
-         WHERE day BETWEEN ?1 AND ?2 ORDER BY ifnull(start_time, '99:99'), id",
-    )?;
+         WHERE day BETWEEN ?1 AND ?2 ORDER BY ifnull(start_time, '99:99'), id
+         LIMIT {}",
+        43 * MAX_EVENTS_PER_DAY
+    ))?;
     let rows = stmt.query_map([&a, &b], |r| {
         Ok(EventRow {
             day: r.get(0)?,
@@ -216,9 +218,10 @@ pub fn build_month(
         events.entry(row.day.clone()).or_default().push(row);
     }
 
-    let mut stmt = conn.prepare(
-        "SELECT weekday, start_time, title FROM routine ORDER BY ifnull(start_time, '99:99'), id",
-    )?;
+    let mut stmt = conn.prepare(&format!(
+        "SELECT weekday, start_time, title FROM routine ORDER BY ifnull(start_time, '99:99'), id
+         LIMIT {MAX_ROUTINE}"
+    ))?;
     let routine: Vec<RoutineRow> = stmt
         .query_map([], |r| {
             Ok(RoutineRow {
@@ -428,10 +431,10 @@ impl RoutineForm {
 }
 
 pub fn routine_rows(conn: &Connection) -> rusqlite::Result<Vec<RoutineForm>> {
-    let mut stmt = conn.prepare(
+    let mut stmt = conn.prepare(&format!(
         "SELECT id, weekday, start_time, title, minutes, focus FROM routine
-         ORDER BY weekday, ifnull(start_time, '99:99'), id",
-    )?;
+         ORDER BY weekday, ifnull(start_time, '99:99'), id LIMIT {MAX_ROUTINE}"
+    ))?;
     let rows = stmt.query_map([], |r| {
         Ok(RoutineForm {
             id: r.get(0)?,
@@ -466,6 +469,8 @@ pub struct DayDetail {
     pub day: String,
     pub day_fmt: String,
     pub sessions: Vec<SessionRow>,
+    /// Show more for the day's later sessions.
+    pub more: Option<String>,
     pub session_minutes: i64,
     pub touched: Vec<String>,
     pub events: Vec<EventForm>,
@@ -500,6 +505,64 @@ const ACTIVITY_ORDER: [&str; 9] = [
     "memorized",
 ];
 
+/// A session's seconds in SQL, as `session_seconds` computes them.
+const SESSION_SECS: &str = "CASE WHEN seconds IS NOT NULL THEN max(seconds, 0)
+     ELSE max(0, coalesce(unixepoch(last_heartbeat_at) - unixepoch(started_at), 0)) END";
+
+/// Sessions listed in a day's detail before Show more, and the most a client may ask for.
+pub const DAY_SESSIONS: i64 = 50;
+pub const DAY_SESSIONS_MAX: i64 = 200;
+/// Events a day may hold (creating more is refused), so a day's list is bounded.
+pub const MAX_EVENTS_PER_DAY: i64 = 100;
+/// Rows the weekly routine may hold (creating more is refused).
+pub const MAX_ROUTINE: i64 = 200;
+
+/// One page of a day's timer sessions in start order, after the cursor.
+pub fn day_sessions(
+    conn: &Connection,
+    key: &str,
+    after: Option<&Cursor>,
+    limit: i64,
+) -> rusqlite::Result<(Vec<SessionRow>, Option<String>)> {
+    let (at, id) = after.map_or((String::new(), i64::MIN), |c| (c.key(0).to_string(), c.id));
+    let mut stmt = conn.prepare_cached(
+        "SELECT focus, seconds, started_at, ended_at, last_heartbeat_at, id FROM timer_sessions
+         WHERE day = ?1 AND (started_at > ?2 OR (started_at = ?2 AND id > ?3))
+         ORDER BY started_at, id LIMIT ?4",
+    )?;
+    let mut rows: Vec<(String, i64, SessionRow)> = stmt
+        .query_map(rusqlite::params![key, at, id, limit + 1], |r| {
+            let focus: String = r.get(0)?;
+            let started: String = r.get(2)?;
+            let ended: Option<String> = r.get(3)?;
+            let hb: String = r.get(4)?;
+            let secs = session_seconds(r.get(1)?, &started, &hb);
+            let end = ended.clone().unwrap_or_else(|| hb.clone());
+            Ok((
+                started.clone(),
+                r.get(5)?,
+                SessionRow {
+                    start: local_hhmm(&started),
+                    end: local_hhmm(&end),
+                    focus: FOCI[focus_index(&focus)].0,
+                    label: focus_label(&focus),
+                    minutes: (secs + 30) / 60,
+                },
+            ))
+        })?
+        .collect::<Result<_, _>>()?;
+    let more = paging::trim(&mut rows, limit);
+    let next = match rows.last() {
+        Some((at, id, _)) if more => Some(paging::more_url(
+            &format!("/calendar/day/{key}/sessions"),
+            &[],
+            &Cursor::of(&[at], *id),
+        )),
+        _ => None,
+    };
+    Ok((rows.into_iter().map(|(_, _, s)| s).collect(), next))
+}
+
 pub fn build_day(
     conn: &Connection,
     day: NaiveDate,
@@ -507,28 +570,13 @@ pub fn build_day(
 ) -> rusqlite::Result<DayDetail> {
     let key = day.format("%Y-%m-%d").to_string();
 
-    let mut stmt = conn.prepare(
-        "SELECT focus, seconds, started_at, ended_at, last_heartbeat_at FROM timer_sessions
-         WHERE day = ?1 ORDER BY started_at, id",
+    let (sessions, sessions_more) = day_sessions(conn, &key, None, DAY_SESSIONS)?;
+    // The day's total over every session, not only the ones listed.
+    let session_minutes: i64 = conn.query_row(
+        &format!("SELECT coalesce(SUM(({SESSION_SECS} + 30) / 60), 0) FROM timer_sessions WHERE day = ?1"),
+        [&key],
+        |r| r.get(0),
     )?;
-    let sessions: Vec<SessionRow> = stmt
-        .query_map([&key], |r| {
-            let focus: String = r.get(0)?;
-            let started: String = r.get(2)?;
-            let ended: Option<String> = r.get(3)?;
-            let hb: String = r.get(4)?;
-            let secs = session_seconds(r.get(1)?, &started, &hb);
-            let end = ended.clone().unwrap_or_else(|| hb.clone());
-            Ok(SessionRow {
-                start: local_hhmm(&started),
-                end: local_hhmm(&end),
-                focus: FOCI[focus_index(&focus)].0,
-                label: focus_label(&focus),
-                minutes: (secs + 30) / 60,
-            })
-        })?
-        .collect::<Result<_, _>>()?;
-    let session_minutes = sessions.iter().map(|s| s.minutes).sum();
 
     let mut stmt =
         conn.prepare("SELECT kind, count(*) FROM activity WHERE day = ?1 GROUP BY kind")?;
@@ -540,10 +588,10 @@ pub fn build_day(
         .filter_map(|k| counts.get(*k).and_then(|n| activity_sentence(k, *n)))
         .collect();
 
-    let mut stmt = conn.prepare(
+    let mut stmt = conn.prepare(&format!(
         "SELECT id, kind, title, minutes, focus, notes, planned, start_time FROM events
-         WHERE day = ?1 ORDER BY ifnull(start_time, '99:99'), id",
-    )?;
+         WHERE day = ?1 ORDER BY ifnull(start_time, '99:99'), id LIMIT {MAX_EVENTS_PER_DAY}"
+    ))?;
     let events: Vec<EventForm> = stmt
         .query_map([&key], |r| {
             let kind: String = r.get(1)?;
@@ -581,10 +629,10 @@ pub fn build_day(
         .collect::<Result<_, _>>()?;
 
     let routine = if day >= today {
-        let mut stmt = conn.prepare(
+        let mut stmt = conn.prepare(&format!(
             "SELECT start_time, title, minutes, focus FROM routine WHERE weekday = ?1
-             ORDER BY ifnull(start_time, '99:99'), id",
-        )?;
+             ORDER BY ifnull(start_time, '99:99'), id LIMIT {MAX_ROUTINE}"
+        ))?;
         let rows = stmt.query_map([day.weekday().num_days_from_sunday()], |r| {
             Ok(RoutineItem {
                 time: r.get::<_, Option<String>>(0)?.unwrap_or_default(),
@@ -602,6 +650,7 @@ pub fn build_day(
         day_fmt: time::fmt_day(&key),
         day: key,
         sessions,
+        more: sessions_more,
         session_minutes,
         touched,
         events,

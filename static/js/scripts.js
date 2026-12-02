@@ -54,9 +54,14 @@
 
   var board = CIA.board(root, {
     adjacent: true,
-    onMove: function (id, col, beforeId) {
+    onMove: function (id, col, beforeId, place) {
       err.hidden = true;
-      return CIA.api('POST', '/api/scripts/' + id + '/move', { col: col, before_id: beforeId ? Number(beforeId) : null })
+      return CIA.api('POST', '/api/scripts/' + id + '/move', {
+        col: col,
+        before_id: beforeId ? Number(beforeId) : null,
+        after_id: place.after ? Number(place.after) : null,
+        top: place.top
+      })
         .then(function () { return refresh(id); });
     }
   });
@@ -112,7 +117,7 @@
       ph.className = 'sticky';
       ph.dataset.id = r.id;
       var col = root.querySelector('.col[data-col="ideas"]');
-      var first = col.querySelector('.sticky[data-id]');
+      var first = col.querySelector(':scope > .sticky[data-id], :scope > [data-more]');
       col.insertBefore(ph, first);
       return refresh(r.id);
     }).catch(fail);

@@ -193,7 +193,7 @@ The owner nav, top to bottom: `nav-list` holds Home and the shared pages (`nav-l
 | `skip-link` | region | "Skip to content" link, shown on keyboard focus. | owner layout |  |  |
 | `timer-slot` | region | Where the writing timer sits in the nav. | owner layout |  | running |
 
-### Shared components (88)
+### Shared components (89)
 
 | Tag | Kind | What it is | Where | Variants | States |
 |---|---|---|---|---|---|
@@ -278,6 +278,7 @@ The owner nav, top to bottom: `nav-list` holds Home and the shared pages (`nav-l
 | `session-list` | shared | List of timer sessions. | owner layout (timer.js), calendar |  |  |
 | `session-row` | shared | One timer session. | owner layout (timer.js), calendar |  | running |
 | `session-time` | shared | Start and end time of a session. | owner layout (timer.js), calendar |  |  |
+| `show-more` | shared | The Show more button under a paged list (`CIA.more`). | stand-up board, sketch board, ideas, questions, manage questions, archive, tape, guest codes, owner comments, sets, shows, portfolio, calendar |  | loading |
 | `sticky` | shared | A sticky note (idea, joke, pitch, script card). | sketch board, ideas, stand-up board | observation, joke, pitch (a sketch idea), script | dragging; sketch board cards also their column: ideas, legs, drafts, ready |
 | `sticky-actions` | shared | Row of actions on a sticky. | sketch board |  |  |
 | `sticky-meta` | shared | Date and counts at the bottom of a sticky. | ideas, stand-up board, sketch board |  |  |

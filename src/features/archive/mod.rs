@@ -3,9 +3,10 @@
 
 use askama::Template;
 use axum::extract::{Path, Query, State};
+use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
-use chrono::Local;
+use chrono::{Local, TimeZone};
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -14,6 +15,7 @@ use crate::app::AppState;
 use crate::core::auth::Owner;
 use crate::core::error::{ApiError, ApiResult, PageResult};
 use crate::core::page::{render, Page};
+use crate::core::paging::{self, Cursor, PageQuery};
 use crate::core::time;
 use crate::features::scripts::{col_label as card_col_label, note_title};
 
@@ -21,6 +23,8 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/standup/archive", get(standup_archive))
         .route("/sketch/archive", get(sketch_archive))
+        .route("/standup/archive/list", get(standup_list))
+        .route("/sketch/archive/list", get(sketch_list))
         .route("/api/archive", get(list))
         .route("/api/archive/{kind}/{id}/restore", post(restore))
         .route("/api/archive/{kind}/{id}", delete(delete_forever))
@@ -67,62 +71,106 @@ fn col_label(col: &str) -> &'static str {
     }
 }
 
-type Row = (i64, String, String, String);
+/// Archive rows per page (issue #85), and the most a client may ask for.
+const PAGE: i64 = 50;
+const MAX: i64 = 200;
 
-fn fetch(conn: &Connection, sql: &str, pat: &str) -> rusqlite::Result<Vec<Row>> {
-    let mut st = conn.prepare(sql)?;
-    let rows = st.query_map([pat], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?;
-    rows.collect()
+/// The table, the text shown (an idea shows its first line and is searched by its whole
+/// text), and the place labels of one archive.
+struct Source {
+    kind: &'static str,
+    table: &'static str,
+    text: &'static str,
+    label: fn(&str) -> &'static str,
 }
 
-fn entries(conn: &Connection, sketch: bool, q: &str) -> rusqlite::Result<Vec<Entry>> {
+fn source(sketch: bool) -> Source {
+    if sketch {
+        Source {
+            kind: "script",
+            table: "scripts",
+            text: "CASE WHEN col = 'ideas' THEN body ELSE title END",
+            label: card_col_label,
+        }
+    } else {
+        Source {
+            kind: "sticky",
+            table: "stickies",
+            text: "text",
+            label: col_label,
+        }
+    }
+}
+
+/// One page of the archive (newest first, keyset on `(archived_at, id)`), searched across
+/// everything archived, grouped by local day with each group's true count.
+fn page_of(
+    conn: &Connection,
+    sketch: bool,
+    q: &str,
+    after: Option<&Cursor>,
+    limit: i64,
+) -> rusqlite::Result<(Vec<Group>, Option<Cursor>)> {
+    let src = source(sketch);
     let pat = like(q);
-    let mut out: Vec<Entry> = Vec::new();
-    let mut add = |kind: &'static str, rows: Vec<Row>, label: fn(&str) -> &'static str| {
-        for (id, text, place, at) in rows {
-            out.push(Entry {
-                id,
-                kind,
-                text,
-                place: label(&place).to_string(),
+    let (at, id) = after.map_or(("~".to_string(), i64::MAX), |c| {
+        (c.key(0).to_string(), c.id)
+    });
+    let (table, text) = (src.table, src.text);
+    let mut st = conn.prepare_cached(&format!(
+        "SELECT id, {text}, col, archived_at FROM {table}
+          WHERE archived_at IS NOT NULL AND {text} LIKE ?1 ESCAPE '\\'
+            AND (archived_at < ?2 OR (archived_at = ?2 AND id < ?3))
+          ORDER BY archived_at DESC, id DESC LIMIT ?4"
+    ))?;
+    let mut rows: Vec<Entry> = st
+        .query_map(rusqlite::params![pat, at, id, limit + 1], |r| {
+            let text: String = r.get(1)?;
+            let col: String = r.get(2)?;
+            let at: String = r.get(3)?;
+            Ok(Entry {
+                id: r.get(0)?,
+                kind: src.kind,
+                text: if sketch {
+                    note_title(&text).to_string()
+                } else {
+                    text
+                },
+                place: (src.label)(&col).to_string(),
                 day: local_day(&at),
                 archived_at: at,
-            });
-        }
+            })
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+    let more = paging::trim(&mut rows, limit);
+    let next = match rows.last() {
+        Some(e) if more => Some(Cursor::of(&[&e.archived_at], e.id)),
+        _ => None,
     };
-    if sketch {
-        // An idea (note) shows its first line and is searched by its whole text.
-        let rows = fetch(
-            conn,
-            "SELECT id, CASE WHEN col = 'ideas' THEN body ELSE title END, col, archived_at
-             FROM scripts
-             WHERE archived_at IS NOT NULL
-               AND (CASE WHEN col = 'ideas' THEN body ELSE title END) LIKE ?1 ESCAPE '\\'",
-            &pat,
-        )?
-        .into_iter()
-        .map(|(id, text, col, at)| (id, note_title(&text).to_string(), col, at))
-        .collect();
-        add("script", rows, card_col_label);
-    } else {
-        add(
-            "sticky",
-            fetch(
-                conn,
-                "SELECT id, text, col, archived_at FROM stickies
-                 WHERE archived_at IS NOT NULL AND text LIKE ?1 ESCAPE '\\'",
-                &pat,
-            )?,
-            col_label,
-        );
+    let mut groups = group(rows);
+    // A day may continue on the next page: the summary shows the day's true count.
+    let mut count = conn.prepare_cached(&format!(
+        "SELECT count(*) FROM {table}
+          WHERE archived_at >= ?1 AND archived_at < ?2 AND {text} LIKE ?3 ESCAPE '\\'"
+    ))?;
+    for g in &mut groups {
+        if let Some((from, to)) = utc_bounds(&g.day) {
+            g.count = count.query_row(rusqlite::params![from, to, pat], |r| r.get(0))?;
+        }
     }
-    out.sort_by(|a, b| {
-        b.archived_at
-            .cmp(&a.archived_at)
-            .then(b.kind.cmp(a.kind))
-            .then(b.id.cmp(&a.id))
-    });
-    Ok(out)
+    Ok((groups, next))
+}
+
+/// The UTC instants (as stored text) where a local day starts and ends.
+fn utc_bounds(day: &str) -> Option<(String, String)> {
+    let d = time::parse_day(day)?;
+    let at = |d: chrono::NaiveDate| {
+        Local
+            .from_local_datetime(&d.and_hms_opt(0, 0, 0)?)
+            .earliest()
+            .map(|t| time::fmt_utc(t.with_timezone(&chrono::Utc)))
+    };
+    Some((at(d)?, at(d.succ_opt()?)?))
 }
 
 // ------------------------------------------------------------------ pages
@@ -130,7 +178,7 @@ fn entries(conn: &Connection, sketch: bool, q: &str) -> rusqlite::Result<Vec<Ent
 struct Group {
     day: String,
     label: String,
-    count: usize,
+    count: i64,
     entries: Vec<Entry>,
 }
 
@@ -142,6 +190,16 @@ struct IndexTpl {
     noun: &'static str,
     kind: &'static str,
     groups: Vec<Group>,
+    open: bool,
+    more: Option<String>,
+}
+
+#[derive(Template)]
+#[template(path = "archive/list.html")]
+struct ListTpl {
+    groups: Vec<Group>,
+    open: bool,
+    more: Option<String>,
 }
 
 fn group(list: Vec<Entry>) -> Vec<Group> {
@@ -163,8 +221,22 @@ fn group(list: Vec<Entry>) -> Vec<Group> {
     groups
 }
 
+fn list_path(sketch: bool) -> &'static str {
+    if sketch {
+        "/sketch/archive/list"
+    } else {
+        "/standup/archive/list"
+    }
+}
+
+fn more_link(sketch: bool, q: &str, next: Option<Cursor>) -> Option<String> {
+    next.map(|c| paging::more_url(list_path(sketch), &[("q", q)], &c))
+}
+
 fn archive_page(page: Page, state: &AppState, sketch: bool) -> PageResult {
-    let list = state.db.with(|conn| entries(conn, sketch, ""))?;
+    let (groups, next) = state
+        .db
+        .with(|conn| page_of(conn, sketch, "", None, PAGE))?;
     let route = if sketch {
         "/sketch/archive"
     } else {
@@ -183,7 +255,9 @@ fn archive_page(page: Page, state: &AppState, sketch: bool) -> PageResult {
             "stickies"
         },
         kind: if sketch { "sketch" } else { "standup" },
-        groups: group(list),
+        groups,
+        open: false,
+        more: more_link(sketch, "", next),
     })
 }
 
@@ -193,6 +267,45 @@ async fn standup_archive(_: Owner, page: Page, State(state): State<AppState>) ->
 
 async fn sketch_archive(_: Owner, page: Page, State(state): State<AppState>) -> PageResult {
     archive_page(page, &state, true)
+}
+
+#[derive(Deserialize)]
+struct SearchQuery {
+    #[serde(default)]
+    q: String,
+}
+
+/// `GET /{standup,sketch}/archive/list?q=…&after=…`: a page of the archive as HTML day
+/// groups (search results and Show more). Groups are open while searching.
+fn list_fragment(state: &AppState, sketch: bool, q: &str, p: &PageQuery) -> ApiResult<Response> {
+    let limit = p.limit(PAGE, MAX);
+    let (groups, next) = state
+        .db
+        .with(|conn| page_of(conn, sketch, q, p.cursor().as_ref(), limit))?;
+    let tpl = ListTpl {
+        groups,
+        open: !q.trim().is_empty(),
+        more: more_link(sketch, q, next),
+    };
+    Ok(Html(tpl.render()?).into_response())
+}
+
+async fn standup_list(
+    _: Owner,
+    State(state): State<AppState>,
+    Query(s): Query<SearchQuery>,
+    Query(p): Query<PageQuery>,
+) -> ApiResult<Response> {
+    list_fragment(&state, false, &s.q, &p)
+}
+
+async fn sketch_list(
+    _: Owner,
+    State(state): State<AppState>,
+    Query(s): Query<SearchQuery>,
+    Query(p): Query<PageQuery>,
+) -> ApiResult<Response> {
+    list_fragment(&state, true, &s.q, &p)
 }
 
 // ------------------------------------------------------------------ api
@@ -206,22 +319,30 @@ struct ListQuery {
     q: String,
 }
 
+/// `GET /api/archive?kind=…&q=…&after=…&limit=…`: one page of day groups and `next`
+/// (the cursor for `after`, or null at the end).
 async fn list(
     _: Owner,
     State(state): State<AppState>,
-    Query(p): Query<ListQuery>,
+    Query(l): Query<ListQuery>,
+    Query(p): Query<PageQuery>,
 ) -> ApiResult<Json<Value>> {
-    let sketch = match p.kind.as_str() {
+    let sketch = match l.kind.as_str() {
         "" | "standup" => false,
         "sketch" => true,
         _ => return Err(ApiError::bad_request("kind must be standup or sketch")),
     };
-    let list = state.db.with(|conn| entries(conn, sketch, &p.q))?;
-    let days: Vec<Value> = group(list)
+    let limit = p.limit(PAGE, MAX);
+    let (groups, next) = state
+        .db
+        .with(|conn| page_of(conn, sketch, &l.q, p.cursor().as_ref(), limit))?;
+    let days: Vec<Value> = groups
         .into_iter()
         .map(|g| json!({ "day": g.day, "label": g.label, "count": g.count, "entries": g.entries }))
         .collect();
-    Ok(Json(json!({ "groups": days })))
+    Ok(Json(
+        json!({ "groups": days, "next": next.map(|c| c.encode()) }),
+    ))
 }
 
 fn table(kind: &str) -> Result<&'static str, ApiError> {

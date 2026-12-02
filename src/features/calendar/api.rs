@@ -120,6 +120,23 @@ pub struct NewEvent {
     start_time: Option<String>,
 }
 
+/// A day holds at most `MAX_EVENTS_PER_DAY` events (issue #85: the day list is bounded
+/// and nothing beyond it can be unreachable). `id` is the event being moved, if any.
+fn room_on_day(conn: &rusqlite::Connection, day: &str, id: i64) -> ApiResult<()> {
+    let n: i64 = conn.query_row(
+        "SELECT count(*) FROM events WHERE day = ?1 AND id <> ?2",
+        (day, id),
+        |r| r.get(0),
+    )?;
+    if n >= super::view::MAX_EVENTS_PER_DAY {
+        return Err(ApiError::invalid(format!(
+            "A day can hold at most {} items.",
+            super::view::MAX_EVENTS_PER_DAY
+        )));
+    }
+    Ok(())
+}
+
 pub async fn create_event(
     _: Owner,
     State(state): State<AppState>,
@@ -142,7 +159,8 @@ pub async fn create_event(
     };
     validate_event(&mut e)?;
     let now = time::now_utc();
-    let id = state.db.with(|conn| -> rusqlite::Result<i64> {
+    let id = state.db.with(|conn| -> ApiResult<i64> {
+        room_on_day(conn, &e.day, 0)?;
         conn.execute(
             "INSERT INTO events (day, kind, title, minutes, focus, notes, planned, start_time, created_at, updated_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9)",
@@ -187,6 +205,9 @@ pub async fn update_event(
     state.db.with(|conn| -> ApiResult<Json<Event>> {
         let mut e = load_event(conn, id)?;
         if let Some(v) = p.day {
+            if v != e.day {
+                room_on_day(conn, &v, id)?;
+            }
             e.day = v;
         }
         if let Some(v) = p.kind {
@@ -280,7 +301,14 @@ pub async fn create_routine(
     Json(mut r): Json<Routine>,
 ) -> ApiResult<(StatusCode, Json<Routine>)> {
     validate_routine(&mut r)?;
-    let id = state.db.with(|conn| -> rusqlite::Result<i64> {
+    let id = state.db.with(|conn| -> ApiResult<i64> {
+        let n: i64 = conn.query_row("SELECT count(*) FROM routine", [], |r| r.get(0))?;
+        if n >= super::view::MAX_ROUTINE {
+            return Err(ApiError::invalid(format!(
+                "The weekly routine can hold at most {} items.",
+                super::view::MAX_ROUTINE
+            )));
+        }
         conn.execute(
             "INSERT INTO routine (weekday, start_time, title, minutes, focus, created_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6)",

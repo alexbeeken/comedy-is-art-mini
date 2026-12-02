@@ -96,14 +96,22 @@
     }
     var body = g.querySelector(':scope > div');
     body.prepend(e);
-    var n = body.children.length;
-    g.querySelector('summary .meta').textContent = n + (n === 1 ? ' answer' : ' answers');
+    /* the count is the day's true total (the body may show only the first page of it) */
+    var count = g.querySelector('summary .meta');
+    var n = (parseInt(count.textContent, 10) || 0) + 1;
+    count.textContent = n + (n === 1 ? ' answer' : ' answers');
     wireEntry(e);
     var empty = $('q-empty');
     if (empty) { empty.remove(); }
   }
 
   document.querySelectorAll('#q-list .qa').forEach(wireEntry);
+  /* answers and day groups that came in through Show more */
+  document.addEventListener('cia:more-loaded', function (e) {
+    e.detail.added.forEach(function (n) {
+      if (n.matches('.qa')) { wireEntry(n); } else { n.querySelectorAll('.qa').forEach(wireEntry); }
+    });
+  });
 
   /* ---- answering */
   var answer = $('q-answer');
@@ -217,8 +225,12 @@
         .catch(function (e) { msg(e.message); });
     });
   }
-  document.querySelectorAll('[data-toggle]').forEach(function (b) {
-    b.addEventListener('click', function () {
+  /* delegated: rows also arrive through Show more */
+  var manage = $('q-manage');
+  if (manage) {
+    manage.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-toggle]');
+      if (!b) { return; }
       var row = b.closest('.mrow'), act = b.dataset.toggle;
       CIA.api('POST', '/api/questions/' + row.dataset.id + '/' + act)
         .then(function () {
@@ -229,7 +241,7 @@
           b.textContent = retired ? 'Restore' : 'Retire';
           b.dataset.toggle = retired ? 'restore' : 'retire';
         })
-        .catch(function (e) { msg(e.message); });
+        .catch(function (err) { msg(err.message); });
     });
-  });
+  }
 })();

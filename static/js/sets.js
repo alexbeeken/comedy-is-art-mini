@@ -120,22 +120,43 @@
     input.setAttribute('aria-label', 'Search jokes to add to ' + set.name);
     input.value = queries[set.id] || '';
     var list = ui(el('ul', 'set-list set-pick'), 'set-list', 'unique', 'pick');
+    function item(j) {
+      var li = ui(el('li', 'set-item'), 'set-item', 'unique', 'pick');
+      li.dataset.id = j.id;
+      li.appendChild(ui(el('span', 'st', j.text), 'set-item-text', 'unique'));
+      li.appendChild(ui(el('span', 'meta', meta(j)), 'meta', 'shared'));
+      li.appendChild(btn('Add', function () { call('POST', '/api/sets/' + set.id + '/items', { sticky_id: j.id }); }));
+      return li;
+    }
+    function none() { list.appendChild(ui(el('li', 'meta', 'No matching jokes.'), 'empty-state', 'shared')); }
+    /* Every eligible joke is loaded: filter here. Otherwise the server searches all of
+       them, 30 at a time with Show more (issue #85). */
+    var timer = null;
     function fill() {
       var q = input.value.trim().toLowerCase();
       queries[set.id] = input.value;
+      if (data.jokes_next) {
+        clearTimeout(timer);
+        timer = setTimeout(function () {
+          CIA.api('GET', '/api/sets/jokes?set=' + set.id + '&q=' + encodeURIComponent(input.value.trim())).then(function (r) {
+            list.textContent = '';
+            r.items.forEach(function (j) { list.appendChild(item(j)); });
+            if (!r.items.length) { none(); }
+            var more = CIA.moreButton(r.next, item);
+            if (more) { list.appendChild(more); }
+          }, fail);
+        }, list.childElementCount ? 200 : 0);
+        return;
+      }
       list.textContent = '';
       var shown = 0;
       data.jokes.forEach(function (j) {
         if (j.sets.indexOf(set.id) !== -1) { return; }
         if (q && j.text.toLowerCase().indexOf(q) === -1) { return; }
         shown += 1;
-        var li = ui(el('li', 'set-item'), 'set-item', 'unique', 'pick');
-        li.appendChild(ui(el('span', 'st', j.text), 'set-item-text', 'unique'));
-        li.appendChild(ui(el('span', 'meta', meta(j)), 'meta', 'shared'));
-        li.appendChild(btn('Add', function () { call('POST', '/api/sets/' + set.id + '/items', { sticky_id: j.id }); }));
-        list.appendChild(li);
+        list.appendChild(item(j));
       });
-      if (!shown) { list.appendChild(ui(el('li', 'meta', 'No matching jokes.'), 'empty-state', 'shared')); }
+      if (!shown) { none(); }
     }
     input.addEventListener('input', fill);
     fill();
@@ -181,12 +202,17 @@
     var bl = document.getElementById('backlog-list');
     bl.textContent = '';
     if (!data.backlog.length) { bl.appendChild(ui(el('li', 'meta', 'Nothing in the backlog.'), 'empty-state', 'shared')); }
-    data.backlog.forEach(function (j) {
+    var backlogItem = function (j) {
       var li = ui(el('li', 'set-item'), 'set-item', 'unique', 'backlog');
+      li.dataset.id = j.id;
       li.appendChild(ui(el('span', 'st', j.text), 'set-item-text', 'unique'));
       li.appendChild(ui(el('span', 'meta', meta(j)), 'meta', 'shared'));
-      bl.appendChild(li);
-    });
+      return li;
+    };
+    data.backlog.forEach(function (j) { bl.appendChild(backlogItem(j)); });
+    /* the backlog shows 30 at a time (issue #85) */
+    var more = CIA.moreButton(data.backlog_next, backlogItem);
+    if (more) { bl.appendChild(more); }
     if (keep) {
       var again = Array.prototype.find.call(root.querySelectorAll('input[type=search]'), function (i) {
         return i.getAttribute('aria-label') === keep;

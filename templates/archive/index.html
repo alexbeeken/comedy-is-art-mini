@@ -7,22 +7,8 @@
 <p class="meta" id="a-msg" role="status" data-ui="meta" data-ui-kind="shared"></p>
 <div id="a-list" data-ui="layout" data-ui-kind="shared">
 {% for g in groups %}
-  <details class="day" data-day="{{ g.day }}" data-ui="day-group" data-ui-kind="shared">
-    <summary data-ui="day-group-summary" data-ui-kind="shared"><span data-ui="day-group-label" data-ui-kind="shared">{{ g.label }}</span><span class="meta" data-ui="day-group-count" data-ui-kind="shared">{{ g.count }} {% if g.count == 1 %}item{% else %}items{% endif %}</span></summary>
-    <div data-ui="day-group-body" data-ui-kind="shared">
-    {% for e in g.entries %}
-      <div class="ar" data-row data-id="{{ e.id }}" data-kind="{{ e.kind }}" data-ui="log-entry" data-ui-kind="shared" data-variant="archive">
-        <button type="button" class="ans" data-reveal aria-expanded="false" data-ui="log-entry-text" data-ui-kind="shared">{{ e.text }}</button>
-        <span class="meta" data-ui="meta" data-ui-kind="shared">{{ e.place }}</span>
-        <div class="ra" data-ui="log-entry-actions" data-ui-kind="shared">
-          <button type="button" class="btn sm" data-restore data-ui="button" data-ui-kind="shared" data-variant="small">Restore</button>
-          <button type="button" class="btn sm" data-delete data-ui="button" data-ui-kind="shared" data-variant="small">Delete forever</button>
-        </div>
-      </div>
-    {% endfor %}
-    </div>
-  </details>
-{% endfor %}
+  {% include "archive/_group.html" %}
+{% endfor %}{% include "_more.html" %}
 </div>
 <p class="meta" id="a-empty"{% if !groups.is_empty() %} hidden{% endif %} data-ui="empty-state" data-ui-kind="shared">Nothing in the archive.</p>
 {% endblock %}
