@@ -5,7 +5,7 @@ use axum::http::{header, Method, Request, StatusCode};
 use comedy_is_art::core::auth::{access, GuestCtx, GuestKind, Viewer};
 use comedy_is_art::core::db::{is_comment_only, migrate, Db};
 use comedy_is_art::core::page::all_nav_routes;
-use comedy_is_art::core::testing::{TestApp, TEST_ORIGIN};
+use comedy_is_art::core::testing::{Client, TestApp, TestResponse, TEST_ORIGIN};
 use comedy_is_art::core::{activity, time};
 
 fn count(db: &Db, sql: &str) -> i64 {
@@ -262,19 +262,180 @@ async fn guests_never_get_owner_routes() {
     assert_eq!(tech.get("/g").await.status, StatusCode::OK);
 }
 
+/// GET `path` as the owner with extra cookies (`name=value; ...`).
+async fn get_with_cookies(owner: &Client, path: &str, cookies: &str) -> TestResponse {
+    let req = Request::builder()
+        .uri(path)
+        .header(header::COOKIE, cookies)
+        .body(Body::empty())
+        .unwrap();
+    owner.request(req).await
+}
+
+/// The `<details ...>` opening tag of a nav folder.
+fn folder_tag<'a>(body: &'a str, mode: &str) -> &'a str {
+    let start = body
+        .find(&format!("<details class=\"folder\" data-folder=\"{mode}\""))
+        .unwrap_or_else(|| panic!("no {mode} folder"));
+    let end = start + body[start..].find('>').unwrap();
+    &body[start..end]
+}
+
+fn timer_mode(body: &str) -> &str {
+    let at = body.find("id=\"timer-slot\" data-mode=\"").unwrap() + 27;
+    &body[at..at + body[at..].find('"').unwrap()]
+}
+
 #[tokio::test]
-async fn mode_picker_sets_cookie_and_switches_nav() {
+async fn nav_is_one_list_with_three_folders_and_no_mode_switch() {
+    let app = TestApp::new();
+    let body = app.owner().get("/calendar").await.body;
+    assert!(!body.contains("mode-picker") && !body.contains("href=\"/mode/"));
+    assert!(!body.contains("Every mode"));
+    // Order: Home, Inspiration, Calendar, Tape, rule, Stand-up, Sketch, Improv, timer, Settings.
+    let order = [
+        "href=\"/\"",
+        "href=\"/inspiration\"",
+        "href=\"/calendar\"",
+        "href=\"/tape\"",
+        "data-ui=\"nav-rule\"",
+        "data-folder=\"standup\"",
+        "href=\"/standup/ideas\"",
+        "data-folder=\"sketch\"",
+        "href=\"/sketch/guests\"",
+        "data-folder=\"improv\"",
+        "href=\"/improv/suggestions\"",
+        "id=\"timer-slot\"",
+        "href=\"/settings\"",
+    ];
+    let at: Vec<usize> = order
+        .iter()
+        .map(|s| body.find(s).unwrap_or_else(|| panic!("missing {s}")))
+        .collect();
+    assert!(at.windows(2).all(|w| w[0] < w[1]), "nav order: {at:?}");
+    assert!(body
+        .contains("href=\"/\" data-ui=\"nav-link\" data-ui-kind=\"region\" data-variant=\"home\""));
+    assert!(body.contains("href=\"/calendar\" class=\"on\" aria-current=\"page\""));
+    // Folders are real disclosure controls; no folder is "current" on a shared page.
+    assert_eq!(
+        body.matches("<summary data-ui=\"nav-folder-toggle\"")
+            .count(),
+        3
+    );
+    assert!(!body.contains("data-ui=\"nav-here\""));
+    // Phone: Menu works without JS through #nav-list.
+    assert!(body.contains("href=\"#nav-list\" class=\"navmenu\""));
+    assert!(body.contains("id=\"nav-list\""));
+    assert!(body.contains("/static/js/nav.js"));
+}
+
+#[tokio::test]
+async fn current_folder_is_open_and_marked() {
     let app = TestApp::new();
     let owner = app.owner();
+    // Even when this browser closed every folder, the one holding the page is open.
+    let body = get_with_cookies(&owner, "/sketch/shows", "cia_nav=none")
+        .await
+        .body;
+    let sketch = folder_tag(&body, "sketch");
+    assert!(sketch.contains(" open"), "{sketch}");
+    assert!(sketch.contains("data-state=\"current\""), "{sketch}");
+    assert!(!folder_tag(&body, "standup").contains(" open"));
+    assert!(!folder_tag(&body, "improv").contains(" open"));
+    assert_eq!(body.matches("data-ui=\"nav-here\"").count(), 1);
+    let here = body.find("data-ui=\"nav-here\"").unwrap();
+    assert!(here > body.find("data-folder=\"sketch\"").unwrap());
+    assert!(here < body.find("data-folder=\"improv\"").unwrap());
+    assert!(body.contains("href=\"/sketch/shows\" class=\"on\" aria-current=\"page\""));
+}
+
+#[tokio::test]
+async fn other_folders_open_as_the_browser_left_them() {
+    let app = TestApp::new();
+    let owner = app.owner();
+    let body = get_with_cookies(&owner, "/", "cia_nav=improv.standup")
+        .await
+        .body;
+    assert!(folder_tag(&body, "standup").contains(" open"));
+    assert!(!folder_tag(&body, "sketch").contains(" open"));
+    assert!(folder_tag(&body, "improv").contains(" open"));
+    // Junk in the cookie is ignored.
+    let body = get_with_cookies(&owner, "/tape", "cia_nav=x.<b>.sketch")
+        .await
+        .body;
+    assert!(folder_tag(&body, "sketch").contains(" open"));
+    assert!(!folder_tag(&body, "standup").contains(" open"));
+    // Never chosen: only the current mode's folder.
+    let body = get_with_cookies(&owner, "/", "cia_mode=improv").await.body;
+    assert!(folder_tag(&body, "improv").contains(" open"));
+    assert!(!folder_tag(&body, "standup").contains(" open"));
+}
+
+#[tokio::test]
+async fn mode_follows_the_last_mode_page_visited() {
+    let app = TestApp::new();
+    let owner = app.owner();
+    // No cookie yet: stand-up.
+    assert_eq!(timer_mode(&owner.get("/").await.body), "standup");
+    // A mode page sets the mode and the timer counts toward it.
+    let res = owner.get("/improv/games").await;
+    assert!(res
+        .header("set-cookie")
+        .is_some_and(|c| c.starts_with("cia_mode=improv;")));
+    assert_eq!(timer_mode(&res.body), "improv");
+    // A shared page keeps the last mode and sets nothing.
+    let res = get_with_cookies(&owner, "/calendar", "cia_mode=improv").await;
+    assert!(res.header("set-cookie").is_none());
+    assert_eq!(timer_mode(&res.body), "improv");
+    // Same mode again: no new cookie. Another mode: switches.
+    let res = get_with_cookies(&owner, "/improv/warmups", "cia_mode=improv").await;
+    assert!(res.header("set-cookie").is_none());
+    let res = get_with_cookies(&owner, "/sketch/pitches", "cia_mode=improv").await;
+    assert!(res
+        .header("set-cookie")
+        .is_some_and(|c| c.starts_with("cia_mode=sketch;")));
+    // Not for API answers, misses or signed-out visitors.
+    assert!(owner.get("/api/timer").await.header("set-cookie").is_none());
+    assert!(owner
+        .get("/standup/nope")
+        .await
+        .header("set-cookie")
+        .is_none());
+    let anon = app.anon().get("/standup/ideas").await;
+    assert!(anon.redirects_to("/signin"));
+    assert!(anon
+        .headers
+        .get_all("set-cookie")
+        .iter()
+        .all(|c| !c.to_str().unwrap().starts_with("cia_mode")));
+    // Old bookmarks of the mode picker still work.
     let res = owner.get("/mode/sketch").await;
     assert!(res.redirects_to("/sketch/pitches"));
     assert!(res
         .header("set-cookie")
         .unwrap()
         .starts_with("cia_mode=sketch"));
-    let res = owner.get("/sketch/shows").await;
-    assert!(res.body.contains("href=\"/sketch/guests\""));
-    assert!(!res.body.contains("href=\"/standup/board\""));
+    assert_eq!(owner.get("/mode/nope").await.status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn guest_pages_get_no_nav_and_no_mode() {
+    let app = TestApp::new();
+    let s = app.add_script("Waving back", "final", "");
+    let show = app.add_show("Winter showcase", &[s]);
+    let tech = app.guest(GuestKind::Tech, Some(show), &[]);
+    for path in ["/g".to_string(), format!("/g/scripts/{s}")] {
+        let res = tech.get(&path).await;
+        assert_eq!(res.status, StatusCode::OK, "{path}");
+        for owner_bit in ["nav-folder", "nav-list", "id=\"nav-menu\"", "nav.js"] {
+            assert!(!res.body.contains(owner_bit), "{path} has {owner_bit}");
+        }
+        assert!(res.header("set-cookie").is_none(), "{path}");
+    }
+    // A guest who tries an owner mode page is sent away without a mode cookie.
+    let res = tech.get("/sketch/scripts").await;
+    assert!(res.redirects_to("/g"));
+    assert!(res.header("set-cookie").is_none());
 }
 
 #[tokio::test]

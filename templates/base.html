@@ -17,31 +17,39 @@
 {% block head %}{% endblock %}
 <link rel="stylesheet" href="{{ page.theme_css() }}">
 <script defer src="{{ page.asset("js/core.js") }}"></script>
+<script defer src="{{ page.asset("js/nav.js") }}"></script>
 <script defer src="{{ page.asset("js/timer.js") }}"></script>
 {% block scripts %}{% endblock %}
 </head>
 <body data-ui="site" data-ui-kind="region" data-variant="owner">
 <a class="skip" href="#main" data-ui="skip-link" data-ui-kind="region">Skip to content</a>
 <div class="app" data-mode="{{ page.mode.as_str() }}" data-ui="app" data-ui-kind="region">
-  <nav class="side" aria-label="Main" data-ui="nav" data-ui-kind="region">
-    <details class="modes" data-ui="mode-picker" data-ui-kind="region">
-      <summary class="picker" data-ui="dropdown-toggle" data-ui-kind="shared"><span data-ui="dropdown-label" data-ui-kind="shared">{{ page.mode.label() }}</span><span aria-hidden="true" data-ui="dropdown-caret" data-ui-kind="shared">▾</span></summary>
-      <div class="menu" data-ui="dropdown-menu" data-ui-kind="shared">
-        {% for m in page.modes() %}
-        <a href="/mode/{{ m.as_str() }}"{% if m == page.mode %} class="cur" aria-current="true" data-state="current"{% endif %} data-ui="dropdown-item" data-ui-kind="shared"><span data-ui="dropdown-label" data-ui-kind="shared">{{ m.label() }}</span><span aria-hidden="true" data-ui="dropdown-check" data-ui-kind="shared">{% if m == page.mode %}✓{% endif %}</span></a>
-        {% endfor %}
-      </div>
-    </details>
-    {% for item in page.mode_nav() %}
-    <a href="{{ item.href }}"{% if page.is_active(item.href) %} class="on" aria-current="page" data-state="current"{% endif %} data-ui="nav-link" data-ui-kind="region">{{ item.label }}</a>
-    {% endfor %}
-    <span class="sub" data-ui="nav-heading" data-ui-kind="region">Every mode</span>
-    {% for item in page.shared_nav() %}
-    <a href="{{ item.href }}"{% if page.is_active(item.href) %} class="on" aria-current="page" data-state="current"{% endif %} data-ui="nav-link" data-ui-kind="region">{{ item.label }}</a>
-    {% endfor %}
-    <span class="sub" data-ui="nav-heading" data-ui-kind="region">Writing timer</span>
-    <div id="timer-slot" data-mode="{{ page.mode.as_str() }}" data-goal="{{ page.goal_minutes }}" data-ui="timer-slot" data-ui-kind="region"></div>
-    <a href="/settings" class="settings{% if page.is_active("/settings") %} on{% endif %}"{% if page.is_active("/settings") %} aria-current="page" data-state="current"{% endif %} data-ui="nav-link" data-ui-kind="region" data-variant="settings">Settings</a>
+  <nav class="side" id="nav" aria-label="Main" data-ui="nav" data-ui-kind="region">
+    {#- Phone only: the top bar. Without JS the links work through :target. -#}
+    <div class="navbar" data-ui="nav-bar" data-ui-kind="region">
+      <a href="#nav-list" class="navmenu" id="nav-menu" aria-controls="nav-list" aria-expanded="false" data-ui="nav-menu-button" data-ui-kind="region">Menu</a>
+      <button type="button" class="tpeek" id="timer-peek" aria-label="Writing timer" hidden data-ui="timer-peek" data-ui-kind="unique"></button>
+    </div>
+    <a href="#main" class="navscrim" tabindex="-1" aria-hidden="true" data-ui="nav-scrim" data-ui-kind="region"></a>
+    <div class="navlist" id="nav-list" data-ui="nav-list" data-ui-kind="region">
+      <div class="navhead" data-ui="nav-drawer-head" data-ui-kind="region"><a href="#main" class="navclose" id="nav-close" data-ui="nav-close" data-ui-kind="region">Close</a></div>
+      {% for item in page.shared_nav() %}
+      <a href="{{ item.href }}"{% if page.is_active(item.href) %} class="on" aria-current="page" data-state="current"{% endif %} data-ui="nav-link" data-ui-kind="region"{% if item.href == "/" %} data-variant="home"{% endif %}>{{ item.label }}</a>
+      {% endfor %}
+      <hr class="navrule" data-ui="nav-rule" data-ui-kind="region">
+      {% for f in page.folders() %}
+      <details class="folder" data-folder="{{ f.mode.as_str() }}"{% if f.open %} open{% endif %} data-ui="nav-folder" data-ui-kind="region" data-variant="{{ f.mode.as_str() }}"{% if f.current %} data-state="current"{% endif %}>
+        <summary data-ui="nav-folder-toggle" data-ui-kind="region"><span data-ui="nav-folder-label" data-ui-kind="region">{{ f.mode.label() }}</span>{% if f.current %}<span class="here" title="You are here" aria-hidden="true" data-ui="nav-here" data-ui-kind="region"></span>{% endif %}</summary>
+        <div class="kids" data-ui="nav-folder-body" data-ui-kind="region">
+          {% for item in f.items %}
+          <a href="{{ item.href }}"{% if page.is_active(item.href) %} class="on" aria-current="page" data-state="current"{% endif %} data-ui="nav-link" data-ui-kind="region" data-variant="folder">{{ item.label }}</a>
+          {% endfor %}
+        </div>
+      </details>
+      {% endfor %}
+      <div id="timer-slot" data-mode="{{ page.mode.as_str() }}" data-goal="{{ page.goal_minutes }}" data-ui="timer-slot" data-ui-kind="region"></div>
+      <a href="/settings"{% if page.is_active("/settings") %} class="on" aria-current="page" data-state="current"{% endif %} data-ui="nav-link" data-ui-kind="region" data-variant="settings">Settings</a>
+    </div>
   </nav>
   <main class="post" id="main" data-ui="main" data-ui-kind="region">
 {% block content %}{% endblock %}

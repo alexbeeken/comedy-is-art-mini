@@ -184,29 +184,24 @@
   opacity: 0.85;
 }
 
-/* the mode picker is the label stuck on the cover */
-[data-theme="notebook"] [data-ui="mode-picker"] { margin: 0 18px 14px 4px; rotate: -1.2deg; }
-[data-theme="notebook"] [data-ui="mode-picker"] > [data-ui="dropdown-toggle"] {
-  background: var(--nb-paper);
-  color: var(--color-ink);
-  border: 2px solid var(--color-ink);
-  border-radius: 3px;
-  outline-offset: 3px;
-  box-shadow: inset 0 0 0 3px var(--nb-paper), inset 0 0 0 4px var(--nb-margin), 2px 3px 0 rgba(0, 0, 0, 0.3);
+/* Folders: the mode names are chalked on the cover; their pages are a second, narrower
+   row of index tabs bound into the same spiral. The folder you are in gets a highlighter
+   dash. */
+[data-theme="notebook"] [data-ui="nav-rule"] { border-top: 1.5px dashed rgba(241, 234, 218, 0.35); margin: 12px 18px 8px 8px; }
+[data-theme="notebook"] [data-ui="nav-folder-toggle"] {
+  color: var(--nb-cover-ink);
   font-family: var(--font-heading);
-  font-size: 1.15rem;
+  font-size: 1.12rem;
   line-height: 1.2;
-  padding: 9px 12px 7px;
+  padding: 7px 22px 5px 6px;
 }
-[data-theme="notebook"] [data-ui="mode-picker"] [data-ui="dropdown-menu"] {
-  background: var(--nb-paper);
-  color: var(--color-ink);
-  border: 2px solid var(--color-ink);
-  border-top: 0;
-  box-shadow: 2px 3px 0 rgba(0, 0, 0, 0.3);
-}
-[data-theme="notebook"] [data-ui="mode-picker"] [data-ui="dropdown-item"] { color: var(--color-ink); font-family: var(--font-hand); font-size: 1.05rem; }
-[data-theme="notebook"] [data-ui="mode-picker"] [data-ui="dropdown-item"][data-state~="current"] { background: var(--color-highlight); }
+[data-theme="notebook"] [data-ui="nav-folder-toggle"]::before { color: rgba(241, 234, 218, 0.7); }
+[data-theme="notebook"] [data-ui="nav-here"] { width: 18px; height: 7px; background: var(--color-highlight); border-radius: 2px 4px 3px 5px; rotate: -8deg; }
+[data-theme="notebook"] [data-ui="nav-folder-body"] { border-left: 0; margin: 0 0 8px; padding-left: 0; gap: 4px; }
+[data-theme="notebook"] [data-ui="nav-link"][data-variant~="folder"] { margin-left: 30px; font-size: 1.02rem; padding-top: 3px; padding-bottom: 2px; }
+[data-theme="notebook"] [data-ui="nav-link"][data-variant~="folder"]:hover { margin-left: 24px; }
+[data-theme="notebook"] [data-ui="nav-link"][data-variant~="folder"][data-state~="current"] { margin-left: 16px; }
+[data-theme="notebook"] [data-ui="nav-link"][data-variant~="home"] { font-family: var(--font-heading); font-weight: 700; font-size: 1.12rem; }
 
 /* index tabs: bound into the spiral, sticking out of the notebook */
 [data-theme="notebook"] [data-ui="nav-link"] {
@@ -243,19 +238,12 @@
   font-size: 1rem;
   color: var(--color-ink);
 }
-[data-theme="notebook"] [data-ui="nav-heading"] {
-  color: var(--nb-cover-ink);
-  font-family: var(--font-hand);
-  font-size: 1rem;
-  letter-spacing: 0.02em;
-  text-transform: none;
-  padding: 16px 8px 4px 6px;
-}
 
 /* the writing timer is a little card taped to the cover */
 [data-theme="notebook"] [data-ui="timer-slot"] {
-  margin: 6px 22px 0 6px;
+  margin: auto 22px 0 6px;
   padding: 12px 10px 9px;
+  border-top: 0;
   background: var(--nb-paper);
   color: var(--color-ink);
   border-radius: 2px;
@@ -737,27 +725,37 @@
 /* ------------------------------------------------------------------ phone */
 
 @media (max-width: 700px) {
-  [data-theme="notebook"] [data-ui="nav"] { padding: 12px 10px 0; gap: 4px 3px; align-items: flex-end; }
+  /* top bar on the cover: Menu chalked on, the time on a little taped card */
+  [data-theme="notebook"] [data-ui="app"] { overflow-x: clip; }
+  [data-theme="notebook"] [data-ui="nav"] { padding: 4px 14px 0; background: var(--nb-cover); }
   [data-theme="notebook"] [data-ui="nav"]::after { display: none; }
-  [data-theme="notebook"] [data-ui="mode-picker"] { order: -2; margin: 0 4px 8px; rotate: -0.6deg; }
-  [data-theme="notebook"] [data-ui="timer-slot"] { order: -1; margin: 6px 4px 12px; }
-  /* tabs stand up from the top edge of the page */
-  [data-theme="notebook"] [data-ui="nav-link"],
-  [data-theme="notebook"] [data-ui="nav-link"]:hover,
-  [data-theme="notebook"] [data-ui="nav-link"][data-variant~="settings"] {
-    margin: 0;
-    padding: 4px 7px 13px;
-    border-radius: 9px 9px 0 0;
-    font-size: 0.98rem;
-    box-shadow: inset 0 -12px 10px -10px rgba(0, 0, 0, 0.22), 0 -1px 0 rgba(0, 0, 0, 0.2);
+  [data-theme="notebook"] [data-ui="nav-menu-button"] { font-family: var(--font-heading); font-size: 1.2rem; color: var(--nb-cover-ink); }
+  [data-theme="notebook"] [data-ui="timer-peek"] {
+    min-height: 34px;
+    margin: 5px 0;
+    padding: 2px 12px 0;
+    background: var(--nb-paper);
+    color: var(--color-ink);
+    font-family: var(--font-heading);
+    border-radius: 2px;
+    rotate: 1.5deg;
+    box-shadow: 1px 2px 0 rgba(0, 0, 0, 0.3);
   }
-  [data-theme="notebook"] [data-ui="nav-link"][data-state~="current"] {
-    padding: 7px 8px 13px;
-    font-size: 1rem;
-    box-shadow: inset 0 -12px 10px -10px rgba(0, 0, 0, 0.18), 0 -3px 6px rgba(0, 0, 0, 0.35);
+  [data-theme="notebook"] [data-ui="timer-peek"][data-state~="goal"] { background: var(--color-highlight); }
+  /* the drawer is the cover again, its tabs reaching its right edge; page edges stacked behind */
+  [data-theme="notebook"] [data-ui="nav-list"] {
+    padding: 4px 0 16px 12px;
+    background-color: var(--nb-cover);
+    background-image:
+      repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.025) 0, rgba(255, 255, 255, 0.025) 2px, transparent 2px, transparent 5px),
+      repeating-linear-gradient(-45deg, rgba(0, 0, 0, 0.04) 0, rgba(0, 0, 0, 0.04) 2px, transparent 2px, transparent 5px);
+    border-right: 0;
+    box-shadow: 2px 0 0 #F1EADA, 4px 0 0 #E0D7C2, 6px 0 0 #CFC4AC, 0 0 30px rgba(0, 0, 0, 0.5);
   }
+  [data-theme="notebook"] [data-ui="nav-close"] { font-family: var(--font-heading); font-size: 1.1rem; color: var(--nb-cover-ink); margin-right: 8px; }
+  [data-theme="notebook"] [data-ui="nav-link"][data-variant~="settings"] { margin-top: 10px; }
   [data-theme="notebook"] :is([data-ui="app"], [data-ui="site"][data-variant~="error"]) > [data-ui="main"] {
-    margin: 12px 6px 12px;
+    margin: 26px 6px 12px;
     padding: 34px 12px 28px 40px;
     border-radius: 6px 6px 8px 8px;
     background-image:

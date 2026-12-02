@@ -127,15 +127,29 @@
 [data-theme="black-and-white"] [data-ui="nav-link"][data-state~="current"] { background: var(--color-ink); color: var(--color-page); text-decoration: none; }
 [data-theme="black-and-white"] [data-ui="nav-link"]:hover { text-decoration: underline; text-decoration-thickness: 2px; }
 [data-theme="black-and-white"] [data-ui="nav-link"][data-state~="current"]:hover { text-decoration: none; }
-[data-theme="black-and-white"] [data-ui="nav-heading"] { font-family: var(--font-mono); font-weight: 700; }
-[data-theme="black-and-white"] [data-ui="mode-picker"] [data-ui="dropdown-toggle"] { font-family: var(--font-mono); text-transform: uppercase; font-size: 0.8rem; letter-spacing: 0.04em; }
+[data-theme="black-and-white"] [data-ui="nav-link"][data-variant~="home"] { font-size: 0.9rem; letter-spacing: 0.08em; }
 [data-theme="black-and-white"] [data-ui="dropdown-item"][data-state~="current"] { border-left: 5px solid var(--color-ink); font-weight: 700; }
+/* folders: a heavy rule above them, a heavy rule down the side of an open one's pages;
+   "you are here" is an inverted square with a hollow centre, no colour needed */
+[data-theme="black-and-white"] [data-ui="nav-rule"] { border-top: 4px solid var(--color-ink); }
+[data-theme="black-and-white"] [data-ui="nav-folder-toggle"] { font-family: var(--font-mono); text-transform: uppercase; font-size: 0.8rem; letter-spacing: 0.06em; font-weight: 700; }
+[data-theme="black-and-white"] [data-ui="nav-folder-toggle"]::before { color: var(--color-ink); }
+[data-theme="black-and-white"] [data-ui="nav-here"] { width: 12px; height: 12px; background: var(--color-page); border: 4px solid var(--color-ink); }
+[data-theme="black-and-white"] [data-ui="nav-folder-body"] { border-left: 2px solid var(--color-ink); }
+[data-theme="black-and-white"] [data-ui="nav-link"][data-variant~="folder"] { font-weight: 400; }
+[data-theme="black-and-white"] [data-ui="nav-link"][data-variant~="folder"][data-state~="current"] { font-weight: 700; }
+[data-theme="black-and-white"] [data-ui="timer-slot"] { border-top: 4px solid var(--color-ink); }
+[data-theme="black-and-white"] [data-ui="timer-counts"] { font-family: var(--font-mono); text-transform: uppercase; font-size: 0.68rem; letter-spacing: 0.06em; color: var(--color-ink); }
+[data-theme="black-and-white"] :is([data-ui="nav-menu-button"], [data-ui="nav-close"], [data-ui="timer-peek"]) { font-family: var(--font-mono); text-transform: uppercase; letter-spacing: 0.06em; font-size: 0.8rem; font-weight: 700; }
+[data-theme="black-and-white"] [data-ui="timer-peek"][data-state~="running"] { background: var(--color-ink); color: var(--color-page); }
 
 @media (min-width: 701px) {
   [data-theme="black-and-white"] [data-ui="nav"] { border-right: 4px solid var(--color-ink); }
 }
 @media (max-width: 700px) {
   [data-theme="black-and-white"] [data-ui="nav"] { border-bottom: 4px solid var(--color-ink); }
+  [data-theme="black-and-white"] [data-ui="nav-list"] { border-right: 4px solid var(--color-ink); box-shadow: none; }
+  [data-theme="black-and-white"] [data-ui="nav"] [data-ui="nav-scrim"] { background: repeating-linear-gradient(45deg, var(--color-ink) 0, var(--color-ink) 1px, transparent 1px, transparent 6px); opacity: 0.5; }
 }
 
 /* Didot-style faces close up word gaps when tracked tight */

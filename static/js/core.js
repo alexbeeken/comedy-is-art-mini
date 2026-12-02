@@ -436,23 +436,6 @@
     });
   }
 
-  /* the mode picker closes on an outside click or Escape */
-  function closePicker() {
-    var m = document.querySelector('nav.side details.modes[open]');
-    if (m) { m.open = false; return m; }
-    return null;
-  }
-  document.addEventListener('click', function (e) {
-    var m = document.querySelector('nav.side details.modes[open]');
-    if (m && !m.contains(e.target)) { m.open = false; }
-  });
-  document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') {
-      var m = closePicker();
-      if (m) { m.querySelector('summary').focus(); }
-    }
-  });
-
   document.addEventListener('click', function (e) {
     var t = e.target.closest('[data-modal]');
     if (t) {

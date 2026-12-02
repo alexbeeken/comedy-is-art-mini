@@ -21,7 +21,5 @@
 
 /* phone: a full-width sheet at the bottom of the screen */
 @media (max-width: 700px) {
-  #timer-slot .tbtn { flex-direction: row; align-items: baseline; gap: 12px; }
-  #timer-slot .tbtn .track { flex: 1; align-self: center; width: auto; }
   .tpanel { left: 0; right: 0; bottom: 0; width: auto; max-width: none; max-height: 85vh; border-width: var(--border-width) 0 0; box-shadow: var(--shadow-sheet); }
 }
