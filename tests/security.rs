@@ -114,6 +114,7 @@ const ROUTES: &[(&str, &str, For)] = &[
     ("POST", "/api/timer/heartbeat", For::Owner),
     ("POST", "/api/timer/focus", For::Owner),
     // standup
+    ("GET", "/ideas", For::Owner),
     ("GET", "/standup/ideas", For::Owner),
     ("GET", "/standup/board", For::Owner),
     ("GET", "/standup/stickies/{id}/modal", For::Owner),

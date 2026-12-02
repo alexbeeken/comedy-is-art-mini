@@ -88,10 +88,10 @@ Every page template takes a `page: Page` (`core::page`) carrying the mode and th
 
 **Nav.** One fixed list, the same on every owner page, sticky to the viewport:
 
-1. Home `/` (emphasised), Inspiration `/inspiration`, Calendar `/calendar`, Tape `/tape`
+1. Home `/` (emphasised), Ideas `/ideas`, Inspiration `/inspiration`, Calendar `/calendar`, Tape `/tape`
 2. a hairline
 3. three folders, each a `<details>` that opens and closes on click (several can be open), its pages indented under it:
-   - Stand-up: Ideas `/standup/ideas`, Board `/standup/board`, Sets `/standup/sets`, Archive `/standup/archive`
+   - Stand-up: Board `/standup/board`, Sets `/standup/sets`, Archive `/standup/archive`
    - Sketch: Pitches `/sketch/pitches`, Scripts `/sketch/scripts`, Shows `/sketch/shows`, Portfolio `/sketch/portfolio`, Guest codes `/sketch/guests`, Archive `/sketch/archive`
    - Improv: Games `/improv/games`, Warm-ups `/improv/warmups`, Suggestions `/improv/suggestions`
 4. the writing timer, pinned to the bottom, with "Counts as <focus>" under it
@@ -206,9 +206,9 @@ Paste a YouTube link → tape page with the embedded player (a plain `youtube-no
 Three pages, each a shuffle button over a deck from `seeds/improv.json` plus an optional countdown. Nothing saved.
 
 ### standup (`#standup`)
-- **Ideas** `/standup/ideas`: wall for a day (`?day=`, default today): switch Observation|Joke (sticky), input (255), grid of stickies newest first, count toward 100.
+- **Ideas** `/ideas` (a shared page in the top nav block right after Home; visiting it does not change the mode; `/standup/ideas` redirects here, keeping `?day=`): wall for a day (`?day=`, default today). Switch Observation|Joke|Pitch (remembered in the browser, chosen before creating), one input with Add / Enter, counter follows the type (observation 255, joke 500, pitch 255). Observation and Joke create a stand-up sticky via `POST /api/standup/stickies`; Pitch creates a sketch pitch via `POST /api/pitches` (first position of the Pitches board's Ideas column, same validation and activity log as adding one there). The wall lists everything created that day from all three types, newest first: stickies open the sticky modal, pitches are pitch-coloured with a "Pitch" label and link to `/sketch/pitches`. The "n of 100" count and the "Earlier walls" day groups include pitches (archived ones excluded).
 - **Board** `/standup/board`: columns Observation, Joke, Tightened, Set / Backlog (`done`). Same stickies as the wall. Drag between columns (`CIA.board`).
-- **Limits**: 255 while in Observation, 500 from Joke on. Moving back keeps longer text but blocks adding.
+- **Limits**: 255 while in Observation, 500 from Joke on (including when a joke is added from the wall). Moving back keeps longer text but blocks adding.
 - **Cut/edit modal** (`/standup/stickies/{id}/modal`): opens from a sticky in Joke or later. Cut mode: click words to strike/restore; live count, % cut, seconds at 150 wpm, goal = half the starting count (yellow when reached). Edit mode: textarea. Toggle freely; Undo; Start over. Autosaves (3 s) the kept text to the sticky and upserts today's `sticky_versions` row. Close, or "Close and move to Tightened". Observation stickies open a plain edit box.
 
 ### pitches (`#sketch`)

@@ -19,3 +19,7 @@
 #idea-form .idea-row { display: flex; gap: 8px; width: 100%; align-items: stretch; }
 #idea-form .idea-row .field { flex: 1 1 auto; width: auto; min-width: 0; }
 #idea-form .idea-row .btn { flex: none; }
+
+/* A pitch on the wall is a link to the Pitches board, dressed like any other sticky. */
+a.sticky { color: var(--sticky-text); text-decoration: none; }
+a.sticky:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring-ink); outline-offset: 2px; }

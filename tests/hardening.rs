@@ -320,7 +320,7 @@ async fn every_script_and_stylesheet_is_allowed_by_the_scoped_csp() {
         "/tape".into(),
         format!("/tape/{tape}"),
         "/calendar".into(),
-        "/standup/ideas".into(),
+        "/ideas".into(),
         "/standup/board".into(),
         "/standup/sets".into(),
         format!("/standup/sets/{set}/stage"),

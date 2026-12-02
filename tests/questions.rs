@@ -541,7 +541,7 @@ async fn saving_from_words_makes_a_sticky_and_no_answer() {
     assert_eq!(r.status, 200);
     assert!(app
         .owner()
-        .get("/standup/ideas")
+        .get("/ideas")
         .await
         .body
         .contains("a pear walks into a bar"));

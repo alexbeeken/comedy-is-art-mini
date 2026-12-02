@@ -292,15 +292,16 @@ async fn nav_is_one_list_with_three_folders_and_no_mode_switch() {
     let body = app.owner().get("/calendar").await.body;
     assert!(!body.contains("mode-picker") && !body.contains("href=\"/mode/"));
     assert!(!body.contains("Every mode"));
-    // Order: Home, Inspiration, Calendar, Tape, rule, Stand-up, Sketch, Improv, timer, Settings.
+    // Order: Home, Ideas, Inspiration, Calendar, Tape, rule, Stand-up, Sketch, Improv, timer, Settings.
     let order = [
         "href=\"/\"",
+        "href=\"/ideas\"",
         "href=\"/inspiration\"",
         "href=\"/calendar\"",
         "href=\"/tape\"",
         "data-ui=\"nav-rule\"",
         "data-folder=\"standup\"",
-        "href=\"/standup/ideas\"",
+        "href=\"/standup/board\"",
         "data-folder=\"sketch\"",
         "href=\"/sketch/guests\"",
         "data-folder=\"improv\"",
@@ -401,7 +402,7 @@ async fn mode_follows_the_last_mode_page_visited() {
         .await
         .header("set-cookie")
         .is_none());
-    let anon = app.anon().get("/standup/ideas").await;
+    let anon = app.anon().get("/ideas").await;
     assert!(anon.redirects_to("/signin"));
     assert!(anon
         .headers

@@ -40,7 +40,7 @@ async fn page(_: Owner, page: Page) -> PageResult {
 - Under a base path or https the CSP is scoped to the app's URL space (`Config::csp`): scripts only from `<base>/static/js/`, styles and images from `<base>/static/` and `<base>/theme/`, fonts from `<base>/theme/`, `fetch` and forms under `<base>/`. No third-party script anywhere (the tape page drives a plain YouTube iframe with `postMessage`).
 - No inline `<script>`, no `style=""` attributes. Progress bars take `data-w="62"` (percent).
 - Board stickies are `div.sticky[data-id]` inside `.col[data-col]`, never `<button>` (`CIA.board` adds a "Move to" control inside each).
-- `core.js` auto-wires: `data-modal="url"` (opens the shared `<dialog id="modal">`), `[data-close]`, `[data-reveal]` inside `[data-row]` (click a row to show its actions), `data-max="255"` (counter). Events on `document`: `cia:modal-opened`, `cia:modal-closed`.
+- `core.js` auto-wires: `data-modal="url"` (opens the shared `<dialog id="modal">`), `[data-close]`, `[data-reveal]` inside `[data-row]` (click a row to show its actions), `data-max="255"` (counter; `CIA.counter(input, n)` again on the same input only changes the limit). Events on `document`: `cia:modal-opened`, `cia:modal-closed`.
 - Fonts are system fallbacks; no web fonts.
 - `X-CIA: 1` is required on non-GET `/api/*`; use `CIA.api`.
 - The app may run under a base path (SPEC section 2). Templates and handlers write root-absolute app paths (`href="/x"`, `Redirect::to("/x")`, `Path=/`) and `core::base` adds the base on the way out. Scripts never put a root-absolute path into `fetch`, `location`, `href` or `src` directly: use `CIA.url('/x')`, `CIA.api` or `CIA.openModal` (enforced by `tests/base_path.rs`). `data-*` attributes carry app paths.

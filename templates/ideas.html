@@ -9,21 +9,26 @@
   {% if is_today %}
   <form class="add" id="idea-form" autocomplete="off" data-ui="form" data-ui-kind="shared">
     <div class="idea-row" data-ui="layout" data-ui-kind="shared">
-      <input class="field" id="idea-text" name="text" data-max="255" placeholder="Next idea, then Enter…" aria-label="Next idea" required data-ui="field" data-ui-kind="shared">
+      <input class="field" id="idea-text" name="text" data-max="255" maxlength="255" placeholder="Next idea, then Enter…" aria-label="Next idea" required data-ui="field" data-ui-kind="shared">
       <button class="btn primary" type="submit" data-ui="button" data-ui-kind="shared" data-variant="primary">Add</button>
     </div>
     <div class="seg" role="group" aria-label="Type of idea" data-ui="segmented" data-ui-kind="shared">
       <button type="button" data-kind="observation" aria-pressed="true" data-ui="segmented-option" data-ui-kind="shared">Observation</button>
       <button type="button" data-kind="joke" aria-pressed="false" data-ui="segmented-option" data-ui-kind="shared">Joke</button>
+      <button type="button" data-kind="pitch" aria-pressed="false" data-ui="segmented-option" data-ui-kind="shared">Pitch</button>
     </div>
     <span class="meta" id="idea-error" role="status" data-ui="form-error" data-ui-kind="shared"></span>
   </form>
   {% else %}
-  <p class="meta" data-ui="back-link" data-ui-kind="shared"><a href="/standup/ideas" data-ui="link" data-ui-kind="shared">Back to today</a></p>
+  <p class="meta" data-ui="back-link" data-ui-kind="shared"><a href="/ideas" data-ui="link" data-ui-kind="shared">Back to today</a></p>
   {% endif %}
   <div class="wall" id="wall" data-ui="idea-wall" data-ui-kind="unique">
     {% for s in stickies %}
-    <button type="button" class="sticky" data-id="{{ s.id }}" data-modal="/standup/stickies/{{ s.id }}/modal" data-ui="sticky" data-ui-kind="shared" data-variant="{{ s.kind|lower }}"><span class="st" data-ui="sticky-text" data-ui-kind="shared">{{ s.text }}</span><small data-ui="sticky-meta" data-ui-kind="shared">{{ s.kind }} · {{ s.time }}</small></button>
+    {% if s.pitch %}
+    <a class="sticky" href="/sketch/pitches" data-id="p{{ s.id }}" data-ui="sticky" data-ui-kind="shared" data-variant="pitch"><span class="st" data-ui="sticky-text" data-ui-kind="shared">{{ s.text }}</span><small data-ui="sticky-meta" data-ui-kind="shared">{{ s.label }} · {{ s.time }}</small></a>
+    {% else %}
+    <button type="button" class="sticky" data-id="{{ s.id }}" data-modal="/standup/stickies/{{ s.id }}/modal" data-ui="sticky" data-ui-kind="shared" data-variant="{{ s.variant }}"><span class="st" data-ui="sticky-text" data-ui-kind="shared">{{ s.text }}</span><small data-ui="sticky-meta" data-ui-kind="shared">{{ s.label }} · {{ s.time }}</small></button>
+    {% endif %}
     {% endfor %}
   </div>
   {% if !earlier.is_empty() %}
@@ -31,7 +36,7 @@
   <div data-ui="layout" data-ui-kind="shared">
     {% for (label, day, n) in earlier %}
     <details class="day" data-ui="day-group" data-ui-kind="shared"><summary data-ui="day-group-summary" data-ui-kind="shared"><span data-ui="day-group-label" data-ui-kind="shared">{{ label }}</span><span class="meta" data-ui="day-group-count" data-ui-kind="shared">{{ n }}</span></summary>
-      <div data-ui="day-group-body" data-ui-kind="shared"><a href="/standup/ideas?day={{ day }}" data-ui="link" data-ui-kind="shared">Open this wall</a></div>
+      <div data-ui="day-group-body" data-ui-kind="shared"><a href="/ideas?day={{ day }}" data-ui="link" data-ui-kind="shared">Open this wall</a></div>
     </details>
     {% endfor %}
   </div>
