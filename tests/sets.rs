@@ -353,7 +353,8 @@ async fn calendar_form_reads_the_log_link_query() {
     let day = time::today();
     let url = format!("/calendar?day={day}&title=Fri%20%3Cb%3E&minutes=7&focus=standup");
     let body = c.get(&url).await.body;
-    assert!(body.contains("<details class=\"logform\" open>"));
+    assert!(body
+        .contains("<details class=\"logform\" open data-ui=\"log-form\" data-ui-kind=\"unique\""));
     assert!(!body.contains("<b>\""));
     assert!(body.contains("value=\"7\""));
     assert!(body.contains("<option value=\"standup\" selected>"));

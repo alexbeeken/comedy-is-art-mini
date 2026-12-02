@@ -20,6 +20,7 @@ use crate::core::error::{ApiError, ApiResult, PageResult};
 use crate::core::fountain::{self, ElementKind, RenderOpts};
 use crate::core::limits;
 use crate::core::page::{asset, render};
+use crate::core::theme::ActiveTheme;
 use crate::core::time;
 
 pub fn router() -> Router<AppState> {
@@ -221,6 +222,9 @@ struct PrintTpl {
     script_css: String,
     editor_css: String,
     editor_js: String,
+    /// The active theme; `pinned_css` then fixes the print look's tokens.
+    theme: ActiveTheme,
+    pinned_css: String,
 }
 
 #[derive(Deserialize)]
@@ -256,6 +260,8 @@ async fn print(
         script_css: asset("css/script.css"),
         editor_css: asset("css/editor.css"),
         editor_js: asset("js/editor.js"),
+        theme: st.theme.get(),
+        pinned_css: asset("pinned/print.css"),
     })
 }
 

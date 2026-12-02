@@ -2,6 +2,6 @@
 .auth { display: flex; flex-direction: column; gap: 14px; max-width: 38em; }
 .auth-form { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 .auth .once p { margin: 0; }
-.auth code { font-family: var(--m-script); }
+.auth code { font-family: var(--font-script); }
 .passkey-signin { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 .passkey-signin p { margin: 0; }

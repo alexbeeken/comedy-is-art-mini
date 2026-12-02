@@ -1,0 +1,447 @@
+//! Themes: swappable look packages under `themes/<name>/` (see `docs/THEMING.md`).
+//!
+//! Every built-in theme is embedded in the binary with `rust-embed`. Exactly one theme is
+//! active for the whole install (`settings.theme`, default [`DEFAULT`]); the app keeps its
+//! name and version in [`AppState`]. `GET /theme/theme.css` and `GET /theme/assets/{file}`
+//! resolve only against the active theme and hand out the embedded bytes as they are: no
+//! copies, no cache, and nothing of an inactive theme's stylesheet or assets is ever read.
+//! The Settings list reads each theme's small `theme.json`.
+
+use std::sync::{Arc, RwLock};
+
+use axum::extract::{Path, Query, State};
+use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
+use axum::response::{IntoResponse, Response};
+use rusqlite::{Connection, OptionalExtension};
+use rust_embed::{Embed, RustEmbed};
+use serde::Deserialize;
+
+use crate::app::AppState;
+use crate::core::auth::Public;
+
+/// The theme a fresh install uses.
+pub const DEFAULT: &str = "minimal";
+
+/// The `settings` key holding the active theme's name.
+pub const SETTING_KEY: &str = "theme";
+
+#[derive(Embed)]
+#[folder = "themes/"]
+struct ThemeFiles;
+
+/// The active theme: its name and the version string its URLs carry.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ActiveTheme {
+    /// Directory name under `themes/`, used as `data-theme` on `<html>`.
+    pub name: String,
+    /// `<name>-<first 8 hex of the SHA-256 of theme.css>`: changes on a switch or an edit.
+    pub version: String,
+}
+
+impl ActiveTheme {
+    /// The theme `name`, or the default theme when `name` is not a built-in theme.
+    pub fn resolve(name: &str) -> ActiveTheme {
+        resolve_in::<ThemeFiles>(name, DEFAULT)
+    }
+
+    /// `/theme/theme.css?v=<version>`.
+    pub fn css_url(&self) -> String {
+        format!("/theme/theme.css?v={}", self.version)
+    }
+}
+
+fn resolve_in<E: RustEmbed>(name: &str, default: &str) -> ActiveTheme {
+    let name = if exists_in::<E>(name) { name } else { default };
+    // The hash is computed at build time; this reads no file data.
+    let hash = E::get(&format!("{name}/theme.css"))
+        .map(|f| {
+            let h = f.metadata.sha256_hash();
+            format!("{:02x}{:02x}{:02x}{:02x}", h[0], h[1], h[2], h[3])
+        })
+        .unwrap_or_else(|| "00000000".into());
+    ActiveTheme {
+        name: name.to_string(),
+        version: format!("{name}-{hash}"),
+    }
+}
+
+impl Default for ActiveTheme {
+    fn default() -> Self {
+        ActiveTheme::resolve(DEFAULT)
+    }
+}
+
+/// Shared, switchable handle on the active theme (lives in `AppState`).
+#[derive(Clone, Debug, Default)]
+pub struct ThemeHandle(Arc<RwLock<ActiveTheme>>);
+
+impl ThemeHandle {
+    pub fn get(&self) -> ActiveTheme {
+        self.0.read().map(|t| t.clone()).unwrap_or_default()
+    }
+
+    pub fn set(&self, theme: ActiveTheme) {
+        if let Ok(mut t) = self.0.write() {
+            *t = theme;
+        }
+    }
+}
+
+/// What the Settings page lists for a theme (from its `theme.json`).
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+pub struct ThemeInfo {
+    pub name: String,
+    pub label: String,
+    pub description: String,
+    /// Whether the theme defines a dark palette.
+    #[serde(default)]
+    pub dark: bool,
+}
+
+/// True when `themes/<name>/theme.css` is embedded. Checks file names only.
+pub fn exists(name: &str) -> bool {
+    exists_in::<ThemeFiles>(name)
+}
+
+fn exists_in<E: RustEmbed>(name: &str) -> bool {
+    valid_name(name) && {
+        let want = format!("{name}/theme.css");
+        E::iter().any(|p| p == want)
+    }
+}
+
+fn valid_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 40
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
+/// Every built-in theme, sorted with the default first, then by label.
+pub fn list() -> Vec<ThemeInfo> {
+    list_in::<ThemeFiles>()
+}
+
+fn list_in<E: RustEmbed>() -> Vec<ThemeInfo> {
+    let mut out: Vec<ThemeInfo> = E::iter()
+        .filter_map(|p| {
+            let name = p.strip_suffix("/theme.json")?.to_string();
+            if !exists_in::<E>(&name) {
+                return None;
+            }
+            let file = E::get(&p)?;
+            let info: ThemeInfo = serde_json::from_slice(&file.data).ok()?;
+            (info.name == name).then_some(info)
+        })
+        .collect();
+    out.sort_by(|a, b| {
+        (a.name != DEFAULT, a.label.to_lowercase())
+            .cmp(&(b.name != DEFAULT, b.label.to_lowercase()))
+    });
+    out
+}
+
+/// The theme stored in `settings.theme` (the default when unset or unknown).
+pub fn load(conn: &Connection) -> ActiveTheme {
+    let name: Option<String> = conn
+        .query_row(
+            "SELECT value FROM settings WHERE key = ?1",
+            [SETTING_KEY],
+            |r| r.get(0),
+        )
+        .optional()
+        .ok()
+        .flatten();
+    ActiveTheme::resolve(name.as_deref().unwrap_or(DEFAULT))
+}
+
+/// Stores `name` as the active theme. The caller checks [`exists`] first.
+pub fn store(conn: &Connection, name: &str) -> rusqlite::Result<()> {
+    conn.execute(
+        "INSERT INTO settings (key, value) VALUES (?1, ?2)
+         ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+        [SETTING_KEY, name],
+    )
+    .map(|_| ())
+}
+
+// ------------------------------------------------------------------ serving
+
+#[derive(Deserialize)]
+pub(crate) struct VersionQuery {
+    v: Option<String>,
+}
+
+/// Content type for a servable theme file, by extension. `None`: not served.
+fn content_type(file: &str) -> Option<&'static str> {
+    let ext = file.rsplit_once('.')?.1;
+    Some(match ext {
+        "css" => "text/css; charset=utf-8",
+        "svg" => "image/svg+xml",
+        "woff2" => "font/woff2",
+        "png" => "image/png",
+        "webp" => "image/webp",
+        _ => return None,
+    })
+}
+
+/// A plain asset file name: `[A-Za-z0-9._-]`, no leading dot, no `..`.
+fn safe_asset_name(file: &str) -> bool {
+    !file.is_empty()
+        && file.len() <= 100
+        && !file.starts_with('.')
+        && !file.contains("..")
+        && file
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+}
+
+fn serve<E: RustEmbed>(
+    path: &str,
+    ct: &'static str,
+    versioned: bool,
+    headers: &HeaderMap,
+) -> Response {
+    let Some(file) = E::get(path) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let h = file.metadata.sha256_hash();
+    let etag = format!(
+        "\"{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}\"",
+        h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7]
+    );
+    // Versioned URLs never change content: cache for a year. Plain URLs (an asset
+    // referenced from theme.css) are cached too but revalidated by ETag, so a theme
+    // switch is picked up even when two themes share a file name.
+    let cache = if versioned {
+        "public, max-age=31536000, immutable"
+    } else {
+        "public, max-age=0, must-revalidate"
+    };
+    let etag_value = HeaderValue::from_str(&etag).unwrap_or(HeaderValue::from_static("\"0\""));
+    if headers
+        .get(header::IF_NONE_MATCH)
+        .is_some_and(|v| v.as_bytes() == etag.as_bytes())
+    {
+        return (
+            StatusCode::NOT_MODIFIED,
+            [
+                (header::CACHE_CONTROL, HeaderValue::from_static(cache)),
+                (header::ETAG, etag_value),
+            ],
+        )
+            .into_response();
+    }
+    (
+        [
+            (header::CONTENT_TYPE, HeaderValue::from_static(ct)),
+            (header::CACHE_CONTROL, HeaderValue::from_static(cache)),
+            (header::ETAG, etag_value),
+        ],
+        file.data,
+    )
+        .into_response()
+}
+
+/// `GET /theme/theme.css[?v=<version>]`: the active theme's stylesheet.
+pub(crate) async fn serve_css(
+    _: Public,
+    State(state): State<AppState>,
+    Query(q): Query<VersionQuery>,
+    headers: HeaderMap,
+) -> Response {
+    css_response::<ThemeFiles>(&state.theme.get(), q.v.as_deref(), &headers)
+}
+
+/// The active theme's `theme.css`. Only `theme`'s own folder is ever looked at.
+fn css_response<E: RustEmbed>(
+    theme: &ActiveTheme,
+    v: Option<&str>,
+    headers: &HeaderMap,
+) -> Response {
+    let versioned = v == Some(theme.version.as_str());
+    serve::<E>(
+        &format!("{}/theme.css", theme.name),
+        "text/css; charset=utf-8",
+        versioned,
+        headers,
+    )
+}
+
+/// `GET /theme/assets/{file}[?v=<version>]`: a file from the active theme's `assets/`.
+pub(crate) async fn serve_asset(
+    _: Public,
+    State(state): State<AppState>,
+    Path(file): Path<String>,
+    Query(q): Query<VersionQuery>,
+    headers: HeaderMap,
+) -> Response {
+    asset_response::<ThemeFiles>(&state.theme.get(), &file, q.v.as_deref(), &headers)
+}
+
+/// A file from `theme`'s `assets/` folder. Only that folder is ever looked at.
+fn asset_response<E: RustEmbed>(
+    theme: &ActiveTheme,
+    file: &str,
+    v: Option<&str>,
+    headers: &HeaderMap,
+) -> Response {
+    if !safe_asset_name(file) {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    let Some(ct) = content_type(file).filter(|ct| *ct != "text/css; charset=utf-8") else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let versioned = v == Some(theme.version.as_str());
+    serve::<E>(
+        &format!("{}/assets/{file}", theme.name),
+        ct,
+        versioned,
+        headers,
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Two fixture themes: `alpha` (light and dark, with assets) and `beta` (light only).
+    #[derive(Embed)]
+    #[folder = "tests/fixtures/themes/"]
+    struct Fixtures;
+
+    fn status(r: &Response) -> StatusCode {
+        r.status()
+    }
+
+    fn header_of(r: &Response, h: header::HeaderName) -> Option<String> {
+        r.headers().get(h).map(|v| v.to_str().unwrap().to_string())
+    }
+
+    #[test]
+    fn fixture_list_and_resolve() {
+        let list = list_in::<Fixtures>();
+        let names: Vec<_> = list.iter().map(|t| (t.name.as_str(), t.dark)).collect();
+        assert_eq!(names, [("alpha", true), ("beta", false)]);
+        assert_eq!(resolve_in::<Fixtures>("beta", "alpha").name, "beta");
+        assert_eq!(resolve_in::<Fixtures>("gamma", "alpha").name, "alpha");
+        assert_eq!(resolve_in::<Fixtures>("../beta", "alpha").name, "alpha");
+        let a = resolve_in::<Fixtures>("alpha", "alpha");
+        let b = resolve_in::<Fixtures>("beta", "alpha");
+        assert_ne!(a.version, b.version, "a switch changes the URL");
+    }
+
+    #[test]
+    fn only_the_active_theme_is_reachable() {
+        let alpha = resolve_in::<Fixtures>("alpha", "alpha");
+        let beta = resolve_in::<Fixtures>("beta", "alpha");
+        let h = HeaderMap::new();
+        // alpha active: its assets are served, beta's are not reachable by any name.
+        let ok = asset_response::<Fixtures>(&alpha, "dot.svg", None, &h);
+        assert_eq!(status(&ok), StatusCode::OK);
+        assert_eq!(
+            header_of(&ok, header::CONTENT_TYPE).as_deref(),
+            Some("image/svg+xml")
+        );
+        for file in [
+            "only-beta.svg",
+            "../beta/assets/only-beta.svg",
+            "..%2Fbeta%2Fassets%2Fonly-beta.svg",
+            "beta/assets/only-beta.svg",
+        ] {
+            let r = asset_response::<Fixtures>(&alpha, file, None, &h);
+            assert_eq!(status(&r), StatusCode::NOT_FOUND, "{file}");
+        }
+        // beta active: the reverse.
+        assert_eq!(
+            status(&asset_response::<Fixtures>(
+                &beta,
+                "only-beta.svg",
+                None,
+                &h
+            )),
+            StatusCode::OK
+        );
+        assert_eq!(
+            status(&asset_response::<Fixtures>(&beta, "dot.svg", None, &h)),
+            StatusCode::NOT_FOUND
+        );
+        // theme.css follows the active theme.
+        let css = css_response::<Fixtures>(&beta, Some(&beta.version), &h);
+        assert_eq!(status(&css), StatusCode::OK);
+        assert_eq!(
+            header_of(&css, header::CACHE_CONTROL).as_deref(),
+            Some("public, max-age=31536000, immutable")
+        );
+        // An old version (the theme before a switch) is not served as immutable.
+        let old = css_response::<Fixtures>(&beta, Some(&alpha.version), &h);
+        assert_eq!(
+            header_of(&old, header::CACHE_CONTROL).as_deref(),
+            Some("public, max-age=0, must-revalidate")
+        );
+    }
+
+    #[test]
+    fn fixture_content_types_and_refusals() {
+        let alpha = resolve_in::<Fixtures>("alpha", "alpha");
+        let h = HeaderMap::new();
+        for (file, ct) in [
+            ("dot.svg", "image/svg+xml"),
+            ("face.woff2", "font/woff2"),
+            ("tile.png", "image/png"),
+            ("tile.webp", "image/webp"),
+        ] {
+            let r = asset_response::<Fixtures>(&alpha, file, Some(&alpha.version), &h);
+            assert_eq!(status(&r), StatusCode::OK, "{file}");
+            assert_eq!(
+                header_of(&r, header::CONTENT_TYPE).as_deref(),
+                Some(ct),
+                "{file}"
+            );
+            assert_eq!(
+                header_of(&r, header::CACHE_CONTROL).as_deref(),
+                Some("public, max-age=31536000, immutable")
+            );
+        }
+        // Present in the folder but not a servable type.
+        assert_eq!(
+            status(&asset_response::<Fixtures>(&alpha, "notes.txt", None, &h)),
+            StatusCode::NOT_FOUND
+        );
+    }
+
+    #[test]
+    fn asset_names() {
+        for ok in ["paper.png", "a-b_c.woff2", "x.svg"] {
+            assert!(safe_asset_name(ok), "{ok}");
+        }
+        for bad in [
+            "", "../x.png", ".x.png", "a/b.png", "a\\b.png", "a..b.png", "%2e.png",
+        ] {
+            assert!(!safe_asset_name(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn content_types() {
+        assert_eq!(content_type("a.svg"), Some("image/svg+xml"));
+        assert_eq!(content_type("a.woff2"), Some("font/woff2"));
+        assert_eq!(content_type("a.png"), Some("image/png"));
+        assert_eq!(content_type("a.webp"), Some("image/webp"));
+        assert_eq!(content_type("a.json"), None);
+        assert_eq!(content_type("a.html"), None);
+        assert_eq!(content_type("noext"), None);
+    }
+
+    #[test]
+    fn default_theme_is_embedded() {
+        assert!(exists(DEFAULT));
+        assert!(!exists("../minimal"));
+        assert!(!exists("Minimal"));
+        let t = ActiveTheme::resolve("no-such-theme");
+        assert_eq!(t.name, DEFAULT);
+        assert!(t.version.starts_with("minimal-"));
+        assert!(list().iter().any(|i| i.name == DEFAULT));
+    }
+}

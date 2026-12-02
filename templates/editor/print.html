@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="{{ theme.name }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,19 +7,21 @@
 <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
 <link rel="stylesheet" href="{{ script_css }}">
 <link rel="stylesheet" href="{{ editor_css }}">
+<link rel="stylesheet" href="{{ theme.css_url() }}">
+<link rel="stylesheet" href="{{ pinned_css }}">
 <script defer src="{{ editor_js }}"></script>
 </head>
-<body class="print-doc" data-autoprint>
-<p class="print-bar"><a href="/sketch/scripts">Back to scripts</a> · {% if cues %}<a href="/sketch/scripts/{{ id }}/print?cues=0">Print without cues</a>{% else %}<a href="/sketch/scripts/{{ id }}/print?cues=1">Print with cues</a>{% endif %} · <button type="button" data-print>Print</button></p>
-<section class="sheet title-sheet">
-  <h1>{{ title }}</h1>
-  <p>{{ stage }}</p>
-  <p>{{ day }}</p>
+<body class="print-doc" data-autoprint data-ui="site" data-ui-kind="region" data-variant="print">
+<p class="print-bar" data-ui="print-bar" data-ui-kind="unique"><a href="/sketch/scripts" data-ui="link" data-ui-kind="shared">Back to scripts</a> · {% if cues %}<a href="/sketch/scripts/{{ id }}/print?cues=0" data-ui="link" data-ui-kind="shared">Print without cues</a>{% else %}<a href="/sketch/scripts/{{ id }}/print?cues=1" data-ui="link" data-ui-kind="shared">Print with cues</a>{% endif %} · <button type="button" data-print data-ui="print-button" data-ui-kind="unique">Print</button></p>
+<section class="sheet title-sheet" data-ui="print-sheet" data-ui-kind="unique" data-variant="title">
+  <h1 data-ui="print-title" data-ui-kind="unique">{{ title }}</h1>
+  <p data-ui="print-title-line" data-ui-kind="unique">{{ stage }}</p>
+  <p data-ui="print-title-line" data-ui-kind="unique">{{ day }}</p>
 </section>
 {% for p in pages %}
-<section class="sheet" aria-label="Page {{ p.number }}">
-  <p class="pn">{{ p.number }}.</p>
-  <div class="page">
+<section class="sheet" aria-label="Page {{ p.number }}" data-ui="print-sheet" data-ui-kind="unique">
+  <p class="pn" data-ui="print-page-number" data-ui-kind="unique">{{ p.number }}.</p>
+  <div class="page" data-ui="script-page" data-ui-kind="shared" data-variant="print">
 {{ p.html|safe }}
   </div>
 </section>

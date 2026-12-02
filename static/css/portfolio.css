@@ -1,11 +1,11 @@
 .pf-list { list-style: none; margin: 0; padding: 0; max-width: 760px; }
-.pf-item { display: flex; flex-wrap: wrap; gap: 10px 16px; justify-content: space-between; align-items: flex-start; padding: 14px 0; border-bottom: 1px solid var(--m-line); }
+.pf-item { display: flex; flex-wrap: wrap; gap: 10px 16px; justify-content: space-between; align-items: flex-start; padding: 14px 0; border-bottom: var(--line-width) var(--border-style) var(--color-line); }
 .pf-main { min-width: 0; flex: 1 1 240px; }
-.pf-title { color: var(--m-ink); font-weight: 600; overflow-wrap: anywhere; }
+.pf-title { color: var(--color-ink); font-weight: 600; overflow-wrap: anywhere; }
 .pf-main .meta { display: block; margin-top: 2px; }
 .pf-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0; }
 .pf-actions .btn { font-size: 0.78rem; padding: 3px 9px; }
-.script-read { font-family: ui-monospace, "Courier New", Courier, monospace; font-size: 12pt; line-height: 1.5; max-width: 42em; margin: 18px auto 40px; overflow-wrap: anywhere; color: var(--m-ink); }
+.script-read { font-family: var(--font-mono); font-size: 12pt; line-height: 1.5; max-width: 42em; margin: 18px auto 40px; overflow-wrap: anywhere; color: var(--color-ink); }
 .script-read p { margin: 0 0 1em; }
 .script-read .scene { font-weight: bold; text-transform: uppercase; margin-top: 1.5em; }
 .script-read .who { margin: 1em 0 0 35%; text-transform: uppercase; }

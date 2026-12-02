@@ -45,7 +45,8 @@ src/core/                          db, time, auth extractors, page, activity, li
 src/features/<feature>/mod.rs      pub fn router() -> Router<AppState>
 templates/base.html                layout: nav, mode picker, timer slot
 templates/<feature>/*.html
-static/css/base.css                Lagom tokens + shared components
+static/css/base.css                shared structure; colours, fonts and shapes come from theme tokens
+themes/<name>/                     theme packages: theme.json, theme.css, assets/ (docs/THEMING.md)
 static/css/<feature>.css
 static/js/core.js                  window.CIA helpers
 static/js/<feature>.js
@@ -70,7 +71,7 @@ Feature modules: `auth, settings, home, questions, tape, calendar, google, timer
 - **Auth (default deny).** Every handler takes one of the extractors from `core::auth`:
   - `Owner` — a valid owner session. Otherwise redirect to `/signin` (pages) or 401 (API).
   - `Viewer` — `Viewer::Owner` or `Viewer::Guest(GuestCtx { code_id, kind })` where kind is `Tech | Cowriter | Cast`.
-  - `Public` — only for `/signin`, `/setup`, `/static`, `/healthz`.
+  - `Public` — only for `/signin`, `/setup`, `/static`, `/theme`, `/healthz`.
   - Script and show access for guests always goes through `core::auth::access` (`can_read_script`, `can_read_show`, `scripts_for_guest`). Never hand-roll a guest check.
 - **Sessions.** Cookie `cia_session` = 32 random bytes, base64url. DB stores only SHA-256 of it. `HttpOnly; SameSite=Lax; Path=/; Secure` when the public URL is https. Owner sessions last 30 days. Guest sessions end when their code expires or is revoked.
 - **CSRF.** Middleware rejects any non-GET/HEAD request whose `Origin` (or, if absent, `Sec-Fetch-Site`) is not same-origin. `CIA.api()` also sends `X-CIA: 1`, which the middleware requires on `/api/*`.
@@ -90,6 +91,8 @@ Every page template takes a `page: Page` (`core::page`) carrying the mode and th
 - Improv: Games `/improv/games`, Warm-ups `/improv/warmups`, Suggestions `/improv/suggestions`
 - Every mode: Home `/`, Inspiration `/inspiration`, Tape `/tape`, Calendar `/calendar`. Settings `/settings` is a small link under the timer.
 
+**Theming.** Every element carries `data-ui` and `data-ui-kind` (and `data-state` / `data-variant` where they apply) from the registry in [`docs/THEMING.md`](THEMING.md); scripts tag what they create with `CIA.ui()`. One theme (`settings.theme`, default `minimal`) is active for the whole install.
+
 **Shared CSS components** in `base.css` (class names match the design file): `.btn`, `.btn.primary`, `.seg`, `.field`, `.sticky`, `.badge`, `.board`/`.col`, `.wall`, `.modal` (on `<dialog>`), `details.day`, `.banner`, `.tag`, `.meta`, `.sec`, `.track`, `.dt` (big date heading), `.kicker`.
 
 **`window.CIA` helpers** in `core.js`:
@@ -100,6 +103,7 @@ Every page template takes a `page: Page` (`core::page`) carrying the mode and th
 - `CIA.autosave(fn, ms = 3000)` → debounced saver that updates a `[data-save-status]` element with `Editing…` / `Saved HH:MM` / `Could not save, retrying`.
 - `CIA.counter(inputEl, max)` → shows `n / max` near the limit and enforces `maxlength`.
 - `CIA.fmtDay('2026-12-01')` → `12-01-26`.
+- `CIA.ui(el, name, kind, variant?)` → tags an element a script creates for themes and returns it; `CIA.state(el, token, on)` adds or removes one `data-state` word.
 
 **Activity log.** When a feature changes something the calendar should mention, call `core::activity::log(conn, kind, ref_id)`. It is idempotent per `(day, kind, ref_id)`. Kinds: `sticky_added, joke_tightened, pitch_added, script_started, script_edited, script_finalized, answer_saved, tape_note_added, memorized`.
 

@@ -58,17 +58,18 @@
 
   function renderCard(card, item, withPlayers) {
     card.classList.remove('error');
+    CIA.state(card, 'error', false);
     card.replaceChildren();
-    var h = document.createElement('h2');
+    var h = CIA.ui(document.createElement('h2'), 'deck-card-title', 'unique');
     h.textContent = item.name;
     card.appendChild(h);
     if (withPlayers && item.players) {
-      var p = document.createElement('p');
+      var p = CIA.ui(document.createElement('p'), 'meta', 'shared');
       p.className = 'meta';
       p.textContent = 'Players: ' + item.players;
       card.appendChild(p);
     }
-    var how = document.createElement('p');
+    var how = CIA.ui(document.createElement('p'), 'deck-card-text', 'unique');
     how.className = 'how';
     how.textContent = item.how;
     card.appendChild(how);
@@ -76,8 +77,9 @@
 
   function showError(card, message) {
     card.classList.add('error');
+    CIA.state(card, 'error', true);
     card.replaceChildren();
-    var p = document.createElement('p');
+    var p = CIA.ui(document.createElement('p'), 'meta', 'shared');
     p.className = 'meta';
     p.textContent = message;
     card.appendChild(p);
@@ -154,6 +156,7 @@
       if (ctx && ctx.state === 'suspended') { ctx.resume(); }
       stopTicking();
       clock.classList.remove('done');
+      CIA.state(clock, 'done', false);
       endsAt = Date.now() + minutes * 60000;
       show(minutes * 60000);
       reset.disabled = false;
@@ -163,6 +166,7 @@
         stopTicking();
         show(0);
         clock.classList.add('done');
+        CIA.state(clock, 'done', true);
         beep();
       }, 250);
     });
@@ -170,6 +174,7 @@
     reset.addEventListener('click', function () {
       stopTicking();
       clock.classList.remove('done');
+      CIA.state(clock, 'done', false);
       clock.textContent = '--:--';
       reset.disabled = true;
     });
@@ -188,6 +193,7 @@
       var item = decks[cat].draw();
       value.textContent = item === null ? 'Nothing to draw' : item;
       value.classList.toggle('none', item === null);
+      CIA.state(value, 'empty', item === null);
     }
 
     function drawRows(list) {
@@ -198,6 +204,7 @@
           var value = row.querySelector('[data-value]');
           value.textContent = 'Could not load. Try again.';
           value.classList.add('none');
+          CIA.state(value, 'empty', true);
         });
       });
     }

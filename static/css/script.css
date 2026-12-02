@@ -1,11 +1,13 @@
-/* Script page rendering (fountain::render_html). Courier stack, no web fonts. */
+/* Script page rendering (fountain::render_html). The font is the theme's --font-script. */
 .page {
-  background: var(--m-bg);
-  border: 1px solid var(--m-line);
+  background-color: var(--color-surface);
+  background-image: var(--surface-texture);
+  border-radius: var(--radius-md);
+  border: var(--line-width) var(--border-style) var(--color-line);
   max-width: 44em;
   margin: 0 auto;
   padding: clamp(16px, 6%, 48px) clamp(12px, 7%, 56px);
-  font-family: "Courier Prime", "Courier New", Courier, monospace;
+  font-family: var(--font-script);
   font-size: 12pt;
   line-height: 1.25;
   display: flex;
@@ -18,10 +20,10 @@
 .page .who { margin-left: 33%; text-transform: uppercase; break-after: avoid; }
 .page .paren { margin-left: 16%; }
 .page .transition { text-align: right; text-transform: uppercase; }
-.page .cue { font-family: var(--sans, system-ui, sans-serif); font-size: 0.8rem; line-height: 1.5; }
+.page .cue { font-family: var(--font-body); font-size: 0.8rem; line-height: 1.5; }
 .page .cue b {
-  background: var(--m-hi);
-  color: var(--m-hi-ink);
+  background: var(--color-highlight);
+  color: var(--color-on-highlight);
   padding: 1px 8px;
   margin-right: 8px;
   text-transform: uppercase;

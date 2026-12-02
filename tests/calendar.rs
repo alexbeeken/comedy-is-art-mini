@@ -63,7 +63,8 @@ async fn month_boundaries() {
     assert_eq!((cells(&h), out_cells(&h)), (28, 0));
     // Leap February 2024.
     let h = month(&app, "2024-02").await;
-    assert!(cell(&h, "2024-02-29").contains("<b>29</b>"));
+    assert!(cell(&h, "2024-02-29")
+        .contains("<b data-ui=\"calendar-day-date\" data-ui-kind=\"unique\">29</b>"));
     assert_eq!(cells(&h), 35);
     // December wraps to January.
     let h = month(&app, "2026-12").await;
@@ -194,9 +195,15 @@ async fn day_detail_lists_sessions_and_aggregates_activity() {
     assert!(r.body.contains("22 min"));
     assert!(r.body.contains("20 min"));
     assert!(r.body.contains("Stand-up"));
-    assert!(r.body.contains("<li>7 stickies added to Ideas</li>"));
-    assert!(r.body.contains("<li>1 joke moved to Tightened</li>"));
-    assert!(r.body.contains("<li>2 scripts edited</li>"));
+    assert!(r.body.contains(
+        "<li data-ui=\"day-detail-item\" data-ui-kind=\"unique\">7 stickies added to Ideas</li>"
+    ));
+    assert!(r.body.contains(
+        "<li data-ui=\"day-detail-item\" data-ui-kind=\"unique\">1 joke moved to Tightened</li>"
+    ));
+    assert!(r
+        .body
+        .contains("<li data-ui=\"day-detail-item\" data-ui-kind=\"unique\">2 scripts edited</li>"));
     assert!(!r.body.contains("note"));
     assert!(r.body.contains("10-14-26"));
 

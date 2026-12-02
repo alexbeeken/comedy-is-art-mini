@@ -1,0 +1,419 @@
+# Theming
+
+Every page of the app can be restyled by a **theme**: a folder under `themes/` with a stylesheet of token values and, if it wants, rules on `data-ui` selectors and a few images or fonts. Exactly one theme is active for the whole install, guests and the sign-in page included. The look the app shipped with is the theme **Minimal** (`themes/minimal/`).
+
+You do not need to read the templates to write a theme. This file lists every token (section 2) and every tagged element (section 4).
+
+## 1. How it fits together
+
+- `static/css/**` is **structure**: layout, spacing, sizes and component shapes. It takes every colour, font, radius, border width and style, shadow and image from the tokens below and never names a colour or a font itself.
+- `themes/<name>/theme.css` is the **look**. It is loaded after all structure CSS on every page, so it can set tokens and override any rule.
+- Every visual element carries `data-ui="<tag>"` and `data-ui-kind="shared|region|unique"`. States and variants are separate attributes: `data-state` and `data-variant`, each a space-separated list (match one word with `~=`).
+
+```css
+[data-ui="sticky"][data-variant~="joke"] { rotate: -1deg; }
+[data-ui="calendar-cell"][data-state~="today"] { outline: 2px solid var(--color-accent); }
+```
+
+Some states are standard HTML or ARIA and are not copied into `data-state`; use them directly: `[open]` on dropdowns, date groups and the modal, `[aria-pressed="true"]` on segmented options, line types and timer focus buttons, `[aria-current]` on the current nav link and dropdown item (they also carry `data-state="current"`), `:disabled` on buttons, `[hidden]` on anything hidden.
+
+### Kinds
+
+- **region**: an area of the layout that appears once per page, and its parts (`nav`, `nav-link`, `main`, `page-header`, `guest-bar` ...).
+- **shared**: a component reused across pages (`button`, `field`, `sticky`, `board`, `day-group`, `modal`, `script-page` ...).
+- **unique**: something only one feature has (`cut-word`, `memorizer-pyramid`, `calendar-cell`, `stage-clock`, `cue-chip` ...).
+- `layout` (kind shared) marks purely structural wrappers. Themes normally leave it alone.
+
+### The active theme and how it is served
+
+- The Settings page lists every built-in theme with its one-line description; **Use** makes it active. It is stored as `settings.theme` (default `minimal`) and takes effect on the next page load for everyone. An unknown stored name falls back to Minimal.
+- Every page (owner, guest, sign-in, setup, error, tech view, memorizer, cowriter, print and stage view) loads its structure CSS, then `/theme/theme.css?v=<name>-<hash>`, and has `data-theme="<name>"` on `<html>`.
+- `GET /theme/theme.css` and `GET /theme/assets/{file}` answer only from the active theme. Inactive themes have no URL. Files are the bytes embedded in the binary, handed out as they are: nothing is copied, cached or preloaded, and an inactive theme's stylesheet and assets are never read. The Settings page reads each theme's `theme.json` to build its list.
+- Both routes are public. Assets must be plain file names (`[A-Za-z0-9._-]`, no `..`) with one of `.svg`, `.woff2`, `.png`, `.webp`; anything else is a 404.
+- With the current `?v=` the response is `Cache-Control: public, max-age=31536000, immutable`. Without it (an asset referenced from `theme.css` as `url(assets/paper.png)`) the response is cacheable but revalidated by its `ETag`, so switching themes never shows stale files even when two themes use the same file name.
+- The print page and the stage view keep one fixed look: they load the theme, then `static/pinned/print.css` or `static/pinned/stage.css` pins their tokens. Your `data-ui` rules still reach them (`print-*`, `stage-*` tags), the palette does not.
+- The CSP stays `default-src 'self'`: no web fonts or images from other sites. Put them in `assets/`.
+
+## 2. Tokens
+
+Every token below is defined by Minimal in its light block, so a theme that sets only some of them still renders. Values in the table are Minimal's (light / dark).
+
+### Colours
+
+| Token | Controls | Minimal |
+|---|---|---|
+| `--color-page` | Page background (body, app frame, nav) | `#FFFFFF` / `#0F0F10` |
+| `--color-surface` | Things on the page: buttons, fields, menus, modal, script pages, timer panel | `#FFFFFF` / `#0F0F10` |
+| `--color-ink` | Text, strong lines and control borders | `#111111` / `#ECECEC` |
+| `--color-muted` | Secondary text | `#5E5E5E` / `#A6A6A6` |
+| `--color-line` | Hairlines between rows, script page border | `#E6E6E6` / `#2E2E31` |
+| `--color-desk` | Recessed areas: desk behind script pages, outside-month days, hovered menu items, tags | `#F5F5F5` / `#1A1A1D` |
+| `--color-accent` | Links, active nav item, primary buttons, progress, focus ring | `#0058A3` / `#6DB3F2` |
+| `--color-on-accent` | Text on accent (primary buttons) | `#FFFFFF` / `#0F0F10` |
+| `--color-on-ink` | Text on ink (badges, chosen segment, today, notices) | `#FFFFFF` / `#0F0F10` |
+| `--color-highlight` | Marker yellow: banners, cue labels, goal reached | `#FFDB00` |
+| `--color-on-highlight` | Text on highlight | `#111111` |
+| `--color-sticky` | Yellow sticky and mark colour (also observation tags, comment marks, current tape note) | `#FFF1A0` / `#5A4C10` |
+| `--color-sticky-alt` | Blue sticky colour (sketch idea tags) | `#DCEBFA` / `#1F3B58` |
+| `--color-sticky-meta` | Small text on stickies | `#4A4A4A` / `#D6D6D6` |
+| `--color-cut` | Struck words in cut mode | `#767676` / `#8C8C8C` |
+| `--color-danger` | Destructive confirm buttons, form errors | `#B00020` / `#FF8A99` |
+| `--color-shadow` | Colour used by the shadow tokens | `rgba(0, 0, 0, 0.18)` / `rgba(0, 0, 0, 0.6)` |
+| `--color-scrim` | Modal backdrop | `transparent` / `rgba(0, 0, 0, 0.72)` |
+| `--color-focus-standup` | Stand-up focus in the timer, calendar and charts | `#FFDB00` |
+| `--color-focus-sketch` | Sketch focus | `#0058A3` / `#4A9BE0` |
+| `--color-focus-improv` | Improv focus | `#2E8B62` / `#3FB683` |
+| `--color-focus-none` | No focus | `#BDBDBD` / `#6E6E73` |
+
+### Stickies
+
+| Token | Controls | Minimal |
+|---|---|---|
+| `--sticky-observation` | Fill of observation stickies | `var(--color-sticky)` |
+| `--sticky-joke` | Fill of joke stickies | `var(--color-sticky)` |
+| `--sticky-pitch` | Fill of pitch stickies | `var(--color-sticky-alt)` |
+| `--sticky-script` | Fill of script cards | `var(--color-sticky-alt)` |
+| `--sticky-text` | Text colour on stickies | `var(--color-ink)` |
+| `--sticky-rotate` | `rotate` of every sticky (`none` or an angle) | `none` |
+| `--sticky-image` | Background image on stickies (paper, tape) | `none` |
+| `--shadow-sticky` | Shadow under stickies | `none` |
+
+### Focus
+
+| Token | Controls | Minimal |
+|---|---|---|
+| `--focus-ring-color` | Keyboard focus outline on controls | `var(--color-accent)` |
+| `--focus-ring-ink` | Focus outline on stickies and cut words | `var(--color-ink)` |
+| `--focus-ring-width` | Width of focus outlines | `2px` |
+
+### Type
+
+| Token | Controls | Minimal |
+|---|---|---|
+| `--font-body` | Everything by default | `"Noto Sans", "Helvetica Neue", Arial, sans-serif` |
+| `--font-heading` | Page titles, section and column headings, modal titles, the big question | `var(--font-body)` |
+| `--font-script` | Script pages, codes and tokens | `"Courier Prime", "Courier New", Courier, monospace` |
+| `--font-mono` | Portfolio reading view | `ui-monospace, "Courier New", Courier, monospace` |
+| `--font-hand` | Sticky notes (a handwriting face fits here) | `var(--font-body)` |
+| `--heading-weight` | Weight of all headings | `700` |
+| `--heading-tracking` | Letter spacing of page titles | `-0.02em` |
+
+### Shape
+
+| Token | Controls | Minimal |
+|---|---|---|
+| `--radius-sm` | Controls: buttons, fields, segmented switches, tags, dropdown toggles | `0` |
+| `--radius-md` | Surfaces: stickies, cards, modal, menus, banners, script pages, timer panel, notices | `0` |
+| `--radius-lg` | Joke rows in sets | `6px` |
+| `--radius-pill` | Badges | `999px` |
+| `--border-width` | Control and frame borders in ink | `1px` |
+| `--line-width` | Hairlines | `1px` |
+| `--rule-width` | Heavy rules under headings and above lists | `2px` |
+| `--border-style` | Style of all of the above (`solid`, `dashed` ...) | `solid` |
+| `--shadow-surface` | Shadow of the modal | `none` |
+| `--shadow-drag` | Sticky being dragged | `0 6px 18px var(--color-shadow)` |
+| `--shadow-popover` | Timer panel | `0 6px 24px var(--color-shadow)` |
+| `--shadow-sheet` | Timer panel as a bottom sheet on phones | `0 -6px 24px var(--color-shadow)` |
+
+### Images
+
+Use `url(assets/<file>)` (resolved against `/theme/theme.css`) or `none`.
+
+| Token | Controls | Minimal |
+|---|---|---|
+| `--page-image` | Background image of the page (body and app frame) | `none` |
+| `--nav-image` | Background image of the nav | `none` |
+| `--surface-texture` | Background image of surfaces: modal, script pages, deck card, timer panel | `none` |
+| `--deco-nav` | Decoration drawn after the nav's last link (`content` of `[data-ui=nav]::after`) | `none` |
+| `--deco-page-header` | Decoration after the page title (`[data-ui=page-header]::after`) | `none` |
+| `--deco-empty` | Decoration before empty-state text (`[data-ui=empty-state]::before`) | `none` |
+
+The `--deco-*` slots are `content` values, so an image there is inline by default; style the pseudo-element to place it, for example `[data-ui="page-header"]::after { display: block; margin-top: 6px; }`.
+
+## 3. Write your own theme
+
+1. Copy `themes/minimal/` to `themes/<name>/` (lowercase letters, digits and `-`).
+2. Edit `theme.json`:
+   ```json
+   { "name": "<name>", "label": "Shown in Settings", "description": "One line.", "dark": false }
+   ```
+   `dark` says whether the theme defines a dark palette. With `false`, put only a light `:root` block in `theme.css`: the app never assumes dark tokens exist, so your light palette shows even when the system is dark. Set `color-scheme: light` in that block so form controls match.
+3. In `theme.css`, set every token in section 2. The structure CSS reads all of them and a missing one falls back to the CSS initial value (often transparent or zero), so start from Minimal's full list and change values.
+4. Restyle anything further with `data-ui` selectors (section 4). Your rules load last; for rules the structure CSS writes with two classes, match its specificity, for example `[data-ui="button"][data-variant~="primary"]`.
+5. Put fonts and images in `assets/` (`.woff2`, `.svg`, `.png`, `.webp`) and reference them relatively: `src: url(assets/hand.woff2)`, `--page-image: url(assets/paper.webp)`.
+6. Build: themes are embedded in the binary. `cargo test` checks that the package is complete. Pick it in Settings.
+
+Keep it light: the app runs on a Raspberry Pi Zero. Prefer SVG and a single WOFF2 subset over large images.
+
+## 4. Registry
+
+Every `data-ui` tag in the app. A test (`tests/theming.rs`) fails if a template, script or Rust string uses a tag that is not listed here, if the kind on an element differs from this list, or if a template element (other than `html`, `head`, `meta`, `title`, `link`, `script`, `style`, `option`, `br`) has no tag. Scripts tag what they create with `CIA.ui(el, name, kind, variant)` (`ui()` in the print and stage scripts, which run without `core.js`).
+
+"Where" names the pages; "owner layout" means every owner page, "guest layout" every guest, sign-in and setup page.
+
+### Regions (14)
+
+| Tag | Kind | What it is | Where | Variants | States |
+|---|---|---|---|---|---|
+| `app` | region | The page frame: nav plus main (owner), or guest bar plus main. | owner layout, guest layout | guest |  |
+| `guest-bar` | region | Slim top bar on guest, sign-in and setup pages. | guest layout |  |  |
+| `guest-bar-item` | region | Other text in the guest bar. | cowriter comments, guest layout, guest pages, guest script, memorizer, tech view |  |  |
+| `guest-bar-link` | region | A link in the guest bar. | cowriter comments, guest script, memorizer, tech view |  |  |
+| `guest-bar-title` | region | Bold first item in the guest bar. | cowriter comments, guest layout, guest pages, memorizer, tech view |  |  |
+| `main` | region | The main content area. | every page |  |  |
+| `mode-picker` | region | Stand-up / Sketch / Improv switch at the top of the nav (a dropdown). | owner layout |  | `[open]` |
+| `nav` | region | Left navigation (top bar on phones). | owner layout |  |  |
+| `nav-heading` | region | "Every mode" and "Writing timer" captions in the nav. | owner layout |  |  |
+| `nav-link` | region | A link in the nav. | owner layout | settings | current |
+| `page-header` | region | The page title (`h1`). Gets the `--deco-page-header` slot. | every page | date |  |
+| `site` | region | The `<body>` of every page. | every page | owner, guest, print, stage, error |  |
+| `skip-link` | region | "Skip to content" link, shown on keyboard focus. | owner layout |  |  |
+| `timer-slot` | region | Where the writing timer sits in the nav. | owner layout |  | running |
+
+### Shared components (87)
+
+| Tag | Kind | What it is | Where | Variants | States |
+|---|---|---|---|---|---|
+| `back-link` | shared | The line holding a "Back to ..." link. | routine, owner comments, portfolio reader, ideas, tape view |  |  |
+| `badge` | shared | Round count or day badge on a sticky or set row. | sets, scripts |  |  |
+| `banner` | shared | Highlighted notice band. | setup, sign-in, cowriter comments, script editor, tech view | error |  |
+| `board` | shared | A kanban board. | pitches, scripts, board | standup, pitches, scripts |  |
+| `board-column` | shared | A board column. | pitches, scripts, board | the column key: observation, joke, tightened, done, ideas, legs, ready, first, middle, final | over (drag target) |
+| `board-column-count` | shared | Count in a column heading. | pitches, scripts, board |  |  |
+| `board-column-heading` | shared | Ruled heading of a column. | pitches, scripts, board |  |  |
+| `button` | shared | Button or button-styled link. | unbuilt modals, archive, comments, any page (core.js), memorizer, questions, sets, tape view, owner layout (timer.js), sign-in, long code, setup, calendar, routine, cowriter comments, owner comments, script editor, Google settings, guest home, guest codes, guest script, home, games, warm-ups, suggestions, pitches, portfolio, portfolio reader, manage questions, random words, scripts, settings, shows, tech view, sticky modal, tape | primary, small, large, danger (space separated, use `~=`) | disabled via `:disabled` |
+| `caption` | shared | Small caption next to controls. | games, warm-ups |  |  |
+| `checkbox` | shared | A checkbox. | owner layout (timer.js), calendar, guest codes, memorizer, scripts |  |  |
+| `checkbox-label` | shared | A `<label>` around a checkbox. | owner layout (timer.js), calendar, guest codes, memorizer, scripts |  |  |
+| `code` | shared | Inline code (commands, URLs). | long code, setup, Google settings |  |  |
+| `code-token` | shared | The code itself. | long code, guest codes |  |  |
+| `counter` | shared | "n / max" character counter under a field. | any page (core.js) |  | full |
+| `day-group` | shared | Collapsed date group in a log (`details`). | archive, questions, owner comments, ideas, tape |  | `[open]` |
+| `day-group-body` | shared | Entries inside an open group. | archive, questions, owner comments, ideas, tape |  |  |
+| `day-group-count` | shared | Count in a group row. | archive, questions, owner comments, ideas, tape |  |  |
+| `day-group-label` | shared | Date in a group row. | archive, questions, owner comments, ideas, tape |  |  |
+| `day-group-summary` | shared | The clickable row of a date group. | archive, questions, owner comments, ideas, tape |  |  |
+| `drop-placeholder` | shared | Dashed gap where a dragged sticky will land. | any page (core.js) |  |  |
+| `dropdown-caret` | shared | The arrow in a dropdown toggle. | owner layout, inspiration |  |  |
+| `dropdown-check` | shared | The tick next to the current dropdown item. | owner layout, inspiration |  |  |
+| `dropdown-item` | shared | A choice in a dropdown. | owner layout, script editor, inspiration |  | current |
+| `dropdown-label` | shared | Text in a dropdown toggle or item. | owner layout, inspiration |  |  |
+| `dropdown-menu` | shared | The opened list of a dropdown. | owner layout, script editor, inspiration |  |  |
+| `dropdown-toggle` | shared | The visible box of a dropdown (`summary`). | owner layout, inspiration |  |  |
+| `empty-state` | shared | "Nothing here yet" text. Gets the `--deco-empty` slot. | sets, owner layout (timer.js), archive, calendar, owner comments, guest home, guest codes, portfolio, questions, settings, tech view, tape, tape view |  |  |
+| `field` | shared | Text input, textarea or select. | comments, any page (core.js), memorizer, pitches, sets, tape view, archive, long code, setup, sign-in, calendar, routine, cowriter comments, Google settings, guest codes, games, warm-ups, questions, manage questions, random words, scripts, settings, shows, ideas, sticky modal, tape | search, date, shorthand, slot |  |
+| `field-label` | shared | A `<label>` that names or wraps a field. | any page (core.js), sets, calendar, routine, guest codes, games, warm-ups |  |  |
+| `focus-bar` | shared | Stacked bar of minutes per focus. | calendar, home |  |  |
+| `focus-bar-segment` | shared | One focus in a focus bar. | calendar, home | standup, sketch, improv, none |  |
+| `focus-dot` | shared | Small square in a focus colour. | owner layout (timer.js), calendar | standup, sketch, improv, none |  |
+| `form` | shared | A form. | long code, setup, sign-in, Google settings, guest home, guest codes, pitches, manage questions, random words, scripts, sets, settings, shows, ideas, tape, tape view |  |  |
+| `form-error` | shared | Error or alert line under a form. | memorizer, scripts, owner layout (timer.js), calendar, routine, owner comments, Google settings, guest codes, pitches, shows, ideas, tape, tape view |  |  |
+| `inline-confirm` | shared | "Are you sure" row that replaces browser dialogs. | any page (core.js) |  |  |
+| `inline-confirm-text` | shared | Question text of an inline confirm. | archive, any page (core.js) |  |  |
+| `inline-prompt` | shared | One-field inline form (rename and similar). | any page (core.js) |  |  |
+| `key-hint` | shared | Keyboard shortcut hint inside a button. | random words |  |  |
+| `kicker` | shared | Small line above or under a title. | setup, calendar, routine, Google settings, guest stub, guest home, home, games, suggestions, warm-ups, portfolio, questions, manage questions, shows, ideas, stub, tape |  |  |
+| `label` | shared | Small uppercase caption above a field. | owner layout (timer.js), long code, setup, sign-in, Google settings, suggestions, settings, tape, tape view |  |  |
+| `layout` | shared | Purely structural wrapper (rows, grids, spacers, hidden data holders). Leave it alone. | memorizer, sets, owner layout (timer.js), archive, long code, calendar, routine, cowriter comments, script editor, Google settings, guest home, guest codes, guest script, home, games, suggestions, warm-ups, pitches, portfolio, portfolio reader, inspiration, questions, manage questions, random words, scripts, settings, shows, tech view, board, ideas, sticky modal, tape |  |  |
+| `link` | shared | Plain text link. | error pages, calendar, routine, owner comments, print, Google settings, guest home, pitches, portfolio reader, questions, manage questions, random words, settings, ideas, tape, tape view |  |  |
+| `link-button` | shared | Button styled as a small underlined link. | pitches, shows |  |  |
+| `log-entry` | shared | One entry in a log (answer, question, comment, archived item). | archive, questions, owner comments, manage questions | answer, question, comment, archive | open, retired, resolved |
+| `log-entry-actions` | shared | Actions and tags of an entry. | archive, questions, owner comments, manage questions |  |  |
+| `log-entry-text` | shared | The entry text; click shows its actions. | archive, questions, owner comments |  |  |
+| `meta` | shared | Secondary text: dates, counts, hints, status lines. | unbuilt modals, archive, games, warm-ups, memorizer, questions, sets, owner layout (timer.js), sign-in, long code, cowriter comments, owner comments, script editor, Google settings, guest codes, portfolio, portfolio reader, manage questions, random words, settings, tech view, sticky modal, tape, tape view |  |  |
+| `modal` | shared | The shared dialog (`<dialog id="modal">`). Its backdrop is `--color-scrim`. | owner layout, guest layout |  | `[open]`; fullscreen while the editor is full screen |
+| `modal-head` | shared | Title row of a modal. | unbuilt modals, script editor, sticky modal |  |  |
+| `modal-title` | shared | Title in a modal head. | unbuilt modals, sticky modal |  |  |
+| `move-menu` | shared | "Move to" control on a board sticky. | any page (core.js) |  |  |
+| `move-menu-item` | shared | A column or extra action in the list. | any page (core.js) | extra |  |
+| `move-menu-list` | shared | The opened list of columns. | any page (core.js) |  |  |
+| `move-menu-toggle` | shared | The "Move to" link. | any page (core.js) |  |  |
+| `notice` | shared | A notice that fades after a few seconds. | any page (core.js) |  |  |
+| `notice-stack` | shared | Corner where page notices appear. | any page (core.js) |  |  |
+| `one-time-code` | shared | Box showing a code once (long code, new guest code). | long code, guest codes |  |  |
+| `one-time-code-title` | shared | Warning line in that box. | guest codes |  |  |
+| `paragraph` | shared | Plain body paragraph. | error pages, long code, Google settings, guest home, home, memorizer, questions, settings, tape view |  |  |
+| `progress-fill` | shared | The filled part of a progress bar. | memorizer, owner layout (timer.js), home, ideas |  |  |
+| `progress-track` | shared | Thin progress bar. | memorizer, owner layout (timer.js), home, ideas | countdown |  |
+| `record-detail` | shared | Small detail line under a record title. | guest codes |  |  |
+| `record-label` | shared | Bold kind in a record title. | guest codes |  |  |
+| `record-list` | shared | Ruled list of records (guest codes, guest scripts, parts). | guest home, guest codes | cast-parts, pick |  |
+| `record-row` | shared | A row in a record list. | guest home, guest codes |  | ended |
+| `record-title` | shared | Main text of a record row. | guest home, guest codes |  |  |
+| `save-status` | shared | "Saved HH:MM" / "Editing..." status. | script editor, sticky modal |  |  |
+| `script-cue-label` | shared | The "Cue n" label of a cue line. | script pages, script editor |  |  |
+| `script-desk` | shared | Grey desk behind script pages. | cowriter comments, owner comments, script editor, guest script, tech view | editor, tech |  |
+| `script-line` | shared | One line of a script. | script pages, script editor | scene, action, character, dialogue, parenthetical, transition, cue | dragging (cue) |
+| `script-mark` | shared | Highlighted commented text in a script. | comments |  |  |
+| `script-page` | shared | A script page in Courier. | cowriter comments, owner comments, script editor, print, guest script, tech view | editor, read, comment, snapshot, tech, print |  |
+| `section` | shared | A titled section of a page. | Google settings, settings |  |  |
+| `section-heading` | shared | Ruled section heading (`.sec`). | sets, routine, cowriter comments, owner comments, Google settings, guest codes, home, questions, manage questions, settings, ideas |  |  |
+| `segmented` | shared | Segmented switch (one choice of a few). | guest codes, memorizer, random words, settings, ideas, sticky modal |  |  |
+| `segmented-option` | shared | One option of a segmented switch. | guest codes, memorizer, random words, settings, ideas, sticky modal |  | `aria-pressed="true"` is the chosen one |
+| `session-focus` | shared | Focus of a session. | owner layout (timer.js), calendar |  |  |
+| `session-length` | shared | Length of a session. | owner layout (timer.js), calendar |  |  |
+| `session-list` | shared | List of timer sessions. | owner layout (timer.js), calendar |  |  |
+| `session-row` | shared | One timer session. | owner layout (timer.js), calendar |  | running |
+| `session-time` | shared | Start and end time of a session. | owner layout (timer.js), calendar |  |  |
+| `sticky` | shared | A sticky note (idea, joke, pitch, script card). | scripts, ideas, board, pitches | observation, joke, pitch, script | dragging; scripts also first, middle, final |
+| `sticky-actions` | shared | Row of actions on a sticky. | pitches, scripts |  |  |
+| `sticky-meta` | shared | Date and counts at the bottom of a sticky. | ideas, board, pitches, scripts |  |  |
+| `sticky-text` | shared | Main text of a sticky. | ideas, board, pitches, scripts |  |  |
+| `strong` | shared | Emphasised words in prose. | long code, Google settings |  |  |
+| `tag` | shared | Small label chip. | memorizer, questions, manage questions | observation, idea, log, builtin, yours, new |  |
+
+### Unique elements (151)
+
+| Tag | Kind | What it is | Where | Variants | States |
+|---|---|---|---|---|---|
+| `add-cue` | unique | "+ Add cue here" button in the editor margin. | script editor |  |  |
+| `auth-panel` | unique | Sign-in, setup and long-code content. | long code, setup, sign-in |  |  |
+| `calendar` | unique | Month grid. | calendar |  |  |
+| `calendar-cell` | unique | A day in the month grid. | calendar |  | outside, today, goal, selected |
+| `calendar-day-date` | unique | Day number. | calendar |  |  |
+| `calendar-day-minutes` | unique | Minutes written that day. | calendar |  |  |
+| `calendar-day-number` | unique | Link holding the day number and minutes. | calendar |  |  |
+| `calendar-event` | unique | A logged or planned item. | calendar | performance, routine | planned |
+| `calendar-weekday` | unique | Weekday header. | calendar |  |  |
+| `comment-draft` | unique | A comment being written by a cowriter. | comments |  |  |
+| `comment-list` | unique | The cowriter's comments. | cowriter comments |  |  |
+| `comment-quote` | unique | Quoted script text of a comment. | comments |  |  |
+| `countdown` | unique | Improv countdown row. | games, warm-ups |  |  |
+| `countdown-clock` | unique | Countdown time. | games, warm-ups |  | done |
+| `cue-chip` | unique | "Cue: drag into the script" chip. | script editor |  |  |
+| `cue-delete` | unique | × on a cue in the editor. | script editor |  |  |
+| `cue-drop-marker` | unique | Line showing where a dragged cue lands. | script editor |  |  |
+| `cue-input` | unique | Cue description box in the editor. | script editor |  |  |
+| `cut-count` | unique | Big word count in cut mode. | sticky modal |  | goal |
+| `cut-score` | unique | Cut statistics row. | sticky modal |  |  |
+| `cut-stat` | unique | One statistic. | sticky modal |  |  |
+| `cut-stat-value` | unique | Its number. | sticky modal |  |  |
+| `cut-word` | unique | A word button in cut mode. | ideas, board |  | struck |
+| `cut-words` | unique | The joke as cuttable words. | sticky modal |  |  |
+| `day-detail` | unique | Selected day panel under the calendar. | calendar |  |  |
+| `day-detail-heading` | unique | Heading of a day panel column. | calendar |  |  |
+| `day-detail-item` | unique | One thing touched that day. | calendar |  |  |
+| `day-detail-list` | unique | List of things touched. | calendar |  |  |
+| `day-detail-title` | unique | Date of the selected day. | calendar |  |  |
+| `deck-card` | unique | The drawn game or warm-up card. | games, warm-ups |  | error |
+| `deck-card-text` | unique | How to play. | games, warm-ups |  |  |
+| `deck-card-title` | unique | Name of the game. | games, warm-ups |  |  |
+| `event-form` | unique | Log or routine form. | calendar, routine | performance, practice, routine |  |
+| `event-row` | unique | Collapsible logged item in the day panel. | calendar |  |  |
+| `event-row-summary` | unique | Its summary row. | calendar |  |  |
+| `focus-legend` | unique | Focus colour legend. | calendar |  |  |
+| `focus-legend-item` | unique | One legend entry. | calendar |  |  |
+| `focus-option` | unique | A focus button in the timer. | owner layout (timer.js) | standup, sketch, improv, none | `aria-pressed` |
+| `focus-picker` | unique | Focus buttons in the timer. | owner layout (timer.js) |  |  |
+| `idea-count` | unique | Ideas counter with its bar. | ideas |  |  |
+| `idea-count-number` | unique | "n of 100". | ideas |  |  |
+| `idea-wall` | unique | Grid of today's idea stickies. | ideas |  |  |
+| `inspiration-mode-picker` | unique | Questions / Random words dropdown. | inspiration |  | `[open]` |
+| `line-type` | unique | A line type button in the editor toolbar. | script editor | scene, action, character, dialogue, parenthetical, transition | `aria-pressed` |
+| `line-type-bar` | unique | Editor toolbar of line types. | script editor |  |  |
+| `log-form` | unique | Collapsible "Log a performance / practice" form. | calendar | performance, practice | `[open]` |
+| `memorizer-cue` | unique | The line before yours. | memorizer |  |  |
+| `memorizer-line` | unique | The line to learn or say. | memorizer |  |  |
+| `memorizer-pyramid` | unique | Row of squares, one per line of yours. | memorizer |  |  |
+| `memorizer-speaker` | unique | Who speaks the line. | memorizer | mine |  |
+| `memorizer-stage` | unique | Where the current line shows. | memorizer |  |  |
+| `memorizer-step` | unique | One square of the pyramid. | memorizer |  | learned, current, chunk |
+| `memorizer-typed` | unique | What you typed. | memorizer |  |  |
+| `month-nav` | unique | Previous and next month links. | calendar |  |  |
+| `passkey` | unique | A passkey row. | settings |  |  |
+| `passkey-label` | unique | Its name. | settings |  |  |
+| `passkey-list` | unique | List of passkeys. | settings |  |  |
+| `passkey-signin` | unique | Passkey sign-in block. | sign-in |  |  |
+| `portfolio-item` | unique | A portfolio entry. | portfolio |  |  |
+| `portfolio-list` | unique | Portfolio list. | portfolio |  |  |
+| `portfolio-title` | unique | Script title link. | portfolio |  |  |
+| `practice-stats` | unique | Streak and totals. | home |  |  |
+| `print-bar` | unique | Links above the printed pages (hidden in print). | print |  |  |
+| `print-button` | unique | Print button. | print |  |  |
+| `print-menu` | unique | Print dropdown in the editor. | script editor |  | `[open]` |
+| `print-page-number` | unique | Page number. | print |  |  |
+| `print-sheet` | unique | One printed sheet. | print | title |  |
+| `print-title` | unique | Title on the title sheet. | print |  |  |
+| `print-title-line` | unique | Stage and date on the title sheet. | print |  |  |
+| `question-prompt` | unique | Today's question, big. | questions |  | empty |
+| `question-text` | unique | Question above an answer or in the manage list. | questions, manage questions |  |  |
+| `routine-list` | unique | Weekly routine forms. | routine |  |  |
+| `run-sheet` | unique | A show's running order. | shows |  |  |
+| `run-sheet-actions` | unique | Up / Down / Remove. | shows |  |  |
+| `run-sheet-length` | unique | Pages. | shows |  |  |
+| `run-sheet-number` | unique | Position. | shows |  |  |
+| `run-sheet-row` | unique | One script in the running order. | shows | total | dragging, over |
+| `run-sheet-stage` | unique | Draft stage. | shows |  |  |
+| `run-sheet-title` | unique | Script title. | shows |  |  |
+| `script-editor` | unique | The editor modal content. | script editor |  | fullscreen |
+| `script-reading` | unique | Portfolio reading view of a script. | portfolio reader |  |  |
+| `script-title-input` | unique | Title box in the editor. | script editor |  |  |
+| `set` | unique | A set (or the backlog). | sets | backlog |  |
+| `set-head` | unique | Set name and controls. | sets |  |  |
+| `set-item` | unique | A joke row in a set, the picker or the backlog. | sets | pick, backlog | dragging |
+| `set-item-text` | unique | The joke text. | sets |  |  |
+| `set-list` | unique | List of jokes. | sets | pick |  |
+| `set-total` | unique | Set running time. | sets |  |  |
+| `setup-step` | unique | A Google setup step. | Google settings |  |  |
+| `setup-steps` | unique | Google setup steps. | Google settings |  |  |
+| `show` | unique | A show. | shows |  |  |
+| `show-title` | unique | Show name. | shows |  |  |
+| `stage-bar` | unique | Exit / Back / Reset bar. | stage view |  |  |
+| `stage-body` | unique | Scrolling joke list area. | stage view |  |  |
+| `stage-button` | unique | A stage bar button. | stage view |  | armed |
+| `stage-clock` | unique | Time on stage. | stage view |  | warn, over |
+| `stage-count` | unique | "n of m". | stage view |  |  |
+| `stage-done` | unique | End of set panel. | stage view |  |  |
+| `stage-done-title` | unique | "That's the set." | stage view |  |  |
+| `stage-header` | unique | Clock bar. | stage view |  |  |
+| `stage-hint` | unique | "Tap to start the clock." | stage view |  |  |
+| `stage-joke` | unique | A joke shorthand. | stage view |  | upcoming, current, past, gone |
+| `stage-joke-number` | unique | Its number. | stage view |  |  |
+| `stage-joke-text` | unique | Its text. | stage view |  |  |
+| `stage-list` | unique | The jokes. | stage view |  |  |
+| `stage-log-link` | unique | "Log this performance". | stage view |  |  |
+| `stage-took` | unique | Time on stage at the end. | stage view |  |  |
+| `stat` | unique | One statistic. | home |  |  |
+| `stat-label` | unique | Its name. | home |  |  |
+| `stat-value` | unique | Its value. | home |  |  |
+| `suggestion` | unique | One suggestion category row. | suggestions | locations, relationships, occupations, objects, emotions, first_lines |  |
+| `suggestion-list` | unique | Suggestion rows. | suggestions |  |  |
+| `suggestion-value` | unique | The drawn suggestion. | suggestions |  | empty |
+| `tape-frame` | unique | 16:9 video box. | tape view |  |  |
+| `tape-item` | unique | A past tape. | tape |  |  |
+| `tape-note` | unique | A timestamped note. | tape view |  | open, current |
+| `tape-note-actions` | unique | Edit / Delete. | tape view |  |  |
+| `tape-note-list` | unique | Notes list. | tape view |  |  |
+| `tape-note-main` | unique | Note button (time and text). | tape view |  |  |
+| `tape-note-text` | unique | Note text. | tape view |  |  |
+| `tape-note-time` | unique | Note timestamp. | tape view |  |  |
+| `tape-notes` | unique | Notes column. | tape view |  |  |
+| `tape-player` | unique | Player column. | tape view |  |  |
+| `tape-video` | unique | The YouTube player. | tape view |  |  |
+| `tape-view` | unique | Player and notes. | tape view |  |  |
+| `task` | unique | One of today's two tasks. | home |  | done |
+| `task-check` | unique | Its tick box. | home |  | done |
+| `task-detail` | unique | Progress text. | home |  |  |
+| `task-list` | unique | Today's tasks. | home |  |  |
+| `task-title` | unique | Task name. | home |  |  |
+| `tech-cues` | unique | Cues on the current page. | tech view |  |  |
+| `tech-view` | unique | Tech view pager. | tech view |  |  |
+| `theme-list` | unique | Installed themes. | settings |  |  |
+| `theme-name` | unique | Theme label. | settings |  |  |
+| `theme-option` | unique | One theme. | settings |  | current |
+| `timer-button` | unique | Timer in the nav (opens the panel). | owner layout (timer.js) |  |  |
+| `timer-clock` | unique | Big clock in the panel. | owner layout (timer.js) |  | goal |
+| `timer-controls` | unique | Top half of the panel. | owner layout (timer.js) |  |  |
+| `timer-goal` | unique | "of 30:00". | owner layout (timer.js) |  |  |
+| `timer-head` | unique | "Today" row with Close. | owner layout (timer.js) |  |  |
+| `timer-log` | unique | Today's sessions. | owner layout (timer.js) |  |  |
+| `timer-log-heading` | unique | Its heading. | owner layout (timer.js) |  |  |
+| `timer-panel` | unique | Timer popover (bottom sheet on phones). | owner layout (timer.js) |  |  |
+| `timer-readout` | unique | Time in the nav button. | owner layout (timer.js) |  | goal |
+| `timer-time` | unique | The running time. | owner layout (timer.js) |  |  |
+| `week-chart` | unique | Last 7 days chart. | home |  |  |
+| `week-day` | unique | Day label. | home |  |  |
+| `week-minutes` | unique | Minutes. | home |  |  |
+| `week-row` | unique | One day. | home |  |  |
+| `word` | unique | A random word. | random words |  |  |
+| `word-pair` | unique | The two random words. | random words |  |  |

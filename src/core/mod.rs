@@ -8,4 +8,5 @@ pub mod fountain;
 pub mod limits;
 pub mod page;
 pub mod testing;
+pub mod theme;
 pub mod time;

@@ -213,7 +213,7 @@ async fn owner_lists_resolves_and_deletes() {
     assert!(html.contains("1 comment<"));
     assert!(html.contains("fresh one"));
     assert_eq!(html.matches("text has changed").count(), 1);
-    assert!(html.contains("<details class=\"day\">"));
+    assert!(html.contains("<details class=\"day\" data-ui=\"day-group\" data-ui-kind=\"shared\">"));
     assert!(!html.contains("<details class=\"day\" open"));
 
     let n = o

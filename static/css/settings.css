@@ -3,8 +3,12 @@
 .setting .sec { align-self: stretch; }
 .setting p { margin: 0; }
 .passkeys { list-style: none; margin: 0; padding: 0; align-self: stretch; }
-.passkeys li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 8px 0; border-bottom: 1px solid var(--m-line); }
+.passkeys li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 8px 0; border-bottom: var(--line-width) var(--border-style) var(--color-line); }
 .passkeys .pk-label { font-weight: 600; overflow-wrap: anywhere; }
 .passkeys .btn { margin-left: auto; }
 .passkey-add { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; align-self: stretch; }
 .passkey-add .field { max-width: 100%; width: 24em; }
+.themes { list-style: none; margin: 0; padding: 0; align-self: stretch; }
+.themes li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 8px 0; border-bottom: var(--line-width) var(--border-style) var(--color-line); }
+.themes .theme-text { display: flex; flex-direction: column; flex: 1 1 16em; min-width: 0; }
+.themes form { margin-left: auto; }

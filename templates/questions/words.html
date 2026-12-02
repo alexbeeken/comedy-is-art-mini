@@ -3,18 +3,18 @@
 {% block scripts %}<script defer src="{{ page.asset("js/questions.js") }}"></script>{% endblock %}
 {% block content %}
 {% include "questions/_head.html" %}
-<div class="words" id="words" aria-live="polite">
-  <span class="word" id="word-a">{{ a }}</span>
-  <span class="word" id="word-b">{{ b }}</span>
+<div class="words" id="words" aria-live="polite" data-ui="word-pair" data-ui-kind="unique">
+  <span class="word" id="word-a" data-ui="word" data-ui-kind="unique">{{ a }}</span>
+  <span class="word" id="word-b" data-ui="word" data-ui-kind="unique">{{ b }}</span>
 </div>
-<div class="ctl"><button type="button" class="btn primary" id="w-cycle">Cycle <small>(C)</small></button></div>
-<form class="add" id="w-form" autocomplete="off">
-  <textarea class="field" id="w-text" name="text" maxlength="255" data-max="255" rows="2" placeholder="Write whatever comes up, then Enter…" aria-label="Your idea"></textarea>
-  <div class="seg" role="group" aria-label="Type of idea">
-    <button type="button" data-kind="observation" aria-pressed="true">Observation</button>
-    <button type="button" data-kind="joke" aria-pressed="false">Joke</button>
+<div class="ctl" data-ui="layout" data-ui-kind="shared"><button type="button" class="btn primary" id="w-cycle" data-ui="button" data-ui-kind="shared" data-variant="primary">Cycle <small data-ui="key-hint" data-ui-kind="shared">(C)</small></button></div>
+<form class="add" id="w-form" autocomplete="off" data-ui="form" data-ui-kind="shared">
+  <textarea class="field" id="w-text" name="text" maxlength="255" data-max="255" rows="2" placeholder="Write whatever comes up, then Enter…" aria-label="Your idea" data-ui="field" data-ui-kind="shared"></textarea>
+  <div class="seg" role="group" aria-label="Type of idea" data-ui="segmented" data-ui-kind="shared">
+    <button type="button" data-kind="observation" aria-pressed="true" data-ui="segmented-option" data-ui-kind="shared">Observation</button>
+    <button type="button" data-kind="joke" aria-pressed="false" data-ui="segmented-option" data-ui-kind="shared">Joke</button>
   </div>
-  <span class="meta" id="q-msg" role="status"></span>
+  <span class="meta" id="q-msg" role="status" data-ui="meta" data-ui-kind="shared"></span>
 </form>
-<p class="meta" id="w-added" hidden><span>Added to <a href="/standup/ideas">today’s ideas</a></span> · <span id="w-count"></span></p>
+<p class="meta" id="w-added" hidden data-ui="meta" data-ui-kind="shared"><span data-ui="layout" data-ui-kind="shared">Added to <a href="/standup/ideas" data-ui="link" data-ui-kind="shared">today’s ideas</a></span> · <span id="w-count" data-ui="layout" data-ui-kind="shared"></span></p>
 {% endblock %}

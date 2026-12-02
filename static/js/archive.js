@@ -4,6 +4,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var list = $('a-list'), search = $('a-search');
   if (!list) { return; }
+  var ui = CIA.ui;
 
   function msg(t) { $('a-msg').textContent = t; }
   function el(tag, cls, text) {
@@ -13,7 +14,7 @@
     return e;
   }
   function btn(label, attr) {
-    var b = el('button', 'btn sm', label);
+    var b = ui(el('button', 'btn sm', label), 'button', 'shared', 'small');
     b.type = 'button';
     if (attr) { b.setAttribute(attr, ''); }
     return b;
@@ -38,24 +39,24 @@
     var searching = search.value.trim() !== '';
     list.replaceChildren();
     groups.forEach(function (g) {
-      var d = el('details', 'day');
+      var d = ui(el('details', 'day'), 'day-group', 'shared');
       d.dataset.day = g.day;
       if (open[g.day] || searching) { d.open = true; }
-      var s = el('summary');
-      s.append(el('span', '', g.label), el('span', 'meta', g.count + (g.count === 1 ? ' item' : ' items')));
-      var body = el('div');
+      var s = ui(el('summary'), 'day-group-summary', 'shared');
+      s.append(ui(el('span', '', g.label), 'day-group-label', 'shared'), ui(el('span', 'meta', g.count + (g.count === 1 ? ' item' : ' items')), 'day-group-count', 'shared'));
+      var body = ui(el('div'), 'day-group-body', 'shared');
       g.entries.forEach(function (e) {
-        var row = el('div', 'ar');
+        var row = ui(el('div', 'ar'), 'log-entry', 'shared', 'archive');
         row.dataset.row = '';
         row.dataset.id = e.id;
         row.dataset.kind = e.kind;
-        var a = el('button', 'ans', e.text);
+        var a = ui(el('button', 'ans', e.text), 'log-entry-text', 'shared');
         a.type = 'button';
         a.dataset.reveal = '';
         a.setAttribute('aria-expanded', 'false');
-        var ra = el('div', 'ra');
+        var ra = ui(el('div', 'ra'), 'log-entry-actions', 'shared');
         ra.append.apply(ra, actions());
-        row.append(a, el('span', 'meta', e.place + (e.kind === 'script' ? ' (script)' : '')), ra);
+        row.append(a, ui(el('span', 'meta', e.place + (e.kind === 'script' ? ' (script)' : '')), 'meta', 'shared'), ra);
         body.append(row);
       });
       d.append(s, body);
@@ -87,7 +88,7 @@
         .then(function () { removeRow(row); msg('Restored.'); })
         .catch(function (e) { msg(e.message); });
     } else if (t.hasAttribute('data-delete')) {
-      ra.replaceChildren(el('span', 'confirm', 'Delete this forever? It cannot be undone.'),
+      ra.replaceChildren(ui(el('span', 'confirm', 'Delete this forever? It cannot be undone.'), 'inline-confirm-text', 'shared'),
         btn('Yes, delete', 'data-yes'), btn('Cancel', 'data-no'));
     } else if (t.hasAttribute('data-no')) {
       ra.replaceChildren.apply(ra, actions());

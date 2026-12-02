@@ -4,6 +4,7 @@
   'use strict';
   var slot = document.getElementById('timer-slot');
   if (!slot || !window.CIA) { return; }
+  var ui = CIA.ui;
 
   var NAMES = { standup: 'Stand-up', sketch: 'Sketch', improv: 'Improv', none: 'No focus' };
   var KEYS = ['standup', 'sketch', 'improv', 'none'];
@@ -31,59 +32,59 @@
 
   /* ------------------------------------------------------------ DOM */
 
-  var btn = el('button', 'tbtn');
+  var btn = ui(el('button', 'tbtn'), 'timer-button', 'unique');
   btn.type = 'button';
   btn.setAttribute('aria-haspopup', 'dialog');
   btn.setAttribute('aria-expanded', 'false');
-  var mini = el('b'), miniGoal = el('span');
-  mini.append(el('span', 'mt', '00:00'), ' ', miniGoal);
-  var miniTrack = el('div', 'track'), miniFill = el('i');
+  var mini = ui(el('b'), 'timer-readout', 'unique'), miniGoal = ui(el('span'), 'timer-goal', 'unique');
+  mini.append(ui(el('span', 'mt', '00:00'), 'timer-time', 'unique'), ' ', miniGoal);
+  var miniTrack = ui(el('div', 'track'), 'progress-track', 'shared'), miniFill = ui(el('i'), 'progress-fill', 'shared');
   miniTrack.append(miniFill);
   btn.append(mini, miniTrack);
 
-  var panel = el('div', 'tpanel');
+  var panel = ui(el('div', 'tpanel'), 'timer-panel', 'unique');
   panel.id = 'timer-panel';
   panel.hidden = true;
   panel.setAttribute('role', 'dialog');
   panel.setAttribute('aria-label', 'Writing timer');
   btn.setAttribute('aria-controls', panel.id);
 
-  var tpop = el('div', 'tpop');
-  var head = el('div', 'thead');
-  var label = el('span', 'label', 'Today');
-  var close = el('button', 'btn tclose', 'Close');
+  var tpop = ui(el('div', 'tpop'), 'timer-controls', 'unique');
+  var head = ui(el('div', 'thead'), 'timer-head', 'unique');
+  var label = ui(el('span', 'label', 'Today'), 'label', 'shared');
+  var close = ui(el('button', 'btn tclose', 'Close'), 'button', 'shared', 'small');
   close.type = 'button';
   head.append(label, close);
-  var clock = el('div', 'clock'), clockNum = el('span', 'cn', '00:00'), clockGoal = el('span');
+  var clock = ui(el('div', 'clock'), 'timer-clock', 'unique'), clockNum = ui(el('span', 'cn', '00:00'), 'timer-time', 'unique'), clockGoal = ui(el('span'), 'timer-goal', 'unique');
   clock.append(clockNum, ' ', clockGoal);
-  var track = el('div', 'track'), fill = el('i');
+  var track = ui(el('div', 'track'), 'progress-track', 'shared'), fill = ui(el('i'), 'progress-fill', 'shared');
   track.append(fill);
-  var focusBox = el('div', 'focus');
+  var focusBox = ui(el('div', 'focus'), 'focus-picker', 'unique');
   focusBox.setAttribute('role', 'group');
   focusBox.setAttribute('aria-label', 'Session focus');
   KEYS.forEach(function (k) {
-    var b = el('button');
+    var b = ui(el('button'), 'focus-option', 'unique', k);
     b.type = 'button';
     b.dataset.f = k;
-    b.append(el('i', 'dot ' + k), NAMES[k]);
+    b.append(ui(el('i', 'dot ' + k), 'focus-dot', 'shared', k), NAMES[k]);
     focusBox.append(b);
   });
-  var go = el('button', 'btn primary', 'Start');
+  var go = ui(el('button', 'btn primary', 'Start'), 'button', 'shared', 'primary');
   go.type = 'button';
-  var state = el('span', 'meta', 'Stopped');
+  var state = ui(el('span', 'meta', 'Stopped'), 'meta', 'shared');
   state.setAttribute('role', 'status');
-  var err = el('span', 'meta terr');
+  var err = ui(el('span', 'meta terr'), 'form-error', 'shared');
   err.setAttribute('role', 'alert');
-  var soundLabel = el('label', 'tsound'), sound = el('input');
+  var soundLabel = ui(el('label', 'tsound'), 'checkbox-label', 'shared'), sound = ui(el('input'), 'checkbox', 'shared');
   sound.type = 'checkbox';
   sound.checked = soundOn();
   soundLabel.append(sound, ' Sound at goal');
-  tpop.append(head, clock, track, focusBox, el('div', 'ctl'), state, err, soundLabel);
+  tpop.append(head, clock, track, focusBox, ui(el('div', 'ctl'), 'layout', 'shared'), state, err, soundLabel);
   tpop.querySelector('.ctl').append(go);
 
-  var tlog = el('div', 'tlog');
-  tlog.append(el('h4', '', 'Today’s sessions'));
-  var sess = el('div', 'sess');
+  var tlog = ui(el('div', 'tlog'), 'timer-log', 'unique');
+  tlog.append(ui(el('h4', '', 'Today’s sessions'), 'timer-log-heading', 'unique'));
+  var sess = ui(el('div', 'sess'), 'session-list', 'shared');
   tlog.append(sess);
   panel.append(tpop, tlog);
   slot.append(btn, panel);
@@ -107,13 +108,14 @@
 
   function paintSessions() {
     sess.textContent = '';
-    if (!st.sessions.length) { sess.append(el('span', 'meta', 'Nothing yet today.')); return; }
+    if (!st.sessions.length) { sess.append(ui(el('span', 'meta', 'Nothing yet today.'), 'empty-state', 'shared')); return; }
     st.sessions.forEach(function (s) {
-      var row = el('div'), f = el('span', 'f');
-      f.append(el('i', 'dot ' + s.focus), NAMES[s.focus] || s.focus);
+      var row = ui(el('div'), 'session-row', 'shared'), f = ui(el('span', 'f'), 'session-focus', 'shared');
+      if (!s.ended_at) { CIA.state(row, 'running', true); }
+      f.append(ui(el('i', 'dot ' + s.focus), 'focus-dot', 'shared', s.focus), NAMES[s.focus] || s.focus);
       var end = s.ended_at ? hhmm(Date.parse(s.ended_at)) : 'now';
       var secs = s.ended_at ? s.seconds : runningSecs();
-      row.append(el('span', '', hhmm(Date.parse(s.started_at)) + ' – ' + end), f, el('span', 'sd', fmt(secs)));
+      row.append(ui(el('span', '', hhmm(Date.parse(s.started_at)) + ' – ' + end), 'session-time', 'shared'), f, ui(el('span', 'sd', fmt(secs)), 'session-length', 'shared'));
       sess.append(row);
     });
   }
@@ -129,6 +131,9 @@
     fill.style.width = pct + '%';
     mini.classList.toggle('hit', reached);
     clock.classList.toggle('hit', reached);
+    CIA.state(mini, 'goal', reached);
+    CIA.state(clock, 'goal', reached);
+    CIA.state(slot, 'running', !!st.running);
     var active = st.running ? st.running.focus : sel;
     Array.prototype.forEach.call(focusBox.children, function (b) {
       b.setAttribute('aria-pressed', String(b.dataset.f === active));

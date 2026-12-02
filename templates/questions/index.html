@@ -3,39 +3,39 @@
 {% block scripts %}<script defer src="{{ page.asset("js/questions.js") }}"></script>{% endblock %}
 {% block content %}
 {% include "questions/_head.html" %}
-<p class="kicker" id="q-count" role="status" data-target="{{ target }}" data-n="{{ answered }}">{% if answered >= target %}{{ answered }} answered today. Today’s {{ target }} are done, and you can keep going.{% else %}{{ answered }} of {{ target }} answered today{% endif %}</p>
+<p class="kicker" id="q-count" role="status" data-target="{{ target }}" data-n="{{ answered }}" data-ui="kicker" data-ui-kind="shared">{% if answered >= target %}{{ answered }} answered today. Today’s {{ target }} are done, and you can keep going.{% else %}{{ answered }} of {{ target }} answered today{% endif %}</p>
 {% match question %}
 {% when Some with (q) %}
-<h1 class="qtext" id="q-text" data-id="{{ q.id }}">{{ q.text }}</h1>
-<textarea class="field" id="q-answer" maxlength="255" data-max="255" placeholder="Write whatever comes up…" aria-label="Your answer"></textarea>
-<div class="ctl" id="q-ctl">
-  <button type="button" class="btn" data-save="observation">Save as observation (stand-up)</button>
-  <button type="button" class="btn" data-save="idea">Save as idea (sketch)</button>
-  <button type="button" class="btn" data-save="log">Just log it</button>
-  <span class="sp"></span>
-  <button type="button" class="btn" id="q-skip">Different question</button>
+<h1 class="qtext" id="q-text" data-id="{{ q.id }}" data-ui="question-prompt" data-ui-kind="unique">{{ q.text }}</h1>
+<textarea class="field" id="q-answer" maxlength="255" data-max="255" placeholder="Write whatever comes up…" aria-label="Your answer" data-ui="field" data-ui-kind="shared"></textarea>
+<div class="ctl" id="q-ctl" data-ui="layout" data-ui-kind="shared">
+  <button type="button" class="btn" data-save="observation" data-ui="button" data-ui-kind="shared">Save as observation (stand-up)</button>
+  <button type="button" class="btn" data-save="idea" data-ui="button" data-ui-kind="shared">Save as idea (sketch)</button>
+  <button type="button" class="btn" data-save="log" data-ui="button" data-ui-kind="shared">Just log it</button>
+  <span class="sp" data-ui="layout" data-ui-kind="shared"></span>
+  <button type="button" class="btn" id="q-skip" data-ui="button" data-ui-kind="shared">Different question</button>
 </div>
 {% when None %}
-<h1 class="qtext" id="q-text">There are no active questions.</h1>
-<p class="meta">Restore or add some on the <a href="/inspiration/questions/manage">manage page</a>.</p>
+<h1 class="qtext" id="q-text" data-ui="question-prompt" data-ui-kind="unique" data-state="empty">There are no active questions.</h1>
+<p class="meta" data-ui="meta" data-ui-kind="shared">Restore or add some on the <a href="/inspiration/questions/manage" data-ui="link" data-ui-kind="shared">manage page</a>.</p>
 {% endmatch %}
-<p class="meta" id="q-msg" role="status"></p>
-<h2 class="sec">Previous answers</h2>
-<div id="q-list">
+<p class="meta" id="q-msg" role="status" data-ui="meta" data-ui-kind="shared"></p>
+<h2 class="sec" data-ui="section-heading" data-ui-kind="shared">Previous answers</h2>
+<div id="q-list" data-ui="layout" data-ui-kind="shared">
 {% for g in groups %}
-  <details class="day" data-day="{{ g.day }}">
-    <summary><span>{{ g.label }}</span><span class="meta">{{ g.count }} {% if g.count == 1 %}answer{% else %}answers{% endif %}</span></summary>
-    <div>
+  <details class="day" data-day="{{ g.day }}" data-ui="day-group" data-ui-kind="shared">
+    <summary data-ui="day-group-summary" data-ui-kind="shared"><span data-ui="day-group-label" data-ui-kind="shared">{{ g.label }}</span><span class="meta" data-ui="day-group-count" data-ui-kind="shared">{{ g.count }} {% if g.count == 1 %}answer{% else %}answers{% endif %}</span></summary>
+    <div data-ui="day-group-body" data-ui-kind="shared">
     {% for e in g.entries %}
-      <div class="qa" data-id="{{ e.id }}">
-        <span class="meta">{{ e.time }}</span>
-        <p class="qq">{{ e.question }}</p>
-        <button type="button" class="ans" aria-expanded="false">{{ e.text }}</button>
-        <div class="qs">
-          <span class="tag {{ e.kind }}">{{ e.tag }}</span>
+      <div class="qa" data-id="{{ e.id }}" data-ui="log-entry" data-ui-kind="shared" data-variant="answer">
+        <span class="meta" data-ui="meta" data-ui-kind="shared">{{ e.time }}</span>
+        <p class="qq" data-ui="question-text" data-ui-kind="unique">{{ e.question }}</p>
+        <button type="button" class="ans" aria-expanded="false" data-ui="log-entry-text" data-ui-kind="shared">{{ e.text }}</button>
+        <div class="qs" data-ui="log-entry-actions" data-ui-kind="shared">
+          <span class="tag {{ e.kind }}" data-ui="tag" data-ui-kind="shared" data-variant="{{ e.kind }}">{{ e.tag }}</span>
           {% if e.kind == "log" %}
-          <button type="button" class="btn sm" data-promote="observation">Make it an observation</button>
-          <button type="button" class="btn sm" data-promote="idea">Make it a sketch idea</button>
+          <button type="button" class="btn sm" data-promote="observation" data-ui="button" data-ui-kind="shared" data-variant="small">Make it an observation</button>
+          <button type="button" class="btn sm" data-promote="idea" data-ui="button" data-ui-kind="shared" data-variant="small">Make it a sketch idea</button>
           {% endif %}
         </div>
       </div>
@@ -44,6 +44,6 @@
   </details>
 {% endfor %}
 </div>
-{% if groups.is_empty() %}<p class="meta" id="q-empty">Nothing yet. Your answers will collect here.</p>{% endif %}
-<p><a href="/inspiration/questions/manage">Manage the question list</a></p>
+{% if groups.is_empty() %}<p class="meta" id="q-empty" data-ui="empty-state" data-ui-kind="shared">Nothing yet. Your answers will collect here.</p>{% endif %}
+<p data-ui="paragraph" data-ui-kind="shared"><a href="/inspiration/questions/manage" data-ui="link" data-ui-kind="shared">Manage the question list</a></p>
 {% endblock %}

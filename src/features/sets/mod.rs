@@ -13,6 +13,7 @@ use crate::core::auth::Owner;
 use crate::core::error::{ApiError, ApiResult, PageResult};
 use crate::core::limits;
 use crate::core::page::{asset, render, Page};
+use crate::core::theme::ActiveTheme;
 use crate::core::time;
 
 /// Speaking pace used for every time estimate.
@@ -384,6 +385,9 @@ struct StageTpl {
     css: String,
     js: String,
     icon: String,
+    /// The active theme; `pinned_css` then fixes the stage look's tokens.
+    theme: ActiveTheme,
+    pinned_css: String,
 }
 
 /// Standalone, always-dark stage page. Everything the page needs is embedded in it.
@@ -418,5 +422,7 @@ async fn stage_page(_: Owner, State(state): State<AppState>, Path(id): Path<i64>
         css: asset("css/sets.stage.css"),
         js: asset("js/sets.stage.js"),
         icon: asset("favicon.svg"),
+        theme: state.theme.get(),
+        pinned_css: asset("pinned/stage.css"),
     })
 }

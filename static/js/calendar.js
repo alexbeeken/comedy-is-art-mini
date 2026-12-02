@@ -85,8 +85,9 @@
       return res.text();
     }).then(function (html) {
       box.innerHTML = html;
-      document.querySelectorAll('#cal .cell.sel').forEach(function (c) { c.classList.remove('sel'); });
+      document.querySelectorAll('#cal .cell.sel').forEach(function (c) { c.classList.remove('sel'); CIA.state(c, 'selected', false); });
       cell.classList.add('sel');
+      CIA.state(cell, 'selected', true);
       var url = '/calendar?month=' + box.dataset.month + '&day=' + day;
       window.history.replaceState(null, '', url);
       document.querySelectorAll('.logform form[data-id="0"] [name="day"]').forEach(function (i) { i.value = day; });

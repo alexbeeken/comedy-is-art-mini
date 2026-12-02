@@ -286,11 +286,11 @@ async fn print_renders_pages_with_or_without_cues() {
         .await;
     assert_eq!(r.status, 200);
     for s in [
-        "<h1>Wavers</h1>",
-        "<p class=\"scene\">INT. COMMUNITY CENTER - NIGHT</p>",
-        "<p class=\"who\">DANA</p>",
-        "<p class=\"cue\"><b>Cue 1</b>Lights up on the circle</p>",
-        "<p class=\"pn\">1.</p>",
+        "<h1 data-ui=\"print-title\" data-ui-kind=\"unique\">Wavers</h1>",
+        "<p class=\"scene\" data-ui=\"script-line\" data-ui-kind=\"shared\" data-variant=\"scene\">INT. COMMUNITY CENTER - NIGHT</p>",
+        "<p class=\"who\" data-ui=\"script-line\" data-ui-kind=\"shared\" data-variant=\"character\">DANA</p>",
+        "<p class=\"cue\" data-ui=\"script-line\" data-ui-kind=\"shared\" data-variant=\"cue\"><b data-ui=\"script-cue-label\" data-ui-kind=\"shared\">Cue 1</b>Lights up on the circle</p>",
+        "<p class=\"pn\" data-ui=\"print-page-number\" data-ui-kind=\"unique\">1.</p>",
         "css/script.css",
         "css/editor.css",
         "js/editor.js",
@@ -314,7 +314,9 @@ async fn print_renders_pages_with_or_without_cues() {
         .owner()
         .get(&format!("/sketch/scripts/{id}/print"))
         .await;
-    assert!(r.body.contains("<p class=\"pn\">2.</p>"));
+    assert!(r
+        .body
+        .contains("<p class=\"pn\" data-ui=\"print-page-number\" data-ui-kind=\"unique\">2.</p>"));
 }
 
 #[tokio::test]

@@ -6,7 +6,7 @@
 
   function find(id) { return root.querySelector('.sticky[data-id="' + id + '"]'); }
 
-  var note = document.createElement('p');
+  var note = CIA.ui(document.createElement('p'), 'form-error', 'shared');
   note.className = 'meta';
   note.setAttribute('role', 'alert');
   note.hidden = true;
@@ -100,7 +100,7 @@
     if (!title) { return; }
     CIA.api('POST', '/api/scripts', { title: title }).then(function (r) {
       input.value = '';
-      var ph = document.createElement('div');
+      var ph = CIA.ui(document.createElement('div'), 'sticky', 'shared', 'script');
       ph.className = 'sticky';
       ph.dataset.id = r.id;
       root.querySelector('.col[data-col="first"]').appendChild(ph);

@@ -2,28 +2,28 @@
 {% block head %}<link rel="stylesheet" href="{{ page.asset("css/tape.css") }}">{% endblock %}
 {% block scripts %}<script defer src="{{ page.asset("js/tape.js") }}"></script>{% endblock %}
 {% block content %}
-<h1 class="dt">Tape</h1>
-<p class="kicker">Paste a YouTube link, then take notes that follow the video.</p>
-<form id="tape-form" class="tape-add">
-  <label class="label" for="tape-url">YouTube link</label>
-  <div class="tape-add-row">
-    <input class="field" id="tape-url" name="url" type="url" placeholder="https://www.youtube.com/watch?v=..." autocomplete="off" required>
-    <input class="field" id="tape-title" name="title" type="text" placeholder="Title (optional)" maxlength="255" autocomplete="off">
-    <button class="btn primary" type="submit">Open tape</button>
+<h1 class="dt" data-ui="page-header" data-ui-kind="region">Tape</h1>
+<p class="kicker" data-ui="kicker" data-ui-kind="shared">Paste a YouTube link, then take notes that follow the video.</p>
+<form id="tape-form" class="tape-add" data-ui="form" data-ui-kind="shared">
+  <label class="label" for="tape-url" data-ui="label" data-ui-kind="shared">YouTube link</label>
+  <div class="tape-add-row" data-ui="layout" data-ui-kind="shared">
+    <input class="field" id="tape-url" name="url" type="url" placeholder="https://www.youtube.com/watch?v=..." autocomplete="off" required data-ui="field" data-ui-kind="shared">
+    <input class="field" id="tape-title" name="title" type="text" placeholder="Title (optional)" maxlength="255" autocomplete="off" data-ui="field" data-ui-kind="shared">
+    <button class="btn primary" type="submit" data-ui="button" data-ui-kind="shared" data-variant="primary">Open tape</button>
   </div>
-  <p class="meta" id="tape-error" role="alert"></p>
+  <p class="meta" id="tape-error" role="alert" data-ui="form-error" data-ui-kind="shared"></p>
 </form>
-<section aria-label="Past tapes">
+<section aria-label="Past tapes" data-ui="layout" data-ui-kind="shared">
 {% for g in groups %}
-<details class="day">
-  <summary><span>{{ g.label }}</span><span class="meta">{{ g.tapes.len() }}</span></summary>
-  <div>
+<details class="day" data-ui="day-group" data-ui-kind="shared">
+  <summary data-ui="day-group-summary" data-ui-kind="shared"><span data-ui="day-group-label" data-ui-kind="shared">{{ g.label }}</span><span class="meta" data-ui="day-group-count" data-ui-kind="shared">{{ g.tapes.len() }}</span></summary>
+  <div data-ui="day-group-body" data-ui-kind="shared">
   {% for t in g.tapes %}
-    <p class="tape-item"><a href="/tape/{{ t.id }}">{{ t.title }}</a> <span class="meta">{{ t.notes }} note{% if t.notes != 1 %}s{% endif %}</span></p>
+    <p class="tape-item" data-ui="tape-item" data-ui-kind="unique"><a href="/tape/{{ t.id }}" data-ui="link" data-ui-kind="shared">{{ t.title }}</a> <span class="meta" data-ui="meta" data-ui-kind="shared">{{ t.notes }} note{% if t.notes != 1 %}s{% endif %}</span></p>
   {% endfor %}
   </div>
 </details>
 {% endfor %}
-{% if groups.is_empty() %}<p class="meta">No tapes yet.</p>{% endif %}
+{% if groups.is_empty() %}<p class="meta" data-ui="empty-state" data-ui-kind="shared">No tapes yet.</p>{% endif %}
 </section>
 {% endblock %}

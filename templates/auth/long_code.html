@@ -2,30 +2,30 @@
 {% block head %}<link rel="stylesheet" href="{{ page.asset("css/auth.css") }}">{% endblock %}
 {% block scripts %}<script defer src="{{ page.asset("js/auth.js") }}"></script>{% endblock %}
 {% block content %}
-<section class="auth">
-  <h1 class="dt">You are the owner</h1>
-  <div class="once">
-    <span class="label">Your long code</span>
-    <span class="token" id="long-code">{{ code }}</span>
-    <div class="ctl">
-      <button class="btn" type="button" data-copy="long-code">Copy</button>
-      <span class="meta" data-copy-status aria-live="polite"></span>
+<section class="auth" data-ui="auth-panel" data-ui-kind="unique">
+  <h1 class="dt" data-ui="page-header" data-ui-kind="region">You are the owner</h1>
+  <div class="once" data-ui="one-time-code" data-ui-kind="shared">
+    <span class="label" data-ui="label" data-ui-kind="shared">Your long code</span>
+    <span class="token" id="long-code" data-ui="code-token" data-ui-kind="shared">{{ code }}</span>
+    <div class="ctl" data-ui="layout" data-ui-kind="shared">
+      <button class="btn" type="button" data-copy="long-code" data-ui="button" data-ui-kind="shared">Copy</button>
+      <span class="meta" data-copy-status aria-live="polite" data-ui="meta" data-ui-kind="shared"></span>
     </div>
-    <p><b>Save this in a password manager now.</b> This page is the only time it is shown. The app keeps only a fingerprint of it and cannot show it again. If you lose it, run <code>comedy reset-code</code> on the Pi.</p>
+    <p data-ui="paragraph" data-ui-kind="shared"><b data-ui="strong" data-ui-kind="shared">Save this in a password manager now.</b> This page is the only time it is shown. The app keeps only a fingerprint of it and cannot show it again. If you lose it, run <code data-ui="code" data-ui-kind="shared">comedy reset-code</code> on the Pi.</p>
   </div>
-  <p class="meta">This browser is signed in for 30 days.</p>
-  <form class="auth-form" data-passkey-register hidden>
-    <span class="label">Add a passkey for this device</span>
-    <p class="meta">Next time, sign in with your fingerprint, face or screen lock instead of the code.</p>
-    <label class="label" for="passkey-label">Name this passkey</label>
+  <p class="meta" data-ui="meta" data-ui-kind="shared">This browser is signed in for 30 days.</p>
+  <form class="auth-form" data-passkey-register hidden data-ui="form" data-ui-kind="shared">
+    <span class="label" data-ui="label" data-ui-kind="shared">Add a passkey for this device</span>
+    <p class="meta" data-ui="meta" data-ui-kind="shared">Next time, sign in with your fingerprint, face or screen lock instead of the code.</p>
+    <label class="label" for="passkey-label" data-ui="label" data-ui-kind="shared">Name this passkey</label>
     <input class="field" id="passkey-label" name="label" type="text" required maxlength="60"
-           value="This device" autocomplete="off">
-    <button class="btn primary" type="submit">Add a passkey</button>
-    <p class="meta" data-passkey-status role="status" aria-live="polite"></p>
+           value="This device" autocomplete="off" data-ui="field" data-ui-kind="shared">
+    <button class="btn primary" type="submit" data-ui="button" data-ui-kind="shared" data-variant="primary">Add a passkey</button>
+    <p class="meta" data-passkey-status role="status" aria-live="polite" data-ui="meta" data-ui-kind="shared"></p>
   </form>
-  <div class="ctl">
-    <a class="btn" href="/">Continue to the app</a>
-    <a class="btn" href="/settings">Passkeys in Settings</a>
+  <div class="ctl" data-ui="layout" data-ui-kind="shared">
+    <a class="btn" href="/" data-ui="button" data-ui-kind="shared">Continue to the app</a>
+    <a class="btn" href="/settings" data-ui="button" data-ui-kind="shared">Passkeys in Settings</a>
   </div>
 </section>
 {% endblock %}

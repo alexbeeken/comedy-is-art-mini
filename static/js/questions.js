@@ -2,6 +2,7 @@
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
+  var ui = CIA.ui;
   function msg(t) { var m = $('q-msg'); if (m) { m.textContent = t; } }
 
   var TAGS = { observation: ['obs', 'Observation'], idea: ['idea', 'Sketch idea'], log: ['log', 'Logged'] };
@@ -33,27 +34,31 @@
     if (q) {
       h.textContent = q.text;
       h.dataset.id = q.id;
+      CIA.state(h, 'empty', false);
     } else {
       h.textContent = 'There are no active questions.';
       delete h.dataset.id;
+      CIA.state(h, 'empty', true);
     }
   }
 
   /* ---- log entries */
   function paintTag(entry, kind) {
-    entry.querySelector('.qs').replaceChildren(el('span', 'tag ' + TAGS[kind][0], TAGS[kind][1]));
+    entry.querySelector('.qs').replaceChildren(ui(el('span', 'tag ' + TAGS[kind][0], TAGS[kind][1]), 'tag', 'shared', kind));
   }
 
   function wireEntry(entry) {
     var ans = entry.querySelector('.ans');
     ans.addEventListener('click', function () {
-      ans.setAttribute('aria-expanded', String(entry.classList.toggle('open')));
+      var open = entry.classList.toggle('open');
+      CIA.state(entry, 'open', open);
+      ans.setAttribute('aria-expanded', String(open));
     });
     entry.querySelectorAll('[data-promote]').forEach(function (b) {
       b.addEventListener('click', function () {
         var to = b.dataset.promote;
         CIA.api('POST', '/api/questions/answers/' + entry.dataset.id + '/promote', { to: to })
-          .then(function () { paintTag(entry, to); entry.classList.remove('open'); })
+          .then(function () { paintTag(entry, to); entry.classList.remove('open'); CIA.state(entry, 'open', false); })
           .catch(function (e) { msg(e.message); });
       });
     });
@@ -66,24 +71,24 @@
     var iso = now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate());
     var g = list.querySelector('details[data-day="' + iso + '"]');
     if (!g) {
-      g = el('details', 'day');
+      g = ui(el('details', 'day'), 'day-group', 'shared');
       g.dataset.day = iso;
-      var s = el('summary');
-      s.append(el('span', '', CIA.fmtDay(iso)), el('span', 'meta'));
-      g.append(s, el('div'));
+      var s = ui(el('summary'), 'day-group-summary', 'shared');
+      s.append(ui(el('span', '', CIA.fmtDay(iso)), 'day-group-label', 'shared'), ui(el('span', 'meta'), 'day-group-count', 'shared'));
+      g.append(s, ui(el('div'), 'day-group-body', 'shared'));
       list.prepend(g);
     }
-    var e = el('div', 'qa');
+    var e = ui(el('div', 'qa'), 'log-entry', 'shared', 'answer');
     e.dataset.id = id;
-    var b = el('button', 'ans', text);
+    var b = ui(el('button', 'ans', text), 'log-entry-text', 'shared');
     b.type = 'button';
     b.setAttribute('aria-expanded', 'false');
-    var qs = el('div', 'qs');
-    e.append(el('span', 'meta', pad(now.getHours()) + ':' + pad(now.getMinutes())), el('p', 'qq', question), b, qs);
-    qs.append(el('span', 'tag ' + TAGS[kind][0], TAGS[kind][1]));
+    var qs = ui(el('div', 'qs'), 'log-entry-actions', 'shared');
+    e.append(ui(el('span', 'meta', pad(now.getHours()) + ':' + pad(now.getMinutes())), 'meta', 'shared'), ui(el('p', 'qq', question), 'question-text', 'unique'), b, qs);
+    qs.append(ui(el('span', 'tag ' + TAGS[kind][0], TAGS[kind][1]), 'tag', 'shared', kind));
     if (kind === 'log') {
       [['observation', 'Make it an observation'], ['idea', 'Make it a sketch idea']].forEach(function (p) {
-        var btn = el('button', 'btn sm', p[1]);
+        var btn = ui(el('button', 'btn sm', p[1]), 'button', 'shared', 'small');
         btn.type = 'button';
         btn.dataset.promote = p[0];
         qs.append(btn);
@@ -218,7 +223,8 @@
         .then(function () {
           var retired = act === 'retire';
           row.classList.toggle('retired', retired);
-          row.querySelector('[data-state]').textContent = retired ? 'Retired' : 'Active';
+          CIA.state(row, 'retired', retired);
+          row.querySelector('[data-state-label]').textContent = retired ? 'Retired' : 'Active';
           b.textContent = retired ? 'Restore' : 'Retire';
           b.dataset.toggle = retired ? 'restore' : 'retire';
         })

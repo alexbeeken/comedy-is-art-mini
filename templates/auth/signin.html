@@ -2,16 +2,16 @@
 {% block head %}<link rel="stylesheet" href="{{ page.asset("css/auth.css") }}">{% endblock %}
 {% block scripts %}<script defer src="{{ page.asset("js/auth.js") }}"></script>{% endblock %}
 {% block content %}
-<section class="auth">
-  <h1 class="dt">Sign in</h1>
+<section class="auth" data-ui="auth-panel" data-ui-kind="unique">
+  <h1 class="dt" data-ui="page-header" data-ui-kind="region">Sign in</h1>
   {% include "auth/_passkey_signin.html" %}
-  {% if let Some(e) = error %}<p class="banner" role="alert">{{ e }}</p>{% endif %}
-  <form method="post" action="/signin" class="auth-form">
-    <label class="label" for="code">Your code</label>
+  {% if let Some(e) = error %}<p class="banner" role="alert" data-ui="banner" data-ui-kind="shared" data-variant="error">{{ e }}</p>{% endif %}
+  <form method="post" action="/signin" class="auth-form" data-ui="form" data-ui-kind="shared">
+    <label class="label" for="code" data-ui="label" data-ui-kind="shared">Your code</label>
     <input class="field" id="code" name="code" type="password" required maxlength="200"
-           autocomplete="current-password" autocapitalize="off" spellcheck="false" autofocus>
-    <button class="btn primary" type="submit">Sign in with code</button>
-    <p class="meta">Paste your long code. A guest code works here too and opens the guest view.</p>
+           autocomplete="current-password" autocapitalize="off" spellcheck="false" autofocus data-ui="field" data-ui-kind="shared">
+    <button class="btn primary" type="submit" data-ui="button" data-ui-kind="shared" data-variant="primary">Sign in with code</button>
+    <p class="meta" data-ui="meta" data-ui-kind="shared">Paste your long code. A guest code works here too and opens the guest view.</p>
   </form>
 </section>
 {% endblock %}

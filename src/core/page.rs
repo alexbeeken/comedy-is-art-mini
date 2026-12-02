@@ -20,6 +20,7 @@ use rust_embed::Embed;
 use crate::app::AppState;
 use crate::core::auth::Owner;
 use crate::core::error::{PageError, PageResult};
+use crate::core::theme::ActiveTheme;
 
 pub const MODE_COOKIE: &str = "cia_mode";
 
@@ -131,6 +132,8 @@ pub struct Page {
     pub title: String,
     /// `settings.daily_goal_minutes` (30 or 60).
     pub goal_minutes: u32,
+    /// The install's active theme (`data-theme` and `/theme/theme.css`).
+    pub theme: ActiveTheme,
 }
 
 impl Page {
@@ -141,7 +144,20 @@ impl Page {
             active: "",
             title: String::new(),
             goal_minutes: 30,
+            theme: ActiveTheme::default(),
         }
+    }
+
+    /// A page for the guest layout (no nav, default mode) with the active theme.
+    pub fn guest(state: &AppState, title: impl Into<String>) -> Page {
+        let mut p = Page::new(Mode::default()).at("", title);
+        p.theme = state.theme.get();
+        p
+    }
+
+    /// `/theme/theme.css?v=<version>` for the active theme.
+    pub fn theme_css(&self) -> String {
+        self.theme.css_url()
     }
 
     /// Sets the active nav item (its href) and the page title. A path under
@@ -203,6 +219,7 @@ impl FromRequestParts<AppState> for Page {
             active: "",
             title: String::new(),
             goal_minutes,
+            theme: state.theme.get(),
         })
     }
 }
@@ -309,7 +326,7 @@ pub fn not_built_guest(title: &str) -> PageResult {
 /// The "Not built yet" modal fragment.
 pub fn not_built_fragment(title: &str) -> Response {
     Html(format!(
-        "<div class=\"mhead\"><h4>{}</h4><button type=\"button\" class=\"btn\" data-close>Close</button></div><p class=\"meta\">Not built yet.</p>",
+        "<div class=\"mhead\" data-ui=\"modal-head\" data-ui-kind=\"shared\"><h4 data-ui=\"modal-title\" data-ui-kind=\"shared\">{}</h4><button type=\"button\" class=\"btn\" data-close data-ui=\"button\" data-ui-kind=\"shared\">Close</button></div><p class=\"meta\" data-ui=\"meta\" data-ui-kind=\"shared\">Not built yet.</p>",
         crate::core::error::escape(title)
     ))
     .into_response()

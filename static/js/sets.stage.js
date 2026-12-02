@@ -2,6 +2,10 @@
 (function () {
   'use strict';
 
+  /* Theme tags (docs/THEMING.md); this page has no core.js. */
+  function ui(e, name, kind) { e.setAttribute('data-ui', name); e.setAttribute('data-ui-kind', kind); return e; }
+  function setState(e, s) { if (s) { e.setAttribute('data-state', s); } else { e.removeAttribute('data-state'); } }
+
   var dataEl = document.getElementById('stage-data');
   if (!dataEl) { return; }
   var data = JSON.parse(dataEl.textContent);
@@ -44,12 +48,13 @@
   function finished() { return st.idx >= n && n > 0; }
 
   var rows = jokes.map(function (text, i) {
-    var li = document.createElement('li');
+    var li = ui(document.createElement('li'), 'stage-joke', 'unique');
     li.className = 'j up';
-    var num = document.createElement('span');
+    li.setAttribute('data-state', 'upcoming');
+    var num = ui(document.createElement('span'), 'stage-joke-number', 'unique');
     num.className = 'n';
     num.textContent = String(i + 1);
-    var t = document.createElement('span');
+    var t = ui(document.createElement('span'), 'stage-joke-text', 'unique');
     t.className = 't';
     t.textContent = text;
     li.appendChild(num);
@@ -72,10 +77,12 @@
     var s = elapsed();
     clockEl.textContent = fmt(s) + (data.slot ? ' of ' + fmt(data.slot) : '');
     clockEl.classList.remove('warn', 'over');
+    var cs = '';
     if (data.slot && st.start) {
-      if (s > data.slot) { clockEl.classList.add('over'); }
-      else if (data.slot - s <= 60) { clockEl.classList.add('warn'); }
+      if (s > data.slot) { clockEl.classList.add('over'); cs = 'over'; }
+      else if (data.slot - s <= 60) { clockEl.classList.add('warn'); cs = 'warn'; }
     }
+    setState(clockEl, cs);
   }
 
   function scrollToCurrent() {
@@ -93,6 +100,7 @@
     rows.forEach(function (li, i) {
       var cls = i < st.idx ? (i >= st.idx - 2 ? 'past' : 'gone') : (i === st.idx ? 'now' : 'up');
       li.className = 'j ' + cls;
+      setState(li, { past: 'past', gone: 'gone', now: 'current', up: 'upcoming' }[cls]);
       if (cls === 'now') { li.setAttribute('aria-current', 'true'); } else { li.removeAttribute('aria-current'); }
     });
     countEl.textContent = n ? Math.min(st.idx + 1, n) + ' of ' + n : '';
@@ -151,11 +159,13 @@
     if (armed) { clearTimeout(armed); armed = null; }
     resetBtn.textContent = 'Reset';
     resetBtn.classList.remove('armed');
+    setState(resetBtn, '');
   }
   resetBtn.addEventListener('click', function () {
     if (!armed) {
       resetBtn.textContent = 'Press again to reset';
       resetBtn.classList.add('armed');
+      setState(resetBtn, 'armed');
       armed = setTimeout(disarm, 3000);
       return;
     }

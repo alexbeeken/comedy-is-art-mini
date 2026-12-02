@@ -40,7 +40,7 @@
       CIA.api('POST', '/api/pitches/' + id + '/start-draft').then(reload, fail);
     } else if (t.matches('[data-edit]')) {
       var span = sticky.querySelector('.ptext');
-      var field = document.createElement('input');
+      var field = CIA.ui(document.createElement('input'), 'field', 'shared');
       field.className = 'field pedit';
       field.maxLength = max;
       field.value = span.textContent;

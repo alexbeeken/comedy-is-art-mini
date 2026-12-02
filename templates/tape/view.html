@@ -2,29 +2,29 @@
 {% block head %}<link rel="stylesheet" href="{{ page.asset("css/tape.css") }}">{% endblock %}
 {% block scripts %}<script defer src="{{ page.asset("js/tape.js") }}"></script>{% endblock %}
 {% block content %}
-<p class="meta"><a href="/tape">Tape</a></p>
-<h1 class="dt">{{ title }}</h1>
-<div class="tape" id="tape" data-tape="{{ id }}" data-video="{{ youtube_id }}">
-  <div class="tape-player">
-    <div class="tape-frame"><div id="player"></div></div>
-    <p class="meta">Press N to pause and note this second. Enter saves and resumes.</p>
-    <p><button class="btn sm" type="button" id="tape-delete">Delete tape</button></p>
+<p class="meta" data-ui="back-link" data-ui-kind="shared"><a href="/tape" data-ui="link" data-ui-kind="shared">Tape</a></p>
+<h1 class="dt" data-ui="page-header" data-ui-kind="region">{{ title }}</h1>
+<div class="tape" id="tape" data-tape="{{ id }}" data-video="{{ youtube_id }}" data-ui="tape-view" data-ui-kind="unique">
+  <div class="tape-player" data-ui="tape-player" data-ui-kind="unique">
+    <div class="tape-frame" data-ui="tape-frame" data-ui-kind="unique"><div id="player" data-ui="tape-video" data-ui-kind="unique"></div></div>
+    <p class="meta" data-ui="meta" data-ui-kind="shared">Press N to pause and note this second. Enter saves and resumes.</p>
+    <p data-ui="paragraph" data-ui-kind="shared"><button class="btn sm" type="button" id="tape-delete" data-ui="button" data-ui-kind="shared" data-variant="small">Delete tape</button></p>
   </div>
-  <div class="tape-notes">
-    <form id="note-form" autocomplete="off">
-      <label class="label" for="note-text" id="note-label">Note</label>
-      <input class="field" id="note-text" type="text" maxlength="1000" data-max="1000" placeholder="Press N while watching">
-      <p class="meta" id="note-error" role="alert"></p>
+  <div class="tape-notes" data-ui="tape-notes" data-ui-kind="unique">
+    <form id="note-form" autocomplete="off" data-ui="form" data-ui-kind="shared">
+      <label class="label" for="note-text" id="note-label" data-ui="label" data-ui-kind="shared">Note</label>
+      <input class="field" id="note-text" type="text" maxlength="1000" data-max="1000" placeholder="Press N while watching" data-ui="field" data-ui-kind="shared">
+      <p class="meta" id="note-error" role="alert" data-ui="form-error" data-ui-kind="shared"></p>
     </form>
-    <ol class="tape-list" id="notes">
+    <ol class="tape-list" id="notes" data-ui="tape-note-list" data-ui-kind="unique">
     {% for n in notes %}
-      <li class="tnote" data-row data-id="{{ n.id }}" data-s="{{ n.seconds }}">
-        <button class="tn-main" type="button" data-reveal aria-expanded="false"><b class="tn-time">{{ n.time }}</b> <span class="tn-text">{{ n.text }}</span></button>
-        <span class="tn-actions"><button class="btn sm" type="button" data-act="edit">Edit</button> <button class="btn sm" type="button" data-act="delete">Delete</button></span>
+      <li class="tnote" data-row data-id="{{ n.id }}" data-s="{{ n.seconds }}" data-ui="tape-note" data-ui-kind="unique">
+        <button class="tn-main" type="button" data-reveal aria-expanded="false" data-ui="tape-note-main" data-ui-kind="unique"><b class="tn-time" data-ui="tape-note-time" data-ui-kind="unique">{{ n.time }}</b> <span class="tn-text" data-ui="tape-note-text" data-ui-kind="unique">{{ n.text }}</span></button>
+        <span class="tn-actions" data-ui="tape-note-actions" data-ui-kind="unique"><button class="btn sm" type="button" data-act="edit" data-ui="button" data-ui-kind="shared" data-variant="small">Edit</button> <button class="btn sm" type="button" data-act="delete" data-ui="button" data-ui-kind="shared" data-variant="small">Delete</button></span>
       </li>
     {% endfor %}
     </ol>
-    <p class="meta" id="notes-empty"{% if !notes.is_empty() %} hidden{% endif %}>No notes yet.</p>
+    <p class="meta" id="notes-empty"{% if !notes.is_empty() %} hidden{% endif %} data-ui="empty-state" data-ui-kind="shared">No notes yet.</p>
   </div>
 </div>
 {% endblock %}

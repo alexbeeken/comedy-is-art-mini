@@ -3,6 +3,7 @@
   'use strict';
 
   function $(id) { return document.getElementById(id); }
+  var ui = CIA.ui;
   function el(tag, cls, text) {
     var n = document.createElement(tag);
     if (cls) { n.className = cls; }
@@ -79,7 +80,7 @@
       var node = j[0], from = j[1], to = j[2];
       var mid = from > 0 ? node.splitText(from) : node;
       if (to - from < mid.data.length) { mid.splitText(to - from); }
-      var mark = document.createElement('mark');
+      var mark = ui(document.createElement('mark'), 'script-mark', 'shared');
       mark.dataset.cid = String(c.id);
       mid.parentNode.replaceChild(mark, mid);
       mark.appendChild(mid);
@@ -95,7 +96,7 @@
   }
 
   function addRow(c) {
-    var row = el('div', 'cw'), input = el('input', 'field'), del = el('button', 'btn', 'Delete');
+    var row = ui(el('div', 'cw'), 'comment-draft', 'unique'), input = ui(el('input', 'field'), 'field', 'shared'), del = ui(el('button', 'btn', 'Delete'), 'button', 'shared');
     input.maxLength = 255;
     input.placeholder = 'Your comment';
     input.value = c.text || '';
@@ -110,7 +111,7 @@
       save();
       paintOther();
     });
-    row.append(el('q', '', c.quote), input, del);
+    row.append(ui(el('q', '', c.quote), 'comment-quote', 'unique'), input, del);
     list.append(row);
     return input;
   }

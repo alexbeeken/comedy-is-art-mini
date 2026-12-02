@@ -1,27 +1,27 @@
 {% extends "guest_base.html" %}
 {% block head %}<link rel="stylesheet" href="{{ page.asset("css/shows.css") }}">{% endblock %}
 {% block scripts %}<script defer src="{{ page.asset("js/shows.js") }}"></script>{% endblock %}
-{% block bar %}<b>{{ show_name }}</b><span>Tech view</span>{% if owner %}<a href="/sketch/shows">Back to shows</a>{% endif %}<span id="tech-sketch"></span>{% endblock %}
+{% block bar %}<b data-ui="guest-bar-title" data-ui-kind="region">{{ show_name }}</b><span data-ui="guest-bar-item" data-ui-kind="region">Tech view</span>{% if owner %}<a href="/sketch/shows" data-ui="guest-bar-link" data-ui-kind="region">Back to shows</a>{% endif %}<span id="tech-sketch" data-ui="guest-bar-item" data-ui-kind="region"></span>{% endblock %}
 {% block content %}
 {% if sketches.is_empty() %}
-<p class="kicker">No finalized scripts in this show yet.</p>
+<p class="kicker" data-ui="empty-state" data-ui-kind="shared">No finalized scripts in this show yet.</p>
 {% else %}
-<div class="tech" id="tech" data-show="{{ show_id }}">
-  <div class="banner" id="tech-stale" hidden><span id="tech-stale-msg"></span><button type="button" class="btn" id="tech-refresh">Refresh to see the latest</button></div>
-  <div class="ctl">
-    <button type="button" class="btn" id="tech-prev">&lsaquo; Previous page</button>
-    <button type="button" class="btn" id="tech-next">Next page &rsaquo;</button>
-    <span class="meta" id="tech-pos"></span>
+<div class="tech" id="tech" data-show="{{ show_id }}" data-ui="tech-view" data-ui-kind="unique">
+  <div class="banner" id="tech-stale" hidden data-ui="banner" data-ui-kind="shared"><span id="tech-stale-msg" data-ui="layout" data-ui-kind="shared"></span><button type="button" class="btn" id="tech-refresh" data-ui="button" data-ui-kind="shared">Refresh to see the latest</button></div>
+  <div class="ctl" data-ui="layout" data-ui-kind="shared">
+    <button type="button" class="btn" id="tech-prev" data-ui="button" data-ui-kind="shared">&lsaquo; Previous page</button>
+    <button type="button" class="btn" id="tech-next" data-ui="button" data-ui-kind="shared">Next page &rsaquo;</button>
+    <span class="meta" id="tech-pos" data-ui="meta" data-ui-kind="shared"></span>
   </div>
-  <p class="meta" id="tech-cues"></p>
-  <div class="desk">
+  <p class="meta" id="tech-cues" data-ui="tech-cues" data-ui-kind="unique"></p>
+  <div class="desk" data-ui="script-desk" data-ui-kind="shared" data-variant="tech">
   {% for s in sketches %}{% let si = loop.index %}{% for p in s.pages %}
-    <div class="page" data-sketch="{{ si }}" data-title="{{ s.title }}" data-script="{{ s.id }}" data-version="{{ s.version }}" data-page="{{ loop.index }}" data-pages="{{ s.pages.len() }}" data-cues="{{ p.cues }}" hidden>
+    <div class="page" data-sketch="{{ si }}" data-title="{{ s.title }}" data-script="{{ s.id }}" data-version="{{ s.version }}" data-page="{{ loop.index }}" data-pages="{{ s.pages.len() }}" data-cues="{{ p.cues }}" hidden data-ui="script-page" data-ui-kind="shared" data-variant="tech">
 {{ p.html|safe }}
     </div>
   {% endfor %}{% endfor %}
   </div>
-  <p class="meta" id="tech-sketches" data-total="{{ sketches.len() }}" hidden></p>
+  <p class="meta" id="tech-sketches" data-total="{{ sketches.len() }}" hidden data-ui="layout" data-ui-kind="shared"></p>
 </div>
 {% endif %}
 {% endblock %}

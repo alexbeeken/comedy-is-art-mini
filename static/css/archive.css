@@ -1,6 +1,6 @@
 /* Archive pages. Base styles (details.day, .btn.sm) live in base.css. */
 #a-search { max-width: 38em; }
-.ar { padding: 8px 0; border-bottom: 1px solid var(--m-line); display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.ar { padding: 8px 0; border-bottom: var(--line-width) var(--border-style) var(--color-line); display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
 .ar .ans { text-align: left; background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; overflow-wrap: anywhere; }
 .ar .ra { display: none; gap: 8px; align-items: center; flex-wrap: wrap; }
 .ar.open .ra { display: flex; }

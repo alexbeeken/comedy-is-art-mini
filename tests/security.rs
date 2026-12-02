@@ -44,6 +44,8 @@ const ROUTES: &[(&str, &str, For)] = &[
     // core
     ("GET", "/healthz", For::Public),
     ("GET", "/static/{*path}", For::Public),
+    ("GET", "/theme/theme.css", For::Public),
+    ("GET", "/theme/assets/{file}", For::Public),
     ("GET", "/mode/{mode}", For::Owner),
     // auth
     ("GET", "/signin", For::Public),
@@ -59,6 +61,7 @@ const ROUTES: &[(&str, &str, For)] = &[
     // settings
     ("GET", "/settings", For::Owner),
     ("POST", "/settings/goal", For::Owner),
+    ("POST", "/settings/theme", For::Owner),
     ("POST", "/settings/sign-out-everywhere", For::Owner),
     // home
     ("GET", "/", For::Owner),
@@ -289,6 +292,7 @@ fn fill(template: &str, script: i64, show: i64) -> String {
     template
         .replace("{*path}", "css/base.css")
         .replace("{mode}", "sketch")
+        .replace("{file}", "none.png")
         .replace("{day}", &time::today())
         .replace("{kind}", "script")
         .replace("{note_id}", "1")

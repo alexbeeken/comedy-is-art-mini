@@ -13,6 +13,10 @@
  *                                  -> inline "are you sure" row after the anchor (no window.confirm)
  * CIA.promptRow(anchor, {label, value, submit, max}, onSubmit(value))
  *                                  -> inline one-field form after the anchor (no window.prompt)
+ * CIA.ui(el, name, kind, variant?) -> tags an element for themes: data-ui, data-ui-kind and
+ *                                     data-variant (docs/THEMING.md); returns el. Every element
+ *                                     a script creates goes through it: ui(document.createElement('p'), 'notice', 'shared')
+ * CIA.state(el, token, on)         -> adds or removes one token of el's data-state
  *
  * Declarative helpers wired on every page (no inline JS needed):
  *   <button data-modal="/x/modal">  opens that modal fragment
@@ -25,6 +29,24 @@
   'use strict';
 
   function pad(n) { return (n < 10 ? '0' : '') + n; }
+
+  /* ------------------------------------------------------------ theme tags (docs/THEMING.md) */
+
+  function ui(e, name, kind, variant) {
+    e.setAttribute('data-ui', name);
+    e.setAttribute('data-ui-kind', kind);
+    if (variant) { e.setAttribute('data-variant', variant); }
+    return e;
+  }
+
+  function state(e, token, on) {
+    var list = (e.getAttribute('data-state') || '').split(' ').filter(Boolean);
+    var i = list.indexOf(token);
+    if (on && i < 0) { list.push(token); }
+    if (!on && i >= 0) { list.splice(i, 1); }
+    if (list.length) { e.setAttribute('data-state', list.join(' ')); } else { e.removeAttribute('data-state'); }
+    return e;
+  }
 
   async function api(method, url, body) {
     var opts = {
@@ -75,23 +97,23 @@
   function notice(text) {
     var host = document.getElementById('cia-notices');
     if (!host) {
-      host = document.createElement('div');
+      host = ui(document.createElement('div'), 'notice-stack', 'shared');
       host.id = 'cia-notices';
       host.setAttribute('role', 'alert');
       document.body.appendChild(host);
     }
-    var n = document.createElement('p');
+    var n = ui(document.createElement('p'), 'notice', 'shared');
     n.className = 'cia-notice';
     n.textContent = text;
     host.appendChild(n);
     setTimeout(function () { n.remove(); }, 6000);
   }
 
-  function inlineRow(anchor, tag) {
+  function inlineRow(anchor, tag, name, kind) {
     var old = document.querySelector('.inrow[data-for="' + (anchor.id || '') + '"]');
     document.querySelectorAll('.inrow').forEach(function (r) { r.remove(); });
     if (old && anchor.id) { return null; }
-    var row = document.createElement(tag);
+    var row = ui(document.createElement(tag), name, kind);
     row.className = 'inrow';
     if (anchor.id) { row.dataset.for = anchor.id; }
     anchor.insertAdjacentElement('afterend', row);
@@ -102,16 +124,16 @@
   }
 
   function confirmRow(anchor, text, yesLabel, onYes) {
-    var row = inlineRow(anchor, 'div');
+    var row = inlineRow(anchor, 'div', 'inline-confirm', 'shared');
     if (!row) { return; }
     row.setAttribute('role', 'group');
-    var msg = document.createElement('span');
+    var msg = ui(document.createElement('span'), 'inline-confirm-text', 'shared');
     msg.textContent = text;
-    var yes = document.createElement('button');
+    var yes = ui(document.createElement('button'), 'button', 'shared', 'small danger');
     yes.type = 'button';
     yes.className = 'btn sm danger';
     yes.textContent = yesLabel || 'Yes';
-    var no = document.createElement('button');
+    var no = ui(document.createElement('button'), 'button', 'shared', 'small');
     no.type = 'button';
     no.className = 'btn sm';
     no.textContent = 'Cancel';
@@ -122,21 +144,21 @@
   }
 
   function promptRow(anchor, o, onSubmit) {
-    var row = inlineRow(anchor, 'form');
+    var row = inlineRow(anchor, 'form', 'inline-prompt', 'shared');
     if (!row) { return; }
-    var label = document.createElement('label');
+    var label = ui(document.createElement('label'), 'field-label', 'shared');
     label.textContent = o.label || '';
-    var input = document.createElement('input');
+    var input = ui(document.createElement('input'), 'field', 'shared');
     input.className = 'field';
     input.type = 'text';
     input.value = o.value || '';
     if (o.max) { input.maxLength = o.max; }
     label.append(' ', input);
-    var ok = document.createElement('button');
+    var ok = ui(document.createElement('button'), 'button', 'shared', 'small primary');
     ok.type = 'submit';
     ok.className = 'btn sm primary';
     ok.textContent = o.submit || 'Save';
-    var no = document.createElement('button');
+    var no = ui(document.createElement('button'), 'button', 'shared', 'small');
     no.type = 'button';
     no.className = 'btn sm';
     no.textContent = 'Cancel';
@@ -193,14 +215,14 @@
 
     function addMenu(sticky) {
       if (sticky.querySelector(':scope > .moveto')) { return; }
-      var wrap = document.createElement('div');
+      var wrap = ui(document.createElement('div'), 'move-menu', 'shared');
       wrap.className = 'moveto';
-      var btn = document.createElement('button');
+      var btn = ui(document.createElement('button'), 'move-menu-toggle', 'shared');
       btn.type = 'button';
       btn.textContent = 'Move to';
       btn.setAttribute('aria-haspopup', 'true');
       btn.setAttribute('aria-expanded', 'false');
-      var menu = document.createElement('div');
+      var menu = ui(document.createElement('div'), 'move-menu-list', 'shared');
       menu.className = 'moveto-menu';
       menu.hidden = true;
       function close() { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); }
@@ -211,14 +233,14 @@
         var here = sticky.closest('.col[data-col]');
         cols().forEach(function (c) {
           if (c === here) { return; }
-          var b = document.createElement('button');
+          var b = ui(document.createElement('button'), 'move-menu-item', 'shared');
           b.type = 'button';
           b.textContent = colLabel(c);
           b.addEventListener('click', function (ev) { ev.stopPropagation(); close(); moveTo(sticky, c); });
           menu.appendChild(b);
         });
         (opts.actions || []).forEach(function (a) {
-          var b = document.createElement('button');
+          var b = ui(document.createElement('button'), 'move-menu-item', 'shared', 'extra');
           b.type = 'button';
           b.className = 'extra';
           b.textContent = a.label;
@@ -256,12 +278,13 @@
       drag.fromNext = s.nextSibling;
       drag.dx = e.clientX - r.left;
       drag.dy = e.clientY - r.top;
-      drag.ph = document.createElement('div');
+      drag.ph = ui(document.createElement('div'), 'drop-placeholder', 'shared');
       drag.ph.className = 'drop-ph';
       drag.ph.style.height = r.height + 'px';
       s.parentNode.insertBefore(drag.ph, s);
       s.style.width = r.width + 'px';
       s.classList.add('dragging');
+      state(s, 'dragging', true);
     }
 
     root.ownerDocument.addEventListener('pointermove', function (e) {
@@ -276,7 +299,7 @@
       s.style.top = (e.clientY - drag.dy) + 'px';
       var under = document.elementFromPoint(e.clientX, e.clientY);
       var col = under && under.closest('.col[data-col]');
-      cols().forEach(function (c) { c.classList.toggle('over', c === col); });
+      cols().forEach(function (c) { c.classList.toggle('over', c === col); state(c, 'over', c === col); });
       if (!col || !root.contains(col)) { return; }
       var before = null;
       col.querySelectorAll('.sticky[data-id]').forEach(function (o) {
@@ -294,8 +317,9 @@
       if (!d.started) { return; }
       var s = d.sticky;
       s.classList.remove('dragging');
+      state(s, 'dragging', false);
       s.style.left = s.style.top = s.style.width = '';
-      cols().forEach(function (c) { c.classList.remove('over'); });
+      cols().forEach(function (c) { c.classList.remove('over'); state(c, 'over', false); });
       if (cancel) {
         d.ph.remove();
         return;
@@ -360,7 +384,7 @@
   function counter(input, max) {
     max = Number(max);
     input.maxLength = max;
-    var out = document.createElement('span');
+    var out = ui(document.createElement('span'), 'counter', 'shared');
     out.className = 'counter';
     out.setAttribute('aria-live', 'polite');
     input.insertAdjacentElement('afterend', out);
@@ -369,6 +393,7 @@
       out.hidden = n < max * 0.8;
       out.textContent = n + ' / ' + max;
       out.classList.toggle('full', n >= max);
+      state(out, 'full', n >= max);
     }
     input.addEventListener('input', update);
     update();
@@ -426,6 +451,7 @@
       var row = r.closest('[data-row]');
       if (row) {
         var open = row.classList.toggle('open');
+        state(row, 'open', open);
         r.setAttribute('aria-expanded', String(open));
       }
     }
@@ -466,6 +492,8 @@
     fmtDay: fmtDay,
     notice: notice,
     confirmRow: confirmRow,
-    promptRow: promptRow
+    promptRow: promptRow,
+    ui: ui,
+    state: state
   };
 })();

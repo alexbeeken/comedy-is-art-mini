@@ -2,27 +2,27 @@
 {% block head %}<link rel="stylesheet" href="{{ page.asset("css/home.css") }}">{% endblock %}
 {% block scripts %}<script defer src="{{ page.asset("js/home.js") }}"></script>{% endblock %}
 {% block content %}
-<div class="post">
-  <p class="kicker">{{ kicker }}</p>
-  <h1 class="dt">{{ date }}</h1>
-  <div class="todo">
-    <div class="task"><span class="chk{% if write_done %} done{% endif %}" aria-hidden="true"></span><div><b>Write for {{ goal }} minutes</b><small>Any kind of comedy. {{ write_so_far }} so far today.{% if write_done %} Done.{% endif %}</small><div class="track"><i data-w="{{ write_pct }}"></i></div></div><button type="button" class="btn" id="home-start-timer">Start timer</button></div>
-    <div class="task"><span class="chk{% if answers_done %} done{% endif %}" aria-hidden="true"></span><div><b>Answer 3 questions</b><small>{{ answered }} of 3 answered.{% if answers_done %} Done.{% endif %}</small><div class="track"><i data-w="{{ answers_pct }}"></i></div></div><a class="btn" href="/inspiration/questions">Next question</a></div>
+<div class="post" data-ui="layout" data-ui-kind="shared">
+  <p class="kicker" data-ui="kicker" data-ui-kind="shared">{{ kicker }}</p>
+  <h1 class="dt" data-ui="page-header" data-ui-kind="region" data-variant="date">{{ date }}</h1>
+  <div class="todo" data-ui="task-list" data-ui-kind="unique">
+    <div class="task" data-ui="task" data-ui-kind="unique"{% if write_done %} data-state="done"{% endif %}><span class="chk{% if write_done %} done{% endif %}" aria-hidden="true" data-ui="task-check" data-ui-kind="unique"{% if write_done %} data-state="done"{% endif %}></span><div data-ui="layout" data-ui-kind="shared"><b data-ui="task-title" data-ui-kind="unique">Write for {{ goal }} minutes</b><small data-ui="task-detail" data-ui-kind="unique">Any kind of comedy. {{ write_so_far }} so far today.{% if write_done %} Done.{% endif %}</small><div class="track" data-ui="progress-track" data-ui-kind="shared"><i data-w="{{ write_pct }}" data-ui="progress-fill" data-ui-kind="shared"></i></div></div><button type="button" class="btn" id="home-start-timer" data-ui="button" data-ui-kind="shared">Start timer</button></div>
+    <div class="task" data-ui="task" data-ui-kind="unique"{% if answers_done %} data-state="done"{% endif %}><span class="chk{% if answers_done %} done{% endif %}" aria-hidden="true" data-ui="task-check" data-ui-kind="unique"{% if answers_done %} data-state="done"{% endif %}></span><div data-ui="layout" data-ui-kind="shared"><b data-ui="task-title" data-ui-kind="unique">Answer 3 questions</b><small data-ui="task-detail" data-ui-kind="unique">{{ answered }} of 3 answered.{% if answers_done %} Done.{% endif %}</small><div class="track" data-ui="progress-track" data-ui-kind="shared"><i data-w="{{ answers_pct }}" data-ui="progress-fill" data-ui-kind="shared"></i></div></div><a class="btn" href="/inspiration/questions" data-ui="button" data-ui-kind="shared">Next question</a></div>
   </div>
-  <h2 class="sec">Your practice</h2>
-  <dl class="stats">
-    <div><dt>Streak</dt><dd>{{ streak }} day{% if streak != 1 %}s{% endif %}</dd></div>
-    <div><dt>Last 7 days</dt><dd>{{ week_total }}</dd></div>
-    <div><dt>{{ month_name }}</dt><dd>{{ month_total }}</dd></div>
-    <div><dt>Days at {{ goal }} minutes</dt><dd>{{ days_at_goal }}</dd></div>
+  <h2 class="sec" data-ui="section-heading" data-ui-kind="shared">Your practice</h2>
+  <dl class="stats" data-ui="practice-stats" data-ui-kind="unique">
+    <div data-ui="stat" data-ui-kind="unique"><dt data-ui="stat-label" data-ui-kind="unique">Streak</dt><dd data-ui="stat-value" data-ui-kind="unique">{{ streak }} day{% if streak != 1 %}s{% endif %}</dd></div>
+    <div data-ui="stat" data-ui-kind="unique"><dt data-ui="stat-label" data-ui-kind="unique">Last 7 days</dt><dd data-ui="stat-value" data-ui-kind="unique">{{ week_total }}</dd></div>
+    <div data-ui="stat" data-ui-kind="unique"><dt data-ui="stat-label" data-ui-kind="unique">{{ month_name }}</dt><dd data-ui="stat-value" data-ui-kind="unique">{{ month_total }}</dd></div>
+    <div data-ui="stat" data-ui-kind="unique"><dt data-ui="stat-label" data-ui-kind="unique">Days at {{ goal }} minutes</dt><dd data-ui="stat-value" data-ui-kind="unique">{{ days_at_goal }}</dd></div>
   </dl>
-  <h2 class="sec">Last 7 days</h2>
-  <div class="week">
-    {% for d in days %}<div><span>{{ d.label }}</span><div class="cbar">{% for s in d.segments %}<i class="{{ s.0 }}" data-w="{{ s.1 }}"></i>{% endfor %}</div><span>{{ d.minutes }}</span></div>
+  <h2 class="sec" data-ui="section-heading" data-ui-kind="shared">Last 7 days</h2>
+  <div class="week" data-ui="week-chart" data-ui-kind="unique">
+    {% for d in days %}<div data-ui="week-row" data-ui-kind="unique"><span data-ui="week-day" data-ui-kind="unique">{{ d.label }}</span><div class="cbar" data-ui="focus-bar" data-ui-kind="shared">{% for s in d.segments %}<i class="{{ s.0 }}" data-w="{{ s.1 }}" data-ui="focus-bar-segment" data-ui-kind="shared" data-variant="{{ s.0 }}"></i>{% endfor %}</div><span data-ui="week-minutes" data-ui-kind="unique">{{ d.minutes }}</span></div>
     {% endfor %}
   </div>
-  <h2 class="sec">In progress</h2>
-  <p>Stand-up: {{ observations }} observation{% if observations != 1 %}s{% endif %}, {{ jokes }} joke{% if jokes != 1 %}s{% endif %}, {{ tightened }} tightened.</p>
-  <p>Sketch: {{ pitches }} pitch{% if pitches != 1 %}es{% endif %}, {{ drafts }} script{% if drafts != 1 %}s{% endif %} in draft, {{ finalized }} finalized.</p>
+  <h2 class="sec" data-ui="section-heading" data-ui-kind="shared">In progress</h2>
+  <p data-ui="paragraph" data-ui-kind="shared">Stand-up: {{ observations }} observation{% if observations != 1 %}s{% endif %}, {{ jokes }} joke{% if jokes != 1 %}s{% endif %}, {{ tightened }} tightened.</p>
+  <p data-ui="paragraph" data-ui-kind="shared">Sketch: {{ pitches }} pitch{% if pitches != 1 %}es{% endif %}, {{ drafts }} script{% if drafts != 1 %}s{% endif %} in draft, {{ finalized }} finalized.</p>
 </div>
 {% endblock %}

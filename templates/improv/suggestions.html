@@ -2,36 +2,36 @@
 {% block head %}<link rel="stylesheet" href="{{ page.asset("css/improv.css") }}">{% endblock %}
 {% block scripts %}<script defer src="{{ page.asset("js/improv.js") }}"></script>{% endblock %}
 {% block content %}
-<section class="improv" data-improv="suggestions" aria-labelledby="improv-title">
-  <h1 class="dt" id="improv-title">Suggestions</h1>
-  <p class="kicker">One prompt per category. Each category shuffles on its own. Nothing is saved.</p>
-  <div class="ctl">
-    <button type="button" class="btn primary big" data-shuffle-all>Shuffle all</button>
+<section class="improv" data-improv="suggestions" aria-labelledby="improv-title" data-ui="layout" data-ui-kind="shared">
+  <h1 class="dt" id="improv-title" data-ui="page-header" data-ui-kind="region">Suggestions</h1>
+  <p class="kicker" data-ui="kicker" data-ui-kind="shared">One prompt per category. Each category shuffles on its own. Nothing is saved.</p>
+  <div class="ctl" data-ui="layout" data-ui-kind="shared">
+    <button type="button" class="btn primary big" data-shuffle-all data-ui="button" data-ui-kind="shared" data-variant="primary large">Shuffle all</button>
   </div>
-  <ul class="sugg-list">
-    <li class="sugg-row" data-cat="locations">
-      <div><p class="label">Location</p><p class="sugg-value" data-value>Not drawn yet</p></div>
-      <button type="button" class="btn sm" data-shuffle>Shuffle</button>
+  <ul class="sugg-list" data-ui="suggestion-list" data-ui-kind="unique">
+    <li class="sugg-row" data-cat="locations" data-ui="suggestion" data-ui-kind="unique" data-variant="locations">
+      <div data-ui="layout" data-ui-kind="shared"><p class="label" data-ui="label" data-ui-kind="shared">Location</p><p class="sugg-value" data-value data-ui="suggestion-value" data-ui-kind="unique">Not drawn yet</p></div>
+      <button type="button" class="btn sm" data-shuffle data-ui="button" data-ui-kind="shared" data-variant="small">Shuffle</button>
     </li>
-    <li class="sugg-row" data-cat="relationships">
-      <div><p class="label">Relationship</p><p class="sugg-value" data-value>Not drawn yet</p></div>
-      <button type="button" class="btn sm" data-shuffle>Shuffle</button>
+    <li class="sugg-row" data-cat="relationships" data-ui="suggestion" data-ui-kind="unique" data-variant="relationships">
+      <div data-ui="layout" data-ui-kind="shared"><p class="label" data-ui="label" data-ui-kind="shared">Relationship</p><p class="sugg-value" data-value data-ui="suggestion-value" data-ui-kind="unique">Not drawn yet</p></div>
+      <button type="button" class="btn sm" data-shuffle data-ui="button" data-ui-kind="shared" data-variant="small">Shuffle</button>
     </li>
-    <li class="sugg-row" data-cat="occupations">
-      <div><p class="label">Occupation</p><p class="sugg-value" data-value>Not drawn yet</p></div>
-      <button type="button" class="btn sm" data-shuffle>Shuffle</button>
+    <li class="sugg-row" data-cat="occupations" data-ui="suggestion" data-ui-kind="unique" data-variant="occupations">
+      <div data-ui="layout" data-ui-kind="shared"><p class="label" data-ui="label" data-ui-kind="shared">Occupation</p><p class="sugg-value" data-value data-ui="suggestion-value" data-ui-kind="unique">Not drawn yet</p></div>
+      <button type="button" class="btn sm" data-shuffle data-ui="button" data-ui-kind="shared" data-variant="small">Shuffle</button>
     </li>
-    <li class="sugg-row" data-cat="objects">
-      <div><p class="label">Object</p><p class="sugg-value" data-value>Not drawn yet</p></div>
-      <button type="button" class="btn sm" data-shuffle>Shuffle</button>
+    <li class="sugg-row" data-cat="objects" data-ui="suggestion" data-ui-kind="unique" data-variant="objects">
+      <div data-ui="layout" data-ui-kind="shared"><p class="label" data-ui="label" data-ui-kind="shared">Object</p><p class="sugg-value" data-value data-ui="suggestion-value" data-ui-kind="unique">Not drawn yet</p></div>
+      <button type="button" class="btn sm" data-shuffle data-ui="button" data-ui-kind="shared" data-variant="small">Shuffle</button>
     </li>
-    <li class="sugg-row" data-cat="emotions">
-      <div><p class="label">Emotion</p><p class="sugg-value" data-value>Not drawn yet</p></div>
-      <button type="button" class="btn sm" data-shuffle>Shuffle</button>
+    <li class="sugg-row" data-cat="emotions" data-ui="suggestion" data-ui-kind="unique" data-variant="emotions">
+      <div data-ui="layout" data-ui-kind="shared"><p class="label" data-ui="label" data-ui-kind="shared">Emotion</p><p class="sugg-value" data-value data-ui="suggestion-value" data-ui-kind="unique">Not drawn yet</p></div>
+      <button type="button" class="btn sm" data-shuffle data-ui="button" data-ui-kind="shared" data-variant="small">Shuffle</button>
     </li>
-    <li class="sugg-row" data-cat="first_lines">
-      <div><p class="label">First line</p><p class="sugg-value" data-value>Not drawn yet</p></div>
-      <button type="button" class="btn sm" data-shuffle>Shuffle</button>
+    <li class="sugg-row" data-cat="first_lines" data-ui="suggestion" data-ui-kind="unique" data-variant="first_lines">
+      <div data-ui="layout" data-ui-kind="shared"><p class="label" data-ui="label" data-ui-kind="shared">First line</p><p class="sugg-value" data-value data-ui="suggestion-value" data-ui-kind="unique">Not drawn yet</p></div>
+      <button type="button" class="btn sm" data-shuffle data-ui="button" data-ui-kind="shared" data-variant="small">Shuffle</button>
     </li>
   </ul>
 </section>

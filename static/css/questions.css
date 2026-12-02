@@ -1,16 +1,16 @@
 /* Questions page. Base styles (.qtext, .qa, .tag, details.day) live in base.css. */
 #q-answer { max-width: 38em; }
 #q-manage .qa .btn.sm { display: inline-block; }
-#q-manage .retired .qq { color: var(--m-muted); text-decoration: line-through; }
+#q-manage .retired .qq { color: var(--color-muted); text-decoration: line-through; }
 #q-add { align-items: center; }
 #q-add .field { flex: 1; max-width: 38em; }
 
 /* Inspiration heading, mode dropdown and Random words. */
 .insp-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 14px; }
 .insp-modes { position: relative; }
-.insp-modes .picker { border: 1px solid var(--m-ink); padding: 6px 10px; font-weight: 700; display: flex; gap: 8px; cursor: pointer; list-style: none; }
+.insp-modes .picker { border-radius: var(--radius-sm); border: var(--border-width) var(--border-style) var(--color-ink); padding: 6px 10px; font-weight: 700; display: flex; gap: 8px; cursor: pointer; list-style: none; }
 .insp-modes .picker::-webkit-details-marker { display: none; }
-.insp-modes .menu { position: absolute; z-index: 5; left: 0; top: 100%; min-width: 100%; white-space: nowrap; background: var(--m-bg); border: 1px solid var(--m-ink); border-top: 0; }
+.insp-modes .menu { position: absolute; z-index: 5; left: 0; top: 100%; min-width: 100%; white-space: nowrap; background: var(--color-surface); border: var(--border-width) var(--border-style) var(--color-ink); border-top: 0; }
 .insp-modes .menu a { display: flex; justify-content: space-between; gap: 12px; padding: 6px 10px; text-decoration: none; }
 .insp-modes .menu a.cur { font-weight: 700; }
 .words { display: flex; flex-wrap: wrap; gap: 16px 40px; margin: 18px 0; }
