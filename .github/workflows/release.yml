@@ -1,7 +1,11 @@
 name: Release
 
-# A `v*` tag publishes a numbered release. Every push to main refreshes the rolling
-# `main-latest` release, which is what deploy/comedy-update on the Pi follows.
+# Every push to main (each merged pull request) does two things with the same build:
+#   - refreshes the rolling `main-latest` release, which deploy/comedy-update on the Pi follows;
+#   - publishes the next numbered release, vX.Y.Z, with notes generated from the merged
+#     pull requests. X.Y comes from `version` in Cargo.toml and Z counts up from the last
+#     tag of that series; raise X.Y in Cargo.toml to start a new series at its Z.
+# Pushing a `v*` tag by hand still publishes a release for that tag.
 on:
   push:
     branches: [main]
@@ -57,6 +61,10 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: Cargo.toml
+          sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@v4
         with:
           path: dist
@@ -88,3 +96,22 @@ jobs:
           # download does not match it, so a half-finished upload is never installed.
           gh release upload "$tag" dist/comedy-*.tar.gz --repo "$GITHUB_REPOSITORY" --clobber
           gh release upload "$tag" dist/SHA256SUMS --repo "$GITHUB_REPOSITORY" --clobber
+      - name: Publish the next numbered release
+        if: github.ref_type == 'branch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          start=$(sed -n 's/^version = "\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)"$/\1/p' Cargo.toml | head -1)
+          series=${start%.*}
+          [ -n "$series" ] || { echo "no version in Cargo.toml"; exit 1; }
+          refs=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v$series." --jq '.[] | "\(.ref) \(.object.sha)"')
+          # A re-run of this workflow for a commit that already has its release: nothing to do.
+          if echo "$refs" | grep -q " $GITHUB_SHA\$"; then
+            echo "this commit already has a release"
+            exit 0
+          fi
+          last=$(echo "$refs" | sed -n "s#^refs/tags/v$series\.\([0-9][0-9]*\) .*#\1#p" | sort -n | tail -1)
+          if [ -n "$last" ]; then next="v$series.$((last + 1))"; else next="v$start"; fi
+          # A tag made with the workflow's own token does not start this workflow again.
+          gh release create "$next" dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "$next" --generate-notes --latest
