@@ -70,7 +70,7 @@ SELECT date('now', 'localtime', '-' || (i % 6) || ' days'),
        1500
 FROM n;
 INSERT INTO events (day, kind, title, minutes, focus, notes, planned, start_time, created_at, updated_at)
-VALUES (date('now', 'localtime', '-2 days'), 'performance', 'Open mic', 5, 'standup', '', 0, '20:00', '2026-11-01T00:00:00Z', '2026-11-01T00:00:00Z');
+VALUES (date('now', 'localtime', '-2 days'), 'performing', 'Open mic', 5, 'standup', '', 0, '20:00', '2026-11-01T00:00:00Z', '2026-11-01T00:00:00Z');
 INSERT INTO activity (day, at, kind, ref_id)
 SELECT day, created_at, 'sticky_added', id FROM stickies;
 

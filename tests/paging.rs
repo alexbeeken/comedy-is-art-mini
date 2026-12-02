@@ -831,14 +831,14 @@ async fn caps_on_lists_that_are_bounded_where_they_are_made() {
         &format!(
             "WITH RECURSIVE k(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM k WHERE i < 100)
              INSERT INTO events (day, kind, title, focus, created_at, updated_at)
-             SELECT '{d}', 'practice', 'p' || i, 'none', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z' FROM k;"
+             SELECT '{d}', 'writing', 'p' || i, 'none', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z' FROM k;"
         ),
     );
     let r = c
         .api(
             Method::POST,
             "/api/calendar/events",
-            Some(json!({"day": d, "kind": "practice", "title": "x", "focus": "none"})),
+            Some(json!({"day": d, "kind": "writing", "title": "x", "focus": "none"})),
         )
         .await;
     assert_eq!(r.status.as_u16(), 422, "{}", r.body);

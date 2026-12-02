@@ -240,7 +240,7 @@
 [data-theme="black-and-white"] [data-ui="calendar-cell"][data-state~="outside"] { background: var(--color-desk); }
 [data-theme="black-and-white"] [data-ui="calendar-cell"][data-state~="selected"] { box-shadow: inset 0 0 0 4px var(--color-ink); }
 [data-theme="black-and-white"] [data-ui="calendar-cell"][data-state~="goal"] [data-ui="calendar-day-date"] { text-decoration: underline double; text-underline-offset: 3px; }
-[data-theme="black-and-white"] [data-ui="calendar-event"][data-variant~="performance"] { font-weight: 700; }
+[data-theme="black-and-white"] [data-ui="calendar-event"][data-variant~="performing"] { font-weight: 700; }
 [data-theme="black-and-white"] [data-ui="calendar-event"][data-variant~="routine"] { font-style: italic; border-left-style: dashed; }
 [data-theme="black-and-white"] [data-ui="calendar-event"][data-state~="planned"] { border-left-style: dotted; }
 [data-theme="black-and-white"] [data-ui="calendar-weekday"] { font-family: var(--font-mono); text-transform: uppercase; }

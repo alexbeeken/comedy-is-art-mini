@@ -1,4 +1,4 @@
-//! JSON API for events (practice and performances) and the weekly routine.
+//! JSON API for events (writing and performing) and the weekly routine.
 
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
@@ -95,8 +95,8 @@ fn validate_event(e: &mut Event) -> ApiResult<()> {
     if e.day.len() != 10 || time::parse_day(&e.day).is_none() {
         return Err(ApiError::invalid("The day must look like 2026-12-01."));
     }
-    if e.kind != "performance" && e.kind != "practice" {
-        return Err(ApiError::invalid("Kind must be performance or practice."));
+    if e.kind != "performing" && e.kind != "writing" {
+        return Err(ApiError::invalid("Kind must be writing or performing."));
     }
     limits::required("Title", &e.title, limits::TITLE)?;
     limits::max_len("Notes", &e.notes, limits::EVENT_NOTES)?;

@@ -171,7 +171,7 @@ answers(id, question_id→questions SET NULL NULL, question_text<=255, text<=255
         promoted_to 'observation'|'idea' NULL, sticky_id→stickies SET NULL NULL, pitch_id→pitches SET NULL NULL)
 
 timer_sessions(id, day, started_at, ended_at NULL, last_heartbeat_at, focus 'standup'|'sketch'|'improv'|'none', seconds NULL)
-events(id, day, kind 'performance'|'practice', title<=255, minutes NULL, focus, notes<=2000 DEFAULT '', planned 0|1,
+events(id, day, kind 'writing'|'performing', title<=255, minutes NULL, focus, notes<=2000 DEFAULT '', planned 0|1,
        start_time NULL, created_at, updated_at)
 routine(id, weekday 0-6 (0=Sunday), start_time NULL, title<=255, minutes, focus, created_at)
 activity(id, day, at, kind, ref_id NULL, UNIQUE(day, kind, ref_id))
@@ -205,7 +205,7 @@ Questions mode: one random active question at a time; answer box (255, counter);
 Sidebar widget on every page showing today's total against the goal; click opens a panel with Start/Stop and focus (Stand-up, Sketch, Improv, No focus; default = current mode). One running session at most; state lives on the server so navigation never resets it. The page heartbeats every 60 s; a running session with no heartbeat for 5 minutes is closed at its last heartbeat. Changing focus ends the session and starts another. At goal: clock turns yellow, tab title changes, optional sound. API: `GET /api/timer`, `POST /api/timer/{start,stop,heartbeat,focus}`.
 
 ### calendar (`#calendar`)
-Month grid, week starts Sunday. Per day: stacked bar of minutes by focus (stand-up `#FFDB00`, sketch `#0058A3`, improv `#2E8B62`, none `#BDBDBD`), bold day number at goal, performances and planned items beneath (planned = dotted edge). Click a day: sessions list and "what you touched" (aggregated from `activity`). "Log practice" and "Log a performance" forms write `events`; items can be planned ahead. `routine` rows appear as planned items on their weekday from today forward.
+Month grid, week starts Sunday. Per day: stacked bar of minutes by focus (stand-up `#FFDB00`, sketch `#0058A3`, improv `#2E8B62`, none `#BDBDBD`), bold day number at goal, performances and planned items beneath (planned = dotted edge). Click a day: sessions list and "what you touched" (aggregated from `activity`). "Log writing" and "Log performing" forms write `events`; items can be planned ahead. `routine` rows appear as planned items on their weekday from today forward.
 
 ### google
 One-way push into a calendar the app creates (scope `https://www.googleapis.com/auth/calendar.app.created`). The installer pastes their own OAuth client id/secret at `/settings/google`; secret and refresh token are stored only via `secrets` (ChaCha20-Poly1305, key in `data/secret.key`). Pushes: planned items and performances as events, routine as weekly recurring events, and one summary event per day for timer totals ("Wrote 42 min"). A small queue table with retry; run on a timer inside the process, never blocking requests. Uses `ureq` + rustls.

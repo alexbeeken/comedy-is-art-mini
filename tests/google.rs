@@ -649,11 +649,11 @@ async fn pushes_every_kind_and_resync_is_idempotent() {
     sql(
         &app,
         "INSERT INTO events (day, kind, title, minutes, focus, notes, planned, start_time, created_at, updated_at)
-           VALUES ('2031-05-04', 'practice', 'Tight five', 45, 'standup', 'bring notebook', 1, '19:00', '2030-01-01T00:00:00Z', '2030-01-01T00:00:00Z');
+           VALUES ('2031-05-04', 'writing', 'Tight five', 45, 'standup', 'bring notebook', 1, '19:00', '2030-01-01T00:00:00Z', '2030-01-01T00:00:00Z');
          INSERT INTO events (day, kind, title, minutes, focus, notes, planned, start_time, created_at, updated_at)
-           VALUES ('2030-02-03', 'performance', 'Open mic', NULL, 'standup', '', 0, NULL, '2030-01-01T00:00:00Z', '2030-01-01T00:00:00Z');
+           VALUES ('2030-02-03', 'performing', 'Open mic', NULL, 'standup', '', 0, NULL, '2030-01-01T00:00:00Z', '2030-01-01T00:00:00Z');
          INSERT INTO events (day, kind, title, minutes, focus, notes, planned, start_time, created_at, updated_at)
-           VALUES ('2030-02-03', 'practice', 'Not pushed', 10, 'none', '', 0, NULL, '2030-01-01T00:00:00Z', '2030-01-01T00:00:00Z');
+           VALUES ('2030-02-03', 'writing', 'Not pushed', 10, 'none', '', 0, NULL, '2030-01-01T00:00:00Z', '2030-01-01T00:00:00Z');
          INSERT INTO routine (weekday, start_time, title, minutes, focus, created_at)
            VALUES (2, '09:00', 'Morning pages', 30, 'sketch', '2030-01-01T10:00:00Z');
          INSERT INTO timer_sessions (day, started_at, ended_at, last_heartbeat_at, focus, seconds) VALUES
@@ -740,7 +740,7 @@ async fn changes_and_deletions_are_pushed() {
     sql(
         &app,
         "INSERT INTO events (id, day, kind, title, minutes, focus, notes, planned, start_time, created_at, updated_at)
-           VALUES (7, '2031-05-04', 'practice', 'Tight five', 45, 'standup', '', 1, '19:00', '2030-01-01T00:00:00Z', '2030-01-01T00:00:00Z');
+           VALUES (7, '2031-05-04', 'writing', 'Tight five', 45, 'standup', '', 1, '19:00', '2030-01-01T00:00:00Z', '2030-01-01T00:00:00Z');
          INSERT INTO routine (id, weekday, start_time, title, minutes, focus, created_at)
            VALUES (3, 5, NULL, 'Friday write', 30, 'sketch', '2030-01-01T10:00:00Z');
          INSERT INTO timer_sessions (day, started_at, ended_at, last_heartbeat_at, focus, seconds) VALUES
@@ -801,7 +801,7 @@ async fn changes_and_deletions_are_pushed() {
     sql(
         &app,
         "INSERT INTO events (id, day, kind, title, minutes, focus, notes, planned, start_time, created_at, updated_at)
-           VALUES (9, '2031-05-04', 'practice', 'Planned', 20, 'none', '', 1, NULL, '2030-01-01T00:00:00Z', '2030-01-01T00:00:00Z')",
+           VALUES (9, '2031-05-04', 'writing', 'Planned', 20, 'none', '', 1, NULL, '2030-01-01T00:00:00Z', '2030-01-01T00:00:00Z')",
     );
     cycle(&app, false).unwrap();
     assert_eq!(s.events().len(), 1);
@@ -819,7 +819,7 @@ async fn retries_after_a_500_without_duplicating() {
     sql(
         &app,
         "INSERT INTO events (id, day, kind, title, minutes, focus, notes, planned, start_time, created_at, updated_at)
-           VALUES (1, '2031-05-04', 'practice', 'Flaky', 20, 'none', '', 1, NULL, '2030-01-01T00:00:00Z', '2030-01-01T00:00:00Z')",
+           VALUES (1, '2031-05-04', 'writing', 'Flaky', 20, 'none', '', 1, NULL, '2030-01-01T00:00:00Z', '2030-01-01T00:00:00Z')",
     );
     s.fake.lock().unwrap().fail_events = 1;
     let err = cycle(&app, false).unwrap_err();
@@ -874,7 +874,7 @@ async fn a_lost_save_after_create_updates_instead_of_duplicating() {
     sql(
         &app,
         "INSERT INTO events (id, day, kind, title, minutes, focus, notes, planned, start_time, created_at, updated_at)
-           VALUES (1, '2031-05-04', 'practice', 'Once', 20, 'none', '', 1, NULL, '2030-01-01T00:00:00Z', '2030-01-01T00:00:00Z')",
+           VALUES (1, '2031-05-04', 'writing', 'Once', 20, 'none', '', 1, NULL, '2030-01-01T00:00:00Z', '2030-01-01T00:00:00Z')",
     );
     cycle(&app, false).unwrap();
     // Pretend the process died after Google accepted the create but before we noted it.
@@ -906,7 +906,7 @@ async fn sync_now_clears_backoff_and_disconnect_removes_everything() {
     sql(
         &app,
         "INSERT INTO events (id, day, kind, title, minutes, focus, notes, planned, start_time, created_at, updated_at)
-           VALUES (1, '2031-05-04', 'practice', 'Keep', 20, 'none', '', 1, NULL, '2030-01-01T00:00:00Z', '2030-01-01T00:00:00Z')",
+           VALUES (1, '2031-05-04', 'writing', 'Keep', 20, 'none', '', 1, NULL, '2030-01-01T00:00:00Z', '2030-01-01T00:00:00Z')",
     );
     cycle(&app, false).unwrap();
     assert_eq!(s.events().len(), 1);

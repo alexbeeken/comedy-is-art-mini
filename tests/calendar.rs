@@ -137,14 +137,14 @@ async fn performances_and_planned_events_in_the_grid() {
         .api(
             Method::POST,
             "/api/calendar/events",
-            Some(json!({"day":"2026-10-20","kind":"performance","title":"Open mic","focus":"standup","planned":false,"start_time":"20:30"})),
+            Some(json!({"day":"2026-10-20","kind":"performing","title":"Open mic","focus":"standup","planned":false,"start_time":"20:30"})),
         )
         .await;
     assert_eq!(r.status, StatusCode::CREATED);
     o.api(
         Method::POST,
         "/api/calendar/events",
-        Some(json!({"day":"2026-10-21","kind":"practice","title":"Jam","focus":"improv","planned":true})),
+        Some(json!({"day":"2026-10-21","kind":"writing","title":"Jam","focus":"improv","planned":true})),
     )
     .await;
     let h = month(&app, "2026-10").await;
@@ -236,7 +236,7 @@ async fn event_crud_and_limits() {
         .api(
             Method::POST,
             "/api/calendar/events",
-            Some(json!({"day":future,"kind":"performance","title":"  Showcase ","focus":"standup","minutes":15,"notes":"bring props"})),
+            Some(json!({"day":future,"kind":"performing","title":"  Showcase ","focus":"standup","minutes":15,"notes":"bring props"})),
         )
         .await;
     assert_eq!(r.status, StatusCode::CREATED);
@@ -248,7 +248,7 @@ async fn event_crud_and_limits() {
         .api(
             Method::POST,
             "/api/calendar/events",
-            Some(json!({"day":"2026-01-05","kind":"practice","title":"Solo","focus":"none"})),
+            Some(json!({"day":"2026-01-05","kind":"writing","title":"Solo","focus":"none"})),
         )
         .await;
     assert_eq!(r.json()["planned"], false);
@@ -278,7 +278,7 @@ async fn event_crud_and_limits() {
                 .status
         }
     };
-    let ok = json!({"day":"2026-01-05","kind":"practice","title":"x","focus":"none"});
+    let ok = json!({"day":"2026-01-05","kind":"writing","title":"x","focus":"none"});
     let with = |k: &str, v: serde_json::Value| {
         let mut b = ok.clone();
         b[k] = v;
