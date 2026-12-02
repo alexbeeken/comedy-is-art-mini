@@ -31,6 +31,8 @@ struct DayRow {
 #[template(path = "home/index.html")]
 struct Tpl {
     page: Page,
+    /// Set when the backup script last reported a problem (`core::backup_status`).
+    backup_warning: Option<String>,
     kicker: String,
     date: String,
     goal: i64,
@@ -284,6 +286,7 @@ async fn index(_: Owner, page: Page, State(state): State<AppState>) -> PageResul
 
     render(&Tpl {
         page: page.at("/", "Home"),
+        backup_warning: crate::core::backup_status::warning(&state.config.data_dir, Utc::now()),
         kicker: today.format("%A").to_string(),
         date: time::fmt_day(&today_key),
         goal,

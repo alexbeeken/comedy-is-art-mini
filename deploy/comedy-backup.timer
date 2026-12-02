@@ -1,5 +1,5 @@
 [Unit]
-Description=Comedy is Art nightly backup
+Description=Comedy is Art: daily verified backup
 
 [Timer]
 OnCalendar=*-*-* 03:30:00

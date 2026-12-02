@@ -1,0 +1,190 @@
+#!/bin/bash
+# comedy-backup: one verified snapshot of the notes per day, the newest few kept.
+#
+# Run as root, normally by comedy-backup.timer. Each run:
+#   1. re-checks every stored snapshot (checksum and SQLite integrity) and sets aside
+#      any that no longer pass, as <name>.corrupt;
+#   2. takes a new snapshot while the app runs (`comedy backup`);
+#   3. checks it: SQLite integrity, the tables are there, and it has not lost most of
+#      its rows since the last good snapshot. One that fails is set aside as
+#      rejected-<date>.db and nothing else changes;
+#   4. files it as comedy-<date>.db with its checksum, and copies it to the mirror
+#      directory if one is set;
+#   5. only then deletes snapshots beyond the newest COMEDY_BACKUP_KEEP.
+#
+# Old snapshots are deleted only after a new one has passed, so a run of bad backups
+# can never replace the good ones. The result of each run goes to
+# <data dir>/backup-status, which the app reads to warn on its Home page.
+#
+# Needs the sqlite3 command (apt install sqlite3).
+#
+# Optional settings, in /etc/comedy/backup.env (KEY=value lines):
+#   COMEDY_BACKUP_KEEP     snapshots to keep, one per day            (default 5)
+#   COMEDY_BACKUP_DIR      where they go                 (default /var/backups/comedy/daily)
+#   COMEDY_BACKUP_MIRROR   a second directory, ideally on another disk    (default none)
+#   COMEDY_BACKUP_MIRROR_MOUNT   mount point that must be mounted before the mirror is
+#                                written, so an absent disk is an error, not a copy
+#                                onto the SD card                          (default none)
+set -uo pipefail
+
+[ -r /etc/comedy/backup.env ] && . /etc/comedy/backup.env
+KEEP=${COMEDY_BACKUP_KEEP:-5}
+DIR=${COMEDY_BACKUP_DIR:-/var/backups/comedy/daily}
+MIRROR=${COMEDY_BACKUP_MIRROR:-}
+MIRROR_MOUNT=${COMEDY_BACKUP_MIRROR_MOUNT:-}
+BIN=/usr/local/bin/comedy
+RUN_AS=comedy
+
+set -a
+. /etc/comedy/env
+set +a
+DATA=${COMEDY_DATA_DIR:?COMEDY_DATA_DIR is not set in /etc/comedy/env}
+STATUS=$DATA/backup-status
+
+problems=()
+problem() { problems+=("$1"); echo "comedy-backup: $1" >&2; }
+
+# Read-only and without side files, so a check never changes the file it checks.
+sql() { sqlite3 "file:$1?immutable=1" "$2" 2>&1; }
+sum_of() { sha256sum "$1" | cut -d' ' -f1; }
+
+# Rows that are the owner's work: every table except bookkeeping that comes and goes.
+count_rows() {
+	local t n total=0
+	for t in $(sql "$1" "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT IN ('schema_migrations','sessions','comment_sessions')"); do
+		n=$(sql "$1" "SELECT count(*) FROM \"$t\"") || return 1
+		[[ $n =~ ^[0-9]+$ ]] || return 1
+		total=$((total + n))
+	done
+	echo "$total"
+}
+
+# "ok", or the reason a snapshot is not usable.
+check_db() {
+	local r
+	r=$(sql "$1" "PRAGMA integrity_check")
+	[ "$r" = ok ] || { echo "integrity check failed: ${r:0:120}"; return; }
+	r=$(sql "$1" "SELECT count(*) FROM schema_migrations")
+	[[ $r =~ ^[1-9][0-9]*$ ]] || { echo "it is not a Comedy is Art database"; return; }
+	echo ok
+}
+
+# Newest first.
+snapshots() { ls -1 "$1"/comedy-????-??-??.db 2>/dev/null | sort -r; }
+
+write_status() {
+	local msg last tmp
+	msg=$(IFS=';'; echo "${problems[*]:-}")
+	last=$(snapshots "$DIR" | head -1)
+	tmp=$DATA/backup-status.tmp
+	{
+		echo "checked=$(date +%s)"
+		echo "ok=$([ ${#problems[@]} -eq 0 ] && echo 1 || echo 0)"
+		echo "last_good=$([ -n "$last" ] && stat -c %Y "$last" || echo 0)"
+		echo "kept=$(snapshots "$DIR" | wc -l)"
+		echo "message=${msg//$'\n'/ }"
+	} >"$tmp"
+	chown "$RUN_AS:$RUN_AS" "$tmp"
+	chmod 0600 "$tmp"
+	mv -f "$tmp" "$STATUS"
+}
+
+finish() {
+	write_status
+	if [ ${#problems[@]} -eq 0 ]; then
+		echo "backup ok: $(snapshots "$DIR" | wc -l) verified snapshot(s) in $DIR${MIRROR:+, mirrored to $MIRROR}"
+		exit 0
+	fi
+	exit 1
+}
+
+command -v sqlite3 >/dev/null || { problem "the sqlite3 command is missing (apt install sqlite3)"; finish; }
+install -d -m 0700 "$DIR"
+
+# --- 1. Are the stored snapshots still good? -------------------------------
+recheck() {
+	local dir=$1 label=$2 f r
+	for f in $(snapshots "$dir"); do
+		if [ ! -f "$f.sha256" ] || [ "$(cut -d' ' -f1 "$f.sha256")" != "$(sum_of "$f")" ]; then
+			r="its checksum no longer matches"
+		else
+			r=$(check_db "$f")
+		fi
+		if [ "$r" != ok ]; then
+			mv -f "$f" "$f.corrupt"
+			rm -f "$f.sha256" "$f.rows"
+			problem "$label snapshot $(basename "$f") went bad ($r); set aside as $(basename "$f").corrupt"
+		fi
+	done
+}
+recheck "$DIR" "stored"
+
+# --- 2. New snapshot -------------------------------------------------------
+day=$(date +%F)
+new=$DIR/new.tmp
+rm -f "$new" "$DATA/backup.tmp"
+if ! out=$(runuser -u "$RUN_AS" -- env COMEDY_DATA_DIR="$DATA" "$BIN" backup "$DATA/backup.tmp" 2>&1); then
+	rm -f "$DATA/backup.tmp"
+	problem "could not take a snapshot: ${out:0:160}"
+	finish
+fi
+mv "$DATA/backup.tmp" "$new"
+chown root:root "$new"
+chmod 0600 "$new"
+
+# --- 3. Is it good? --------------------------------------------------------
+reject() {
+	mv -f "$new" "$DIR/rejected-$day.db"
+	problem "today's snapshot was rejected ($1); kept as rejected-$day.db, older snapshots untouched"
+	finish
+}
+r=$(check_db "$new")
+[ "$r" = ok ] || reject "$r"
+rows=$(count_rows "$new") || reject "its tables could not be read"
+prev=$(snapshots "$DIR" | grep -v "comedy-$day.db" | head -1)
+if [ -n "$prev" ] && [ -f "$prev.rows" ]; then
+	prev_rows=$(cat "$prev.rows")
+	if [[ $prev_rows =~ ^[0-9]+$ ]] && [ "$prev_rows" -ge 40 ] && [ "$rows" -lt $((prev_rows / 2)) ]; then
+		reject "it holds $rows rows where $(basename "$prev") holds $prev_rows"
+	fi
+fi
+
+# --- 4. File it ------------------------------------------------------------
+final=$DIR/comedy-$day.db
+mv -f "$new" "$final"
+(cd "$DIR" && sha256sum "comedy-$day.db" >"comedy-$day.db.sha256")
+echo "$rows" >"$final.rows"
+# The key that saved Google connections need. It never changes.
+[ -f "$DATA/secret.key" ] && install -m 0600 "$DATA/secret.key" "$DIR/secret.key"
+
+prune() {
+	local f
+	for f in $(snapshots "$1" | tail -n +$((KEEP + 1))); do
+		rm -f "$f" "$f.sha256" "$f.rows"
+	done
+}
+
+if [ -n "$MIRROR" ]; then
+	[ -n "$MIRROR_MOUNT" ] && ls "$MIRROR_MOUNT" >/dev/null 2>&1   # wakes an automount
+	if [ -n "$MIRROR_MOUNT" ] && ! mountpoint -q "$MIRROR_MOUNT"; then
+		problem "the mirror disk at $MIRROR_MOUNT is not mounted; today's snapshot is only in $DIR"
+	elif ! { install -d -m 0700 "$MIRROR" \
+		&& cp -f "$final" "$final.sha256" "$final.rows" "$MIRROR/" \
+		&& { [ ! -f "$DIR/secret.key" ] || install -m 0600 "$DIR/secret.key" "$MIRROR/secret.key"; } \
+		&& (cd "$MIRROR" && sha256sum -c --quiet "comedy-$day.db.sha256"); }; then
+		problem "could not copy today's snapshot to $MIRROR"
+	else
+		recheck "$MIRROR" "mirrored"
+		prune "$MIRROR"
+	fi
+fi
+
+# --- 5. Only now let go of the oldest --------------------------------------
+prune "$DIR"
+
+# Files set aside on an earlier day keep the warning up until someone has looked.
+if [ ${#problems[@]} -eq 0 ]; then
+	aside=$(ls -1 "$DIR"/*.corrupt "$DIR"/rejected-*.db ${MIRROR:+"$MIRROR"/*.corrupt} 2>/dev/null | wc -l)
+	[ "$aside" -gt 0 ] && problem "$aside snapshot(s) set aside earlier are still in $DIR${MIRROR:+ or $MIRROR}; look at them, then delete them to clear this"
+fi
+finish

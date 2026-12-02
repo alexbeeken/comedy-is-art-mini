@@ -190,23 +190,45 @@ One-off backup, safe while the app runs:
 sudo -u comedy env COMEDY_DATA_DIR=/var/lib/comedy comedy backup /var/backups/comedy/now.db
 ```
 
-Nightly backups at about 03:30, keeping the newest 7 in `/var/backups/comedy`:
+### Daily verified backups
+
+`comedy-backup` keeps one snapshot per day for the last 5 days and checks every one of them. It needs the `sqlite3` command.
 
 ```sh
-install -m 0644 backup.service backup.timer /etc/systemd/system/
+apt install sqlite3
+install -m 0755 comedy-backup /usr/local/sbin/comedy-backup
+install -m 0644 comedy-backup.service comedy-backup.timer /etc/systemd/system/
 systemctl daemon-reload
-systemctl enable --now backup.timer
-systemctl list-timers backup.timer
+systemctl enable --now comedy-backup.timer
+systemctl start comedy-backup        # first backup now
+journalctl -u comedy-backup -n 5
 ```
 
-These files live on the same SD card as the app, so copy them somewhere else now and then (`scp pi.local:/var/backups/comedy/comedy-*.db .`). Also copy `/var/lib/comedy/secret.key` once. It does not change, and saved Google connections cannot be read without it.
+Each night at about 03:30 it:
+
+1. checks the snapshots it already has (checksum and SQLite integrity) and renames any that fail to `<name>.corrupt`;
+2. takes a new snapshot while the app runs;
+3. checks the new one: SQLite integrity, the tables are there, and it has not lost more than half of its rows since the last good one. One that fails is kept as `rejected-<date>.db` and nothing else changes;
+4. files it in `/var/backups/comedy/daily` as `comedy-<date>.db` with its checksum, next to a copy of `secret.key`;
+5. only then deletes snapshots older than the newest 5.
+
+Because old snapshots go only after a new one has passed, a bad day cannot push out the good ones. When a run finds a problem the unit ends failed, and the app shows a "Backups need attention" line at the top of Home until it is sorted out. It shows the same line if no backup has passed for two days. Files that were set aside keep the warning up until you delete them.
+
+These files are on the same SD card as the app. To keep a second copy on another disk, name it in `/etc/comedy/backup.env`:
+
+```sh
+COMEDY_BACKUP_MIRROR=/mnt/usb/comedy-backups
+COMEDY_BACKUP_MIRROR_MOUNT=/mnt/usb      # the run fails if this is not mounted
+```
+
+The mirror is checked and trimmed the same way. `COMEDY_BACKUP_KEEP=<n>` changes how many days are kept. A copy off the Pi now and then is still worth it (`scp pi.local:/var/backups/comedy/daily/comedy-*.db .`, as root).
 
 Restore:
 
 ```sh
 systemctl stop comedy
 rm -f /var/lib/comedy/comedy.db-wal /var/lib/comedy/comedy.db-shm
-install -m 0600 -o comedy -g comedy /var/backups/comedy/comedy-2026-12-01.db /var/lib/comedy/comedy.db
+install -m 0600 -o comedy -g comedy /var/backups/comedy/daily/comedy-2026-12-01.db /var/lib/comedy/comedy.db
 systemctl start comedy
 ```
 
@@ -225,11 +247,11 @@ It prints a new long code and signs out every owner session. Passkeys keep worki
 ## Uninstall
 
 ```sh
-systemctl disable --now comedy backup.timer comedy-update.timer
-rm -f /etc/systemd/system/comedy.service /etc/systemd/system/backup.service /etc/systemd/system/backup.timer \
+systemctl disable --now comedy comedy-backup.timer comedy-update.timer
+rm -f /etc/systemd/system/comedy.service /etc/systemd/system/comedy-backup.service /etc/systemd/system/comedy-backup.timer \
   /etc/systemd/system/comedy-update.service /etc/systemd/system/comedy-update.timer
 systemctl daemon-reload
-rm -f /usr/local/bin/comedy /usr/local/bin/comedy.prev /usr/local/sbin/comedy-update
+rm -f /usr/local/bin/comedy /usr/local/bin/comedy.prev /usr/local/sbin/comedy-update /usr/local/sbin/comedy-backup
 rm -rf /var/lib/comedy-update
 rm -r /etc/comedy
 userdel comedy
