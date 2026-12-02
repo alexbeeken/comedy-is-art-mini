@@ -123,8 +123,9 @@
           answer.value = '';
           answer.dispatchEvent(new Event('input'));
           setCount(r.answered_today);
-          setQuestion(r.question);
+          /* the question stays: one question can inspire many answers ("Different question" moves on) */
           msg(NOTE[kind]);
+          answer.focus();
         })
         .catch(function (e) { msg(e.message); })
         .then(function () { buttons(false); });
