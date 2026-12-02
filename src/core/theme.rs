@@ -34,7 +34,8 @@ struct ThemeFiles;
 pub struct ActiveTheme {
     /// Directory name under `themes/`, used as `data-theme` on `<html>`.
     pub name: String,
-    /// `<name>-<first 8 hex of the SHA-256 of theme.css>`: changes on a switch or an edit.
+    /// `<name>-<8 hex digits hashed from every file of the theme>`: changes on a switch or
+    /// an edit to the stylesheet or any asset.
     pub version: String,
 }
 
@@ -52,13 +53,28 @@ impl ActiveTheme {
 
 fn resolve_in<E: RustEmbed>(name: &str, default: &str) -> ActiveTheme {
     let name = if exists_in::<E>(name) { name } else { default };
-    // The hash is computed at build time; this reads no file data.
-    let hash = E::get(&format!("{name}/theme.css"))
-        .map(|f| {
-            let h = f.metadata.sha256_hash();
-            format!("{:02x}{:02x}{:02x}{:02x}", h[0], h[1], h[2], h[3])
-        })
-        .unwrap_or_else(|| "00000000".into());
+    // Every file of the theme goes into the hash (name and content hash, in name order),
+    // so a changed font or doodle changes the version too. Its stylesheet stamps that
+    // version on the asset URLs it references (`stamp_assets`), which lets browsers keep
+    // them without asking again on every page.
+    let hash = if E::get(&format!("{name}/theme.css")).is_some() {
+        use sha2::Digest;
+        let prefix = format!("{name}/");
+        let mut files: Vec<_> = E::iter().filter(|f| f.starts_with(&prefix)).collect();
+        files.sort();
+        let mut hasher = sha2::Sha256::new();
+        for f in files {
+            if let Some(file) = E::get(&f) {
+                hasher.update(f.as_bytes());
+                hasher.update([0]);
+                hasher.update(file.metadata.sha256_hash());
+            }
+        }
+        let h = hasher.finalize();
+        format!("{:02x}{:02x}{:02x}{:02x}", h[0], h[1], h[2], h[3])
+    } else {
+        "00000000".into()
+    };
     ActiveTheme {
         name: name.to_string(),
         version: format!("{name}-{hash}"),
@@ -205,6 +221,7 @@ fn serve<E: RustEmbed>(
     versioned: bool,
     headers: &HeaderMap,
     salt: &str,
+    stamp: Option<&str>,
 ) -> Response {
     let Some(file) = E::get(path) else {
         return StatusCode::NOT_FOUND.into_response();
@@ -251,9 +268,50 @@ fn serve<E: RustEmbed>(
             (header::CACHE_CONTROL, HeaderValue::from_static(cache)),
             (header::ETAG, etag_value),
         ],
-        file.data,
+        match stamp {
+            Some(version) => {
+                stamp_assets(&String::from_utf8_lossy(&file.data), version).into_bytes()
+            }
+            None => file.data.into_owned(),
+        },
     )
         .into_response()
+}
+
+/// Adds `?v=<version>` to the stylesheet's references to its own assets (`url(assets/x)`
+/// and `url(/theme/assets/x)`, bare or quoted, without a query of their own).
+/// [`asset_response`] answers such a URL as immutable, so the theme's fonts and images
+/// come straight from the browser cache. Without this each page load revalidated every
+/// one of them, and text drawn in a fallback font jumped when the real font arrived.
+fn stamp_assets(css: &str, version: &str) -> String {
+    let mut out = String::with_capacity(css.len() + 1024);
+    let mut rest = css;
+    while let Some(i) = rest.find("url(") {
+        out.push_str(&rest[..i + 4]);
+        rest = &rest[i + 4..];
+        let ws = rest.len() - rest.trim_start().len();
+        out.push_str(&rest[..ws]);
+        rest = &rest[ws..];
+        if let Some(q) = rest.chars().next().filter(|c| *c == '"' || *c == '\'') {
+            out.push(q);
+            rest = &rest[1..];
+        }
+        if !(rest.starts_with("assets/") || rest.starts_with("/theme/assets/")) {
+            continue;
+        }
+        let end = rest
+            .find(|c: char| matches!(c, ')' | '"' | '\'') || c.is_whitespace())
+            .unwrap_or(rest.len());
+        let url = &rest[..end];
+        out.push_str(url);
+        if !url.contains(['?', '#']) {
+            out.push_str("?v=");
+            out.push_str(version);
+        }
+        rest = &rest[end..];
+    }
+    out.push_str(rest);
+    out
 }
 
 /// `GET /theme/theme.css[?v=<version>]`: the active theme's stylesheet.
@@ -279,12 +337,14 @@ fn css_response<E: RustEmbed>(
     base: &str,
 ) -> Response {
     let versioned = v == Some(theme.version.as_str());
+    // The body carries the base path and the version, so both are part of the ETag.
     serve::<E>(
         &format!("{}/theme.css", theme.name),
         "text/css; charset=utf-8",
         versioned,
         headers,
-        base,
+        &format!("{base}|{}", theme.version),
+        Some(&theme.version),
     )
 }
 
@@ -319,6 +379,7 @@ fn asset_response<E: RustEmbed>(
         versioned,
         headers,
         "",
+        None,
     )
 }
 
@@ -403,6 +464,18 @@ mod tests {
     }
 
     #[test]
+    fn stylesheet_asset_urls_carry_the_version() {
+        let css = "a{src:url(assets/f.woff2) format(\"woff2\")} b{x:url( '/theme/assets/p.svg' )} \
+                   c{x:url(\"assets/q.svg?v=1\")} d{x:url(/static/x.png)} e{x:url(data:image/png;base64,AA)}";
+        let out = stamp_assets(css, "t-12345678");
+        assert!(out.contains("url(assets/f.woff2?v=t-12345678) format(\"woff2\")"));
+        assert!(out.contains("url( '/theme/assets/p.svg?v=t-12345678' )"));
+        assert!(out.contains("url(\"assets/q.svg?v=1\")"));
+        assert!(out.contains("url(/static/x.png)"));
+        assert!(out.contains("url(data:image/png;base64,AA)"));
+    }
+
+    #[test]
     fn css_etag_varies_with_the_base_path() {
         let alpha = resolve_in::<Fixtures>("alpha", "alpha");
         let h = HeaderMap::new();
@@ -412,10 +485,12 @@ mod tests {
             header_of(&root, header::ETAG).unwrap(),
             header_of(&sub, header::ETAG).unwrap(),
         );
-        assert_eq!(root.len(), 18, "unchanged without a base: {root}");
+        // file hash, then a salt from the base path and the theme version (the body
+        // carries both: rewritten url()s and stamped asset URLs)
+        assert_eq!(root.len(), 27, "hash-salt: {root}");
         assert_ne!(root, sub);
         assert!(sub.starts_with(&root[..17]) && sub.ends_with('"'));
-        // The salted ETag revalidates; the unsalted one does not match any more.
+        // Each base path revalidates with its own ETag only.
         let mut inm = HeaderMap::new();
         inm.insert(header::IF_NONE_MATCH, HeaderValue::from_str(&sub).unwrap());
         assert_eq!(

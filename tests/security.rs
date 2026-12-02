@@ -1123,7 +1123,9 @@ async fn under_a_base_path_nothing_points_outside_it() {
         assert_eq!(res.status, StatusCode::OK, "{css}");
         check_based(&res, css);
         if css.starts_with("/theme/") {
-            assert!(res.body.contains("url(/writing/theme/assets/stars.svg)"));
+            assert!(res
+                .body
+                .contains("url(/writing/theme/assets/stars.svg?v=notebook-"));
         }
     }
     assert_eq!(
