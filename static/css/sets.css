@@ -6,7 +6,7 @@
 .set-head h2 { flex: 1 1 10em; margin: 0; overflow-wrap: anywhere; }
 .set-total { font-weight: 600; }
 .set-list { list-style: none; margin: 8px 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.set-item { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px 10px; border: var(--border-width) var(--border-style) currentColor; border-radius: var(--radius-lg); min-width: 0; }
+.set-item { position: relative; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px 10px; border: var(--border-width) var(--border-style) currentColor; border-radius: var(--radius-lg); min-width: 0; }
 .set-item[draggable="true"] { cursor: grab; }
 .set-item.dragging { opacity: .4; }
 .set-item .st { flex: 1 1 12em; min-width: 0; overflow-wrap: anywhere; }

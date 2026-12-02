@@ -1,0 +1,247 @@
+/* Black and White: strictly monochrome. Pure black, pure white and three greys (muted
+   text, hairlines, recessed areas). With no colour to lean on, meaning is carried by
+   pattern, weight, border style, underline and inversion:
+     focus types     solid / striped / dotted / pale grey fills
+     active, chosen  inverted (ink block with page-coloured text)
+     sketch cards    double border, stand-up cards single border
+     tags            solid ink, dashed outline, plain outline
+     alerts          double rule on the left, bold, recessed
+   Light is black on white; dark (prefers-color-scheme) is white on black.
+   See docs/THEMING.md for every token and tag. */
+
+:root {
+  color-scheme: light;
+
+  /* colours: ink, page and three greys */
+  --color-page: #FFFFFF;
+  --color-surface: #FFFFFF;
+  --color-ink: #000000;
+  --color-muted: #4D4D4D;
+  --color-line: #8A8A8A;
+  --color-desk: #EDEDED;
+  --color-accent: #000000;
+  --color-on-accent: #FFFFFF;
+  --color-on-ink: #FFFFFF;
+  --color-highlight: #000000;
+  --color-on-highlight: #FFFFFF;
+  --color-sticky: #FFFFFF;
+  --color-sticky-alt: #FFFFFF;
+  --color-sticky-meta: #4D4D4D;
+  --color-cut: #4D4D4D;
+  --color-danger: #000000;
+  --color-shadow: rgba(0, 0, 0, 0.35);
+  --color-scrim: rgba(0, 0, 0, 0.55);
+  --color-focus-standup: #000000;
+  --color-focus-sketch: #000000;
+  --color-focus-improv: #000000;
+  --color-focus-none: #8A8A8A;
+
+  /* stickies: white cards; sketch kinds get a double border (rules below) */
+  --sticky-observation: var(--color-sticky);
+  --sticky-joke: var(--color-sticky);
+  --sticky-pitch: var(--color-sticky-alt);
+  --sticky-script: var(--color-sticky-alt);
+  --sticky-text: var(--color-ink);
+  --sticky-rotate: none;
+  --sticky-image: none;
+  --shadow-sticky: 3px 3px 0 var(--color-ink);
+
+  /* focus */
+  --focus-ring-color: var(--color-ink);
+  --focus-ring-ink: var(--color-ink);
+  --focus-ring-width: 3px;
+
+  /* type: a newspaper serif, mono for the machinery. System fonts only. */
+  --font-body: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Times New Roman", serif;
+  --font-heading: "Bodoni 72", Didot, "Hoefler Text", Georgia, "Times New Roman", serif;
+  --font-script: "Courier Prime", "Courier New", Courier, monospace;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, "Courier New", monospace;
+  --font-hand: var(--font-body);
+  --heading-weight: 800;
+  --heading-tracking: -0.015em;
+
+  /* shape: square, heavy */
+  --radius-sm: 0;
+  --radius-md: 0;
+  --radius-lg: 0;
+  --radius-pill: 999px;
+  --border-width: 2px;
+  --line-width: 1px;
+  --rule-width: 4px;
+  --border-style: solid;
+  --shadow-surface: 8px 8px 0 var(--color-ink);
+  --shadow-drag: 6px 6px 0 var(--color-ink);
+  --shadow-popover: 6px 6px 0 var(--color-ink);
+  --shadow-sheet: none;
+
+  /* images */
+  --page-image: none;
+  --nav-image: none;
+  --surface-texture: none;
+  --deco-nav: none;
+  --deco-page-header: none;
+  --deco-empty: none;
+
+  /* patterns shared by the focus rules below */
+  --bw-stripes: repeating-linear-gradient(45deg, var(--color-ink) 0 2px, var(--color-page) 2px 5px);
+  --bw-dots: radial-gradient(circle at center, var(--color-ink) 1.3px, transparent 1.8px);
+  --bw-hatch: repeating-linear-gradient(135deg, transparent 0 6px, var(--color-line) 6px 7px);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --color-page: #000000;
+    --color-surface: #000000;
+    --color-ink: #FFFFFF;
+    --color-muted: #B3B3B3;
+    --color-line: #707070;
+    --color-desk: #1C1C1C;
+    --color-accent: #FFFFFF;
+    --color-on-accent: #000000;
+    --color-on-ink: #000000;
+    --color-highlight: #FFFFFF;
+    --color-on-highlight: #000000;
+    --color-sticky: #000000;
+    --color-sticky-alt: #000000;
+    --color-sticky-meta: #B3B3B3;
+    --color-cut: #B3B3B3;
+    --color-danger: #FFFFFF;
+    --color-shadow: rgba(255, 255, 255, 0.35);
+    --color-scrim: rgba(0, 0, 0, 0.8);
+    --color-focus-standup: #FFFFFF;
+    --color-focus-sketch: #FFFFFF;
+    --color-focus-improv: #FFFFFF;
+    --color-focus-none: #707070;
+  }
+}
+
+/* ------------------------------------------------------------------ base */
+
+[data-theme="black-and-white"] { accent-color: var(--color-ink); }
+[data-theme="black-and-white"] ::placeholder { color: var(--color-muted); opacity: 1; }
+[data-theme="black-and-white"] ::selection { background: var(--color-ink); color: var(--color-page); }
+[data-theme="black-and-white"] [data-ui="nav"] { font-family: var(--font-mono); }
+[data-theme="black-and-white"] [data-ui="nav-link"] { text-transform: uppercase; letter-spacing: 0.05em; font-size: 0.76rem; font-weight: 700; }
+/* the page you are on is a black block */
+[data-theme="black-and-white"] [data-ui="nav-link"][data-state~="current"] { background: var(--color-ink); color: var(--color-page); text-decoration: none; }
+[data-theme="black-and-white"] [data-ui="nav-link"]:hover { text-decoration: underline; text-decoration-thickness: 2px; }
+[data-theme="black-and-white"] [data-ui="nav-link"][data-state~="current"]:hover { text-decoration: none; }
+[data-theme="black-and-white"] [data-ui="nav-heading"] { font-family: var(--font-mono); font-weight: 700; }
+[data-theme="black-and-white"] [data-ui="mode-picker"] [data-ui="dropdown-toggle"] { font-family: var(--font-mono); text-transform: uppercase; font-size: 0.8rem; letter-spacing: 0.04em; }
+[data-theme="black-and-white"] [data-ui="dropdown-item"][data-state~="current"] { border-left: 5px solid var(--color-ink); font-weight: 700; }
+
+@media (min-width: 701px) {
+  [data-theme="black-and-white"] [data-ui="nav"] { border-right: 4px solid var(--color-ink); }
+}
+@media (max-width: 700px) {
+  [data-theme="black-and-white"] [data-ui="nav"] { border-bottom: 4px solid var(--color-ink); }
+}
+
+/* Didot-style faces close up word gaps when tracked tight */
+[data-theme="black-and-white"] :is(h1, h2, h3, h4, h5, [data-ui="page-header"], [data-ui="question-prompt"], [data-ui="stat-value"]) { word-spacing: 0.14em; }
+
+/* masthead rule over the content, and a headline under it */
+[data-theme="black-and-white"] :is([data-ui="app"], [data-ui="site"][data-variant~="error"]) > [data-ui="main"] { border-top: 10px solid var(--color-ink); }
+@media (max-width: 700px) {
+  [data-theme="black-and-white"] :is([data-ui="app"], [data-ui="site"][data-variant~="error"]) > [data-ui="main"] { border-top: 0; }
+}
+[data-theme="black-and-white"] [data-ui="page-header"] { font-size: clamp(2rem, 5vw, 3.1rem); line-height: 1.02; padding-bottom: 8px; border-bottom: 4px solid var(--color-ink); }
+[data-theme="black-and-white"] [data-ui="guest-bar"] { border-bottom: 0; font-family: var(--font-mono); }
+
+[data-theme="black-and-white"] :is([data-ui="section-heading"], [data-ui="board-column-heading"], [data-ui="timer-log-heading"], [data-ui="day-detail-heading"]) {
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+[data-theme="black-and-white"] [data-ui="kicker"],
+[data-theme="black-and-white"] [data-ui="label"] { font-family: var(--font-mono); }
+[data-theme="black-and-white"] [data-ui="empty-state"] { border: 2px dashed var(--color-ink); padding: 12px 14px; }
+
+/* ------------------------------------------------------------------ controls */
+
+[data-theme="black-and-white"] [data-ui="button"] { font-family: var(--font-mono); font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+[data-theme="black-and-white"] [data-ui="button"]:hover:not(:disabled) { background: var(--color-ink); color: var(--color-page); }
+[data-theme="black-and-white"] [data-ui="button"][data-variant~="primary"]:hover:not(:disabled) { background: var(--color-page); color: var(--color-ink); }
+[data-theme="black-and-white"] [data-ui="button"]:disabled { text-decoration: line-through; }
+[data-theme="black-and-white"] [data-ui="link-button"] { text-decoration-thickness: 2px; }
+[data-theme="black-and-white"] [data-ui="segmented-option"] { font-family: var(--font-mono); font-size: 0.78rem; text-transform: uppercase; }
+[data-theme="black-and-white"] [data-ui="segmented-option"][aria-pressed="true"] { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+[data-theme="black-and-white"] [data-ui="focus-option"][aria-pressed="true"] { border: 3px solid var(--color-ink); box-shadow: 3px 3px 0 var(--color-ink); }
+[data-theme="black-and-white"] [data-ui="line-type"][aria-pressed="true"] { background: var(--color-ink); color: var(--color-page); }
+/* the browser's own blue focus ring would be the only colour left, so draw ours everywhere */
+[data-theme="black-and-white"] :is(a, button, input, select, textarea, summary, [tabindex]):focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring-color); outline-offset: 2px; }
+
+/* progress: a boxed bar with a solid fill */
+[data-theme="black-and-white"] [data-ui="progress-track"] { height: 12px; background: var(--color-page); border: 2px solid var(--color-ink); }
+[data-theme="black-and-white"] [data-ui="progress-fill"] { background: var(--color-ink); }
+
+/* notices and alerts */
+[data-theme="black-and-white"] [data-ui="notice"] { font-weight: 700; border: 2px solid var(--color-page); outline: 2px solid var(--color-ink); }
+[data-theme="black-and-white"] [data-ui="form-error"]:not(:empty) { font-weight: 700; border-left: 6px double var(--color-ink); background: var(--color-desk); padding: 4px 8px; }
+[data-theme="black-and-white"] [data-ui="banner"][data-variant~="error"] { background: var(--color-page); color: var(--color-ink); border: 4px double var(--color-ink); }
+[data-theme="black-and-white"] [data-ui="deck-card"][data-state~="error"] { border-style: dashed; border-width: 3px; }
+[data-theme="black-and-white"] [data-ui="one-time-code"] { border: 2px dashed var(--color-ink); }
+
+/* ------------------------------------------------------------------ stickies and tags */
+
+[data-theme="black-and-white"] [data-ui="sticky"] { border: 2px solid var(--color-ink); }
+[data-theme="black-and-white"] [data-ui="sticky"][data-state~="dragging"] { box-shadow: var(--shadow-drag); }
+/* stand-up cards are single-ruled; sketch cards are double-ruled */
+[data-theme="black-and-white"] [data-ui="sticky"][data-variant~="pitch"],
+[data-theme="black-and-white"] [data-ui="sticky"][data-variant~="script"] { border: 5px double var(--color-ink); }
+[data-theme="black-and-white"] [data-ui="sticky"][data-variant~="script"][data-variant~="final"] { border-style: solid; border-width: 3px; }
+[data-theme="black-and-white"] [data-ui="tag"] { border: 1px solid var(--color-ink); font-family: var(--font-mono); text-transform: uppercase; letter-spacing: 0.04em; }
+[data-theme="black-and-white"] [data-ui="tag"][data-variant~="observation"] { background: var(--color-ink); color: var(--color-page); }
+[data-theme="black-and-white"] [data-ui="tag"][data-variant~="idea"] { background: var(--color-page); border-style: dashed; border-width: 2px; }
+[data-theme="black-and-white"] [data-ui="board-column"][data-state~="over"] { outline: 3px dashed var(--color-ink); outline-offset: 4px; background: var(--color-desk); }
+[data-theme="black-and-white"] [data-ui="drop-placeholder"] { border-color: var(--color-ink); }
+[data-theme="black-and-white"] [data-ui="cut-word"]:hover { background: var(--color-ink); color: var(--color-page); }
+[data-theme="black-and-white"] [data-ui="cut-word"][data-state~="struck"] { text-decoration-thickness: 3px; }
+[data-theme="black-and-white"] [data-ui="script-mark"] { background: none; text-decoration: underline wavy; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+
+/* ------------------------------------------------------------------ surfaces */
+
+[data-theme="black-and-white"] [data-ui="timer-panel"] { border-width: 3px; }
+[data-theme="black-and-white"] [data-ui="modal"] { border-width: 3px; }
+[data-theme="black-and-white"] [data-ui="modal"][data-state~="fullscreen"] { box-shadow: none; }
+[data-theme="black-and-white"] [data-ui="script-page"]:not([data-variant~="print"]) { border: 2px solid var(--color-ink); box-shadow: 4px 4px 0 var(--color-ink); }
+[data-theme="black-and-white"] [data-ui="script-desk"] { background-image: var(--bw-hatch); }
+[data-theme="black-and-white"] [data-ui="theme-option"][data-state~="current"] { border: 3px solid var(--color-ink); box-shadow: 4px 4px 0 var(--color-ink); padding: 8px 10px; }
+[data-theme="black-and-white"] [data-ui="run-sheet-row"][data-state~="over"] { outline: 3px dashed var(--color-ink); outline-offset: -3px; }
+
+/* ------------------------------------------------------------------ focus types */
+/* stand-up solid, sketch striped, improv dotted, none pale grey */
+
+[data-theme="black-and-white"] [data-ui="focus-bar"] { height: 10px; background: var(--color-page); border: 1px solid var(--color-ink); }
+[data-theme="black-and-white"] [data-ui="focus-dot"] { width: 13px; height: 13px; border: 1.5px solid var(--color-ink); }
+[data-theme="black-and-white"] :is([data-ui="focus-bar-segment"], [data-ui="focus-dot"])[data-variant~="standup"] { background: var(--color-ink); }
+[data-theme="black-and-white"] :is([data-ui="focus-bar-segment"], [data-ui="focus-dot"])[data-variant~="sketch"] { background-color: var(--color-page); background-image: var(--bw-stripes); }
+[data-theme="black-and-white"] :is([data-ui="focus-bar-segment"], [data-ui="focus-dot"])[data-variant~="improv"] { background-color: var(--color-page); background-image: var(--bw-dots); background-size: 4px 4px; }
+[data-theme="black-and-white"] :is([data-ui="focus-bar-segment"], [data-ui="focus-dot"])[data-variant~="none"] { background: var(--color-focus-none); }
+[data-theme="black-and-white"] [data-ui="focus-bar-segment"] + [data-ui="focus-bar-segment"] { border-left: 1px solid var(--color-ink); }
+
+/* ------------------------------------------------------------------ calendar, home, memorizer, sets */
+
+[data-theme="black-and-white"] [data-ui="calendar-cell"][data-state~="outside"] { background: var(--color-desk); }
+[data-theme="black-and-white"] [data-ui="calendar-cell"][data-state~="selected"] { box-shadow: inset 0 0 0 4px var(--color-ink); }
+[data-theme="black-and-white"] [data-ui="calendar-cell"][data-state~="goal"] [data-ui="calendar-day-date"] { text-decoration: underline double; text-underline-offset: 3px; }
+[data-theme="black-and-white"] [data-ui="calendar-event"][data-variant~="performance"] { font-weight: 700; }
+[data-theme="black-and-white"] [data-ui="calendar-event"][data-variant~="routine"] { font-style: italic; border-left-style: dashed; }
+[data-theme="black-and-white"] [data-ui="calendar-event"][data-state~="planned"] { border-left-style: dotted; }
+[data-theme="black-and-white"] [data-ui="calendar-weekday"] { font-family: var(--font-mono); text-transform: uppercase; }
+
+[data-theme="black-and-white"] [data-ui="task"][data-state~="done"] [data-ui="task-title"] { text-decoration: line-through; text-decoration-thickness: 2px; }
+[data-theme="black-and-white"] [data-ui="task-check"] { width: 20px; height: 20px; }
+[data-theme="black-and-white"] [data-ui="task-check"][data-state~="done"] { background: var(--color-ink); }
+[data-theme="black-and-white"] [data-ui="stat-value"] { font-family: var(--font-heading); }
+
+/* memorizer: learned is solid, current is a ringed dot, still-to-learn is empty */
+[data-theme="black-and-white"] [data-ui="memorizer-step"] { border-width: 2px; }
+[data-theme="black-and-white"] [data-ui="memorizer-step"][data-state~="learned"] { background: var(--color-ink); }
+[data-theme="black-and-white"] [data-ui="memorizer-step"][data-state~="current"] { background: radial-gradient(circle, var(--color-ink) 4px, var(--color-page) 5px); border-width: 4px; }
+[data-theme="black-and-white"] [data-ui="memorizer-speaker"][data-variant~="mine"] { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 3px; }
+
+[data-theme="black-and-white"] [data-ui="set-item"] { border-width: 2px; }
+[data-theme="black-and-white"] [data-ui="set-item"][data-variant~="pick"],
+[data-theme="black-and-white"] [data-ui="set-item"][data-variant~="backlog"] { border-style: dashed; }
