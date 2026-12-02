@@ -194,7 +194,6 @@
   font-size: 1.12rem;
   line-height: 1.2;
   padding: 7px 22px 5px 6px;
-  outline-offset: 2px;
 }
 [data-theme="notebook"] [data-ui="nav-folder-toggle"]::before { color: rgba(241, 234, 218, 0.7); }
 [data-theme="notebook"] [data-ui="nav-here"] { width: 18px; height: 7px; background: var(--color-highlight); border-radius: 2px 4px 3px 5px; rotate: -8deg; }

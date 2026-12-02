@@ -25,7 +25,9 @@ async fn without_a_base_responses_are_unchanged() {
         .body
         .starts_with("<!doctype html>\n<html lang=\"en\" data-theme=\"minimal\">"));
     assert!(!res.body.contains("data-base"));
-    assert!(res.body.contains("<a href=\"/settings\" class=\"settings"));
+    assert!(res
+        .body
+        .contains("<a href=\"/settings\" data-ui=\"nav-link\""));
     assert!(res
         .body
         .contains("<script defer src=\"/static/js/core.js?v="));

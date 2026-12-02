@@ -22,7 +22,8 @@
     nav.querySelectorAll('details.folder').forEach(function (d) {
       if (d.open) { open.push(d.dataset.folder); }
     });
-    document.cookie = NAV_COOKIE + '=' + (open.join('.') || 'none') + '; Path=/; Max-Age=157680000; SameSite=Lax';
+    /* same Path as the server's cookies: the base path when hosted under one */
+    document.cookie = NAV_COOKIE + '=' + (open.join('.') || 'none') + '; Path=' + CIA.url('/') + '; Max-Age=157680000; SameSite=Lax';
   }
   nav.querySelectorAll('details.folder > summary').forEach(function (s) {
     s.addEventListener('click', function () { setTimeout(saveFolders, 0); });

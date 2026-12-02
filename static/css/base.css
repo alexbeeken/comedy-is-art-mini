@@ -24,6 +24,8 @@ a { color: var(--color-accent); }
 .side { background-color: var(--color-page); background-image: var(--nav-image); color: var(--color-ink); border-right: var(--line-width) var(--border-style) var(--color-line); padding: 18px 14px; display: flex; flex-direction: column; gap: 2px; font-size: 0.9rem; line-height: 1.5; min-width: 0; position: sticky; top: 0; align-self: start; height: 100vh; height: 100dvh; }
 .navbar, .navscrim, .navhead { display: none; }
 .navlist { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; }
+/* inside the scrolling list an outset ring would be clipped at the sides */
+.side .navlist :is(a, summary):focus-visible { outline-offset: calc(-1 * var(--focus-ring-width)); }
 .side a { padding: 5px 8px; color: inherit; text-decoration: none; }
 .side a:hover { text-decoration: underline; }
 .side a.on { color: var(--color-accent); font-weight: 700; }
