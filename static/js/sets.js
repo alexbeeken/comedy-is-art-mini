@@ -156,7 +156,7 @@
     });
     head.appendChild(rename);
     var stage = ui(el('a', 'btn primary', 'Stage view'), 'button', 'shared', 'primary');
-    stage.href = '/standup/sets/' + set.id + '/stage';
+    stage.href = CIA.url('/standup/sets/' + set.id + '/stage');
     head.appendChild(stage);
     var del = btn('Delete', function () {
       CIA.confirmRow(del, 'Delete "' + set.name + '"? The jokes stay.', 'Delete set', function () {

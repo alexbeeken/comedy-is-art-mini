@@ -1,7 +1,13 @@
 /* window.CIA: shared helpers (SPEC section 5). Owned by the scaffold.
  *
- * CIA.api(method, url, body?)      -> Promise<parsed JSON | null>; throws Error(message) on non-2xx
- * CIA.openModal(url)               -> Promise<HTMLDialogElement>; HTML fragment into <dialog id="modal">
+ * CIA.url(path)                   -> the app path ('/sketch/scripts') as a URL under the base path
+ *                                     ('/writing/sketch/scripts' when hosted under /writing; the
+ *                                     server puts it in <html data-base>). Every URL a script fetches,
+ *                                     navigates to or puts in an href goes through it (or CIA.api /
+ *                                     CIA.openModal, which call it). Hrefs read back from server HTML
+ *                                     already carry the base; data-* attributes hold app paths.
+ * CIA.api(method, path, body?)     -> Promise<parsed JSON | null>; throws Error(message) on non-2xx
+ * CIA.openModal(path)              -> Promise<HTMLDialogElement>; HTML fragment into <dialog id="modal">
  * CIA.closeModal()                 -> closes it; 'cia:modal-closed' fires on document
  * CIA.board(root, { onMove, actions }) -> (actions: [{label, run(sticky)}] extra menu entries) drag and drop of .sticky[data-id] between .col[data-col],
  *                                     plus a "Move to" menu on each sticky
@@ -48,7 +54,16 @@
     return e;
   }
 
-  async function api(method, url, body) {
+  /* ------------------------------------------------------------ base path (the one URL helper) */
+
+  var BASE = document.documentElement.getAttribute('data-base') || '';
+
+  function url(path) {
+    path = String(path);
+    return path.charAt(0) === '/' && path.charAt(1) !== '/' && path.charAt(1) !== '\\' ? BASE + path : path;
+  }
+
+  async function api(method, path, body) {
     var opts = {
       method: method.toUpperCase(),
       credentials: 'same-origin',
@@ -58,7 +73,7 @@
       opts.headers['Content-Type'] = 'application/json';
       opts.body = JSON.stringify(body);
     }
-    var res = await fetch(url, opts);
+    var res = await fetch(url(path), opts);
     var text = await res.text();
     var data = null;
     if (text) {
@@ -74,16 +89,16 @@
 
   function dialog() { return document.getElementById('modal'); }
 
-  async function openModal(url) {
+  async function openModal(path) {
     var d = dialog();
-    var res = await fetch(url, { credentials: 'same-origin', headers: { 'X-CIA': '1', 'Accept': 'text/html' } });
+    var res = await fetch(url(path), { credentials: 'same-origin', headers: { 'X-CIA': '1', 'Accept': 'text/html' } });
     if (!res.ok) { throw new Error('Could not open (' + res.status + ')'); }
     d.innerHTML = await res.text();
-    d.dataset.url = url;
+    d.dataset.url = path;
     if (!d.open) { d.showModal(); }
     var first = d.querySelector('[autofocus], input, textarea, select, button');
     if (first) { first.focus(); }
-    document.dispatchEvent(new CustomEvent('cia:modal-opened', { detail: { url: url, dialog: d } }));
+    document.dispatchEvent(new CustomEvent('cia:modal-opened', { detail: { url: path, dialog: d } }));
     return d;
   }
 
@@ -446,10 +461,10 @@
     var d = dialog();
     if (d) {
       d.addEventListener('close', function () {
-        var url = d.dataset.url;
+        var was = d.dataset.url;
         d.replaceChildren();
         delete d.dataset.url;
-        document.dispatchEvent(new CustomEvent('cia:modal-closed', { detail: { url: url } }));
+        document.dispatchEvent(new CustomEvent('cia:modal-closed', { detail: { url: was } }));
       });
       /* click on the backdrop closes */
       d.addEventListener('click', function (e) {
@@ -466,6 +481,7 @@
   });
 
   window.CIA = {
+    url: url,
     api: api,
     openModal: openModal,
     closeModal: closeModal,

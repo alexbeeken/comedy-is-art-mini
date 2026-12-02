@@ -54,11 +54,11 @@
     if (!form) { return; }
     ev.preventDefault();
     var isEvent = form.hasAttribute('data-event-form');
-    var base = isEvent ? '/api/calendar/events' : '/api/calendar/routine';
+    var kind = isEvent ? 'events' : 'routine';
     var id = form.dataset.id;
     var body = isEvent ? eventBody(form) : routineBody(form);
     showError(form, '');
-    var req = id === '0' ? CIA.api('POST', base, body) : CIA.api('PATCH', base + '/' + id, body);
+    var req = id === '0' ? CIA.api('POST', '/api/calendar/' + kind, body) : CIA.api('PATCH', '/api/calendar/' + kind + '/' + id, body);
     req.then(function () { saved(form); }).catch(function (err) { showError(form, err.message); });
   });
 
@@ -66,9 +66,9 @@
     var del = ev.target.closest('[data-delete]');
     if (del) {
       var form = del.closest('form');
-      var base = form.hasAttribute('data-event-form') ? '/api/calendar/events/' : '/api/calendar/routine/';
+      var kind = form.hasAttribute('data-event-form') ? 'events' : 'routine';
       CIA.confirmRow(del, 'Delete this item?', 'Delete', function () {
-        CIA.api('DELETE', base + form.dataset.id).then(function () { saved(form); })
+        CIA.api('DELETE', '/api/calendar/' + kind + '/' + form.dataset.id).then(function () { saved(form); })
           .catch(function (err) { showError(form, err.message); });
       });
       return;
@@ -80,7 +80,7 @@
     var day = cell.dataset.day;
     var box = document.getElementById('day-detail');
     ev.preventDefault();
-    fetch('/calendar/day/' + day, { credentials: 'same-origin' }).then(function (res) {
+    fetch(CIA.url('/calendar/day/' + day), { credentials: 'same-origin' }).then(function (res) {
       if (!res.ok) { throw new Error('Could not load that day.'); }
       return res.text();
     }).then(function (html) {
@@ -88,7 +88,7 @@
       document.querySelectorAll('#cal .cell.sel').forEach(function (c) { c.classList.remove('sel'); CIA.state(c, 'selected', false); });
       cell.classList.add('sel');
       CIA.state(cell, 'selected', true);
-      var url = '/calendar?month=' + box.dataset.month + '&day=' + day;
+      var url = CIA.url('/calendar?month=' + box.dataset.month + '&day=' + day);
       window.history.replaceState(null, '', url);
       document.querySelectorAll('.logform form[data-id="0"] [name="day"]').forEach(function (i) { i.value = day; });
       syncPlanned();

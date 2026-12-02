@@ -34,7 +34,7 @@
   }
 
   function refresh(id) {
-    return fetch('/api/scripts/' + id + '/card', { credentials: 'same-origin', headers: { 'X-CIA': '1' } })
+    return fetch(CIA.url('/api/scripts/' + id + '/card'), { credentials: 'same-origin', headers: { 'X-CIA': '1' } })
       .then(function (res) { if (!res.ok) { throw new Error('Could not refresh'); } return res.text(); })
       .then(function (html) {
         var old = find(id);

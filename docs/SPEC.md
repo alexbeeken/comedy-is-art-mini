@@ -30,7 +30,9 @@ The approved designs are in [`docs/design/index.html`](design/index.html) (open 
 |---|---|---|
 | `COMEDY_DATA_DIR` | `./data` | Holds `comedy.db` and `secret.key` (both created `0600`) |
 | `COMEDY_BIND` | `127.0.0.1:8087` | Listen address. Stays on localhost behind Caddy |
-| `COMEDY_PUBLIC_URL` | `http://localhost:8087` | Public origin. Drives `Secure` cookies, WebAuthn rpId, OAuth redirect |
+| `COMEDY_PUBLIC_URL` | `http://localhost:8087` | Public URL. Its origin drives `Secure` cookies, the WebAuthn rpId and expected origin and the CSRF check; the whole URL is the OAuth redirect base. An optional path (`https://example.org/writing`) is the **base path**: see below |
+
+**Base path.** The app can be served under a path behind a reverse proxy that strips it (`deploy/nginx-subpath.example`). Routes, handlers and templates keep using root-absolute app paths (`/sketch/scripts`); one outermost response layer (`core::base`) adds the base to everything sent out: `Location` headers, cookie `Path` (`Path=/writing/`, so other apps on the host never get them), root-absolute `href`/`src`/`action`/`formaction`/`poster` in `text/html` (plus `data-base` on `<html>`), and `url(/...)` in served CSS (the theme stylesheet's ETag includes the base). Scripts build every URL with `CIA.url(path)`, which `CIA.api` and `CIA.openModal` call; `data-*` attributes hold app paths. The path must be segments of `[A-Za-z0-9._-]`; anything else stops the app at startup. With no path, output is unchanged.
 
 ## 3. Repo layout and the parallel-work rules
 
@@ -73,7 +75,7 @@ Feature modules: `auth, settings, home, questions, tape, calendar, google, timer
   - `Viewer` — `Viewer::Owner` or `Viewer::Guest(GuestCtx { code_id, kind })` where kind is `Tech | Cowriter | Cast`.
   - `Public` — only for `/signin`, `/setup`, `/static`, `/theme`, `/healthz`.
   - Script and show access for guests always goes through `core::auth::access` (`can_read_script`, `can_read_show`, `scripts_for_guest`). Never hand-roll a guest check.
-- **Sessions.** Cookie `cia_session` = 32 random bytes, base64url. DB stores only SHA-256 of it. `HttpOnly; SameSite=Lax; Path=/; Secure` when the public URL is https. Owner sessions last 30 days. Guest sessions end when their code expires or is revoked.
+- **Sessions.** Cookie `cia_session` = 32 random bytes, base64url. DB stores only SHA-256 of it. `HttpOnly; SameSite=Lax; Path=/; Secure` when the public URL is https (`Path=<base>/` under a base path). Owner sessions last 30 days. Guest sessions end when their code expires or is revoked.
 - **CSRF.** Middleware rejects any non-GET/HEAD request whose `Origin` (or, if absent, `Sec-Fetch-Site`) is not same-origin. `CIA.api()` also sends `X-CIA: 1`, which the middleware requires on `/api/*`.
 - **Security headers** on every response: `Content-Security-Policy: default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`. Only the tape page widens CSP (YouTube).
 - Never log secrets, codes, tokens or cookie values.
@@ -107,8 +109,9 @@ On phones (700px and narrower) the nav is a slim top bar with **Menu** and the t
 
 **`window.CIA` helpers** in `core.js`:
 
-- `CIA.api(method, url, body?)` → parsed JSON; throws `Error(message)` on non-2xx.
-- `CIA.openModal(url)` → fetches an HTML fragment into the shared `<dialog id="modal">`, returns the dialog. `CIA.closeModal()`. Dispatches `cia:modal-closed` on `document`.
+- `CIA.url(path)` → the app path as a URL under the base path (section 2). Every fetch, navigation or `href` a script builds goes through it, or through `CIA.api` / `CIA.openModal`, which call it.
+- `CIA.api(method, path, body?)` → parsed JSON; throws `Error(message)` on non-2xx.
+- `CIA.openModal(path)` → fetches an HTML fragment into the shared `<dialog id="modal">`, returns the dialog. `CIA.closeModal()`. Dispatches `cia:modal-closed` on `document`.
 - `CIA.board(rootEl, { onMove(id, toCol, beforeId|null) })` → pointer-based drag and drop for `.sticky[data-id]` inside `.col[data-col]`, plus a "Move to" menu on each sticky for touch and keyboard.
 - `CIA.autosave(fn, ms = 3000)` → debounced saver that updates a `[data-save-status]` element with `Editing…` / `Saved HH:MM` / `Could not save, retrying`.
 - `CIA.counter(inputEl, max)` → shows `n / max` near the limit and enforces `maxlength`.

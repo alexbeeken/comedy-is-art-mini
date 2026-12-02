@@ -7,7 +7,10 @@
 //!   cannot skip the walk;
 //! - hostile CBOR/COSE input to the WebAuthn parser;
 //! - rate limiter keying and memory bound, `X-Forwarded-For` trust;
-//! - `/dev/signin` guard, cookie attributes, cache headers, escaping of script text.
+//! - `/dev/signin` guard, cookie attributes, cache headers, escaping of script text;
+//! - under a base path (`/writing`), every GET page as owner, guest and anonymous sends
+//!   no root-absolute URL without the base (HTML attributes, `Location`, cookie paths,
+//!   served CSS).
 
 use std::collections::BTreeSet;
 use std::net::{IpAddr, SocketAddr};
@@ -268,7 +271,12 @@ struct World {
 }
 
 fn world() -> World {
-    let app = TestApp::new();
+    world_at("")
+}
+
+/// The same world, served under the base path `base`.
+fn world_at(base: &str) -> World {
+    let app = TestApp::with_base(base);
     let body = "MAUD\nHello there.\n\nRON\nHi.\n";
     let final_in_show = app.add_script("In the show", "final", body);
     let draft_in_show = app.add_script("Still a draft", "first", body);
@@ -876,4 +884,204 @@ async fn dev_signin_refuses_proxied_requests() {
     let res = app.anon().request(req).await;
     assert_eq!(res.status, StatusCode::NOT_FOUND);
     assert!(res.header("set-cookie").is_none());
+}
+
+#[cfg(debug_assertions)]
+#[tokio::test]
+async fn dev_signin_refuses_under_a_base_path() {
+    // A base path means a reverse proxy is in front, even if it sent no proxy header.
+    let app = TestApp::with_base(BASE);
+    let res = app.anon().get("/dev/signin").await;
+    assert_eq!(res.status, StatusCode::NOT_FOUND);
+    assert!(res.header("set-cookie").is_none());
+}
+
+// ------------------------------------------------------------------ base path
+
+const BASE: &str = "/writing";
+
+/// Every root-absolute URL in `body` that a browser would follow (URL attributes in
+/// HTML, `url()` in CSS) and that does not start with `base/`.
+fn stray_urls(body: &str, base: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let want = format!("{base}/");
+    let mut check = |v: &str| {
+        let v = v.split(['"', '\'', ')', ' ']).next().unwrap_or("");
+        if v.starts_with('/') && !v.starts_with("//") && !v.starts_with(&want) {
+            out.push(v.to_string());
+        }
+    };
+    for attr in ["href", "src", "action", "formaction", "poster", "content"] {
+        for q in ['"', '\''] {
+            let pat = format!("{attr}={q}");
+            for (i, _) in body.match_indices(&pat) {
+                check(&body[i + pat.len()..]);
+            }
+        }
+    }
+    for (i, _) in body.match_indices("url(") {
+        check(body[i + 4..].trim_start().trim_start_matches(['"', '\'']));
+    }
+    out
+}
+
+/// Checks one response under `BASE`; returns the stylesheet app paths it links to.
+fn check_based(res: &TestResponse, what: &str) -> Vec<String> {
+    let under = format!("{BASE}/");
+    if let Some(loc) = res.location() {
+        assert!(
+            !loc.starts_with('/') || loc.starts_with("//") || loc.starts_with(&under),
+            "{what}: Location {loc}"
+        );
+    }
+    for c in res.headers.get_all(header::SET_COOKIE) {
+        let c = c.to_str().unwrap();
+        let path = c
+            .split(';')
+            .find_map(|p| p.trim().strip_prefix("Path="))
+            .unwrap_or_else(|| panic!("{what}: cookie without Path: {c}"));
+        assert!(path.starts_with(&under), "{what}: {c}");
+    }
+    let ct = res.header("content-type").unwrap_or("");
+    if !(ct.starts_with("text/html") || ct.starts_with("text/css")) {
+        return Vec::new();
+    }
+    let stray = stray_urls(&res.body, BASE);
+    assert!(stray.is_empty(), "{what}: unprefixed {stray:?}");
+    if res.body.contains("<html") {
+        assert!(
+            res.body.contains(&format!("<html data-base=\"{BASE}\"")),
+            "{what}: no data-base on <html>"
+        );
+    }
+    let mut css = Vec::new();
+    let pat = format!("rel=\"stylesheet\" href=\"{BASE}");
+    for (i, _) in res.body.match_indices(&pat) {
+        let rest = &res.body[i + pat.len()..];
+        css.push(rest[..rest.find('"').unwrap()].replace("&amp;", "&"));
+    }
+    css
+}
+
+#[tokio::test]
+async fn under_a_base_path_nothing_points_outside_it() {
+    let w = world_at(BASE);
+    assert_eq!(w.app.base(), BASE);
+    // The notebook theme has url(/theme/assets/...) tokens.
+    w.app
+        .db()
+        .with(|c| comedy_is_art::core::theme::store(c, "notebook").unwrap());
+    w.app
+        .state
+        .theme
+        .set(comedy_is_art::core::theme::ActiveTheme::resolve("notebook"));
+    let owner = w.app.owner();
+    let id = |r: TestResponse| -> i64 { r.json()["id"].as_i64().unwrap() };
+    let tape = id(owner
+        .api(
+            Method::POST,
+            "/api/tape",
+            Some(json!({"url": "https://youtu.be/dQw4w9WgXcQ"})),
+        )
+        .await);
+    let sticky = id(owner
+        .api(
+            Method::POST,
+            "/api/standup/stickies",
+            Some(json!({"kind": "joke", "text": "A joke"})),
+        )
+        .await);
+    let set = id(owner
+        .api(Method::POST, "/api/sets", Some(json!({"name": "Open mic"})))
+        .await);
+    w.app.db().with(|c| {
+        c.execute(
+            "UPDATE scripts SET in_portfolio = 1 WHERE id = ?1",
+            [w.final_in_show],
+        )
+        .unwrap();
+    });
+    let fill_for = |template: &str, script: i64| {
+        let own = if template.starts_with("/tape/") {
+            tape
+        } else if template.starts_with("/standup/stickies/") {
+            sticky
+        } else if template.starts_with("/standup/sets/") {
+            set
+        } else {
+            script
+        };
+        fill(template, own, w.show)
+    };
+
+    let tech = w.app.guest(Tech, Some(w.show), &[]);
+    let cast = w.app.guest(Cast, Some(w.show), &[]);
+    let cowriter = w.app.guest(Cowriter, None, &[w.draft_in_show]);
+    let anon = w.app.anon();
+    let mut stylesheets = BTreeSet::new();
+    let mut pages = 0;
+    for (who, c, script) in [
+        ("owner", &owner, w.final_in_show),
+        ("tech", &tech, w.final_in_show),
+        ("cast", &cast, w.final_in_show),
+        ("cowriter", &cowriter, w.draft_in_show),
+        ("anon", &anon, w.final_in_show),
+    ] {
+        for (method, template, _) in ROUTES {
+            // The Google connect/callback steps need a configured client; checked below.
+            if *method != "GET" || template.starts_with("/settings/google/c") {
+                continue;
+            }
+            let path = fill_for(template, script);
+            let res = c.get(&path).await;
+            let what = format!("{who} GET {path} ({})", res.status);
+            assert!(!res.status.is_server_error(), "{what}: {}", res.body);
+            stylesheets.extend(check_based(&res, &what));
+            pages += 1;
+        }
+        // Error pages (themed outside any handler) carry the base too.
+        let res = c.get("/no/such/page").await;
+        assert_eq!(res.status, StatusCode::NOT_FOUND);
+        check_based(&res, &format!("{who} 404"));
+    }
+    assert!(pages > 150, "{pages}");
+    // The redirects themselves.
+    assert_eq!(anon.get("/").await.location(), Some("/writing/signin"));
+    assert_eq!(
+        tech.get("/sketch/scripts").await.location(),
+        Some("/writing/g")
+    );
+    let res = owner.get("/mode/improv").await;
+    assert_eq!(res.location(), Some("/writing/improv/games"));
+    check_based(&res, "mode switch");
+    let res = owner.get("/settings/google/callback?state=x&code=y").await;
+    check_based(&res, "google callback");
+    // Served stylesheets, including the theme's url(/theme/assets/...) tokens.
+    assert!(stylesheets
+        .iter()
+        .any(|s| s.starts_with("/theme/theme.css")));
+    assert!(stylesheets.iter().any(|s| s.starts_with("/static/pinned/")));
+    for css in &stylesheets {
+        let res = anon.get(css).await;
+        assert_eq!(res.status, StatusCode::OK, "{css}");
+        check_based(&res, css);
+        if css.starts_with("/theme/") {
+            assert!(res.body.contains("url(/writing/theme/assets/stars.svg)"));
+        }
+    }
+    assert_eq!(
+        anon.get("/theme/assets/stars.svg").await.status,
+        StatusCode::OK
+    );
+}
+
+#[tokio::test]
+async fn first_run_redirects_and_setup_stay_under_the_base_path() {
+    let app = TestApp::empty_with_base(BASE);
+    let res = app.anon().get("/").await;
+    assert_eq!(res.location(), Some("/writing/setup"));
+    let res = app.anon().get("/setup").await;
+    assert_eq!(res.status, StatusCode::OK);
+    check_based(&res, "setup");
+    assert!(res.body.contains("action=\"/writing/setup\""));
 }

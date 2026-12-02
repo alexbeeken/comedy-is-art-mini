@@ -1,0 +1,33 @@
+# Serving the app under a sub-path, e.g. https://example.org/writing/, next to other
+# apps on the same host. Put these blocks inside your existing `server { ... }` for
+# example.org (the one that already does TLS), then `nginx -t && systemctl reload nginx`.
+#
+# The app's environment (/etc/comedy/env) must name the same path:
+#   COMEDY_BIND=127.0.0.1:8087
+#   COMEDY_PUBLIC_URL=https://example.org/writing
+#
+# nginx strips /writing before passing the request on (the trailing slash on both the
+# location and proxy_pass does that); the app adds /writing back to every link,
+# redirect, cookie path and stylesheet URL it sends out.
+
+# /writing without the slash: send the browser to /writing/.
+location = /writing {
+    return 301 /writing/;
+}
+
+location /writing/ {
+    proxy_pass http://127.0.0.1:8087/;
+
+    # The app checks Origin against Host (CSRF) and rate-limits by client IP: it trusts
+    # the last X-Forwarded-For entry when the request comes from loopback.
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+
+    # Do not let nginx rewrite the app's Location headers or cookie paths: they already
+    # carry /writing.
+    proxy_redirect off;
+
+    # The app's own request limit (axum's default); a long script autosave fits.
+    client_max_body_size 2m;
+}
