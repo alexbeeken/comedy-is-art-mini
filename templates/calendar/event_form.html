@@ -1,6 +1,6 @@
 <form class="evform" data-event-form data-id="{{ f.id }}" data-kind="{{ f.kind }}" data-ui="event-form" data-ui-kind="unique" data-variant="{{ f.kind }}">
   <label data-ui="field-label" data-ui-kind="shared">Day <input class="field" type="date" name="day" value="{{ f.day }}" required data-ui="field" data-ui-kind="shared"></label>
-  <label data-ui="field-label" data-ui-kind="shared">Title <input class="field" type="text" name="title" value="{{ f.title }}" maxlength="255" required placeholder="{% if f.kind == "performance" %}Open mic at the Laugh Shack{% else %}Improv jam{% endif %}" data-ui="field" data-ui-kind="shared"></label>
+  <label data-ui="field-label" data-ui-kind="shared">Title <input class="field" type="text" name="title" value="{{ f.title }}" maxlength="255" required placeholder="{% if f.kind == "performing" %}Open mic at the Laugh Shack{% else %}Improv jam{% endif %}" data-ui="field" data-ui-kind="shared"></label>
   <label data-ui="field-label" data-ui-kind="shared">Starts <input class="field" type="time" name="start_time" value="{{ f.start_time }}" data-ui="field" data-ui-kind="shared"></label>
   <label data-ui="field-label" data-ui-kind="shared">Minutes <input class="field" type="number" name="minutes" value="{{ f.minutes }}" min="1" max="1440" data-ui="field" data-ui-kind="shared"></label>
   <label data-ui="field-label" data-ui-kind="shared">Focus

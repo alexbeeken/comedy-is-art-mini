@@ -157,7 +157,7 @@ FROM n;
 WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 400)
 INSERT INTO events (day, kind, title, minutes, focus, notes, planned, start_time, created_at, updated_at)
 SELECT date('now', 'localtime', '-' || (i * 2 % 1095) || ' days'),
-       CASE WHEN i % 3 = 0 THEN 'performance' ELSE 'practice' END,
+       CASE WHEN i % 3 = 0 THEN 'performing' ELSE 'writing' END,
        'Event ' || i, 30, 'standup', '', 0, '20:00',
        strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
 FROM n;

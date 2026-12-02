@@ -298,7 +298,7 @@ The owner nav, top to bottom: `nav-list` holds Home and the shared pages (`nav-l
 | `calendar-day-date` | unique | Day number. | calendar |  |  |
 | `calendar-day-minutes` | unique | Minutes written that day. | calendar |  |  |
 | `calendar-day-number` | unique | Link holding the day number and minutes. | calendar |  |  |
-| `calendar-event` | unique | A logged or planned item. | calendar | performance, routine | planned |
+| `calendar-event` | unique | A logged or planned item. | calendar | performing, routine | planned |
 | `calendar-weekday` | unique | Weekday header. | calendar |  |  |
 | `comment-draft` | unique | A comment being written by a cowriter. | comments |  |  |
 | `comment-list` | unique | The cowriter's comments. | cowriter comments |  |  |
@@ -323,7 +323,7 @@ The owner nav, top to bottom: `nav-list` holds Home and the shared pages (`nav-l
 | `deck-card` | unique | The drawn game or warm-up card. | games, warm-ups |  | error |
 | `deck-card-text` | unique | How to play. | games, warm-ups |  |  |
 | `deck-card-title` | unique | Name of the game. | games, warm-ups |  |  |
-| `event-form` | unique | Log or routine form. | calendar, routine | performance, practice, routine |  |
+| `event-form` | unique | Log or routine form. | calendar, routine | performing, writing, routine |  |
 | `event-row` | unique | Collapsible logged item in the day panel. | calendar |  |  |
 | `event-row-summary` | unique | Its summary row. | calendar |  |  |
 | `focus-legend` | unique | Focus colour legend. | calendar |  |  |
@@ -336,7 +336,7 @@ The owner nav, top to bottom: `nav-list` holds Home and the shared pages (`nav-l
 | `inspiration-mode-picker` | unique | Questions / Random words dropdown. | inspiration |  | `[open]` |
 | `line-type` | unique | A line type button in the editor toolbar. | script editor | scene, action, character, dialogue, parenthetical, transition | `aria-pressed` |
 | `line-type-bar` | unique | Editor toolbar of line types. | script editor |  |  |
-| `log-form` | unique | Collapsible "Log a performance / practice" form. | calendar | performance, practice | `[open]` |
+| `log-form` | unique | Collapsible "Log writing / Log performing" form. | calendar | performing, writing | `[open]` |
 | `memorizer-cue` | unique | The line before yours. | memorizer |  |  |
 | `memorizer-line` | unique | The line to learn or say. | memorizer |  |  |
 | `memorizer-pyramid` | unique | Row of squares, one per line of yours. | memorizer |  |  |

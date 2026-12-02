@@ -253,9 +253,9 @@ pub fn build_month(
             evs.push(Ev {
                 label: event_label(&e.start_time, &e.title),
                 plan: e.planned,
-                perf: e.kind == "performance",
+                perf: e.kind == "performing",
             });
-            if in_month && e.kind == "performance" && !e.planned {
+            if in_month && e.kind == "performing" && !e.planned {
                 performances += 1;
             }
         }
@@ -386,10 +386,10 @@ impl EventForm {
     }
 
     pub fn kind_label(&self) -> &'static str {
-        if self.kind == "performance" {
-            "performance"
+        if self.kind == "performing" {
+            "performing"
         } else {
-            "practice"
+            "writing"
         }
     }
 }
@@ -601,10 +601,10 @@ pub fn build_day(
             let start_time: Option<String> = r.get(7)?;
             let mut summary = format!(
                 "{}{} · {}",
-                if kind == "performance" {
-                    "Performance"
+                if kind == "performing" {
+                    "Performing"
                 } else {
-                    "Practice"
+                    "Writing"
                 },
                 if planned { " (planned)" } else { "" },
                 event_label(&start_time, &title),

@@ -1,4 +1,4 @@
-//! Writing calendar: month grid, day detail, practice/performance log, weekly routine.
+//! Writing calendar: month grid, day detail, writing/performing log, weekly routine.
 
 mod api;
 mod view;
@@ -40,7 +40,7 @@ pub fn router() -> Router<AppState> {
 struct CalQuery {
     month: Option<String>,
     day: Option<String>,
-    /// Prefill for the performance form (used by the stage view's "Log this performance").
+    /// Prefill for the performing form (used by the stage view's "Log this performance").
     title: Option<String>,
     minutes: Option<String>,
     focus: Option<String>,
@@ -96,7 +96,7 @@ async fn calendar(
         Ok((month, detail))
     })?;
     let form_day = selected.unwrap_or(today);
-    let mut performance = EventForm::blank("performance", form_day, today);
+    let mut performance = EventForm::blank("performing", form_day, today);
     if let Some(title) = q.title.as_deref().filter(|t| !t.trim().is_empty()) {
         performance.title = title.trim().chars().take(255).collect();
         performance.minutes = q
@@ -115,7 +115,7 @@ async fn calendar(
         }
         performance.prefilled = true;
     }
-    let new_forms = vec![EventForm::blank("practice", form_day, today), performance];
+    let new_forms = vec![EventForm::blank("writing", form_day, today), performance];
     render(&IndexTpl {
         page: page.at("/calendar", "Calendar"),
         month,

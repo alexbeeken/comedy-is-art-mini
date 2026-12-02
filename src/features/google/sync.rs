@@ -139,7 +139,7 @@ fn wanted(conn: &Connection, today: NaiveDate, tz: &str) -> rusqlite::Result<Vec
     // Planned items and performances.
     let mut st = conn.prepare(
         "SELECT id, day, kind, title, minutes, focus, notes, start_time FROM events
-         WHERE planned = 1 OR kind = 'performance' ORDER BY id",
+         WHERE planned = 1 OR kind = 'performing' ORDER BY id",
     )?;
     let rows = st.query_map([], |r| {
         Ok((
@@ -156,7 +156,7 @@ fn wanted(conn: &Connection, today: NaiveDate, tz: &str) -> rusqlite::Result<Vec
     for row in rows {
         let (id, day, kind, title, minutes, focus, notes, start) = row?;
         let Some(day) = parse_day(&day) else { continue };
-        let summary = if kind == "performance" {
+        let summary = if kind == "performing" {
             format!("Performance: {title}")
         } else {
             title
