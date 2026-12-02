@@ -15,7 +15,7 @@ You do not need to read the templates to write a theme. This file lists every to
 [data-ui="calendar-cell"][data-state~="today"] { outline: 2px solid var(--color-accent); }
 ```
 
-Some states are standard HTML or ARIA and are not copied into `data-state`; use them directly: `[open]` on dropdowns, date groups and the modal, `[aria-pressed="true"]` on segmented options, line types and timer focus buttons, `[aria-current]` on the current nav link and dropdown item (they also carry `data-state="current"`), `:disabled` on buttons, `[hidden]` on anything hidden.
+Some states are standard HTML or ARIA and are not copied into `data-state`; use them directly: `[open]` on dropdowns, nav folders, date groups and the modal, `[aria-pressed="true"]` on segmented options, line types and timer focus buttons, `[aria-current]` on the current nav link and dropdown item (they also carry `data-state="current"`), `:disabled` on buttons, `[hidden]` on anything hidden.
 
 ### Kinds
 
@@ -149,7 +149,7 @@ Keep it light: the app runs on a Raspberry Pi Zero. Prefer SVG and a single WOFF
 
 - Two-class structure rules win over one attribute selector. Scope your rules (`[data-theme="<name>"] [data-ui="..."]`) or match the structure's specificity. Board stickies in scripts and pitches get their blue from `.sk .sticky`; `[data-ui="sticky"][data-variant~="pitch"]` alone does not beat it.
 - The print page and the stage view use some shared tags too (`site`, `script-page`, `script-line`, `script-cue-label`, `link`). Exclude them, for example `[data-ui="script-page"]:not([data-variant~="print"])`, or your look leaks onto the printed script.
-- `rotate`, `transform`, `filter` or `contain` on the nav or `timer-slot` make that element the containing block of the timer panel (`position: fixed`), which then opens inside it. Decorate them without those properties.
+- `rotate`, `transform`, `filter` or `contain` on the nav, `nav-list` or `timer-slot` make that element the containing block of the timer panel (`position: fixed`), which then opens inside it. Decorate them without those properties.
 - `--sticky-rotate` also applies to the sticky being dragged (`[data-state~="dragging"]`); set it back to `0deg` there if you rotate stickies.
 - `--deco-*` images are inline replaced content at the SVG's own `width`/`height`; size them in the SVG file and place them on the pseudo-element (`display`, `margin`, `vertical-align`).
 - Segmented options, line types and timer focus buttons have only `aria-pressed`, no `data-state`.
@@ -162,7 +162,9 @@ Every `data-ui` tag in the app. A test (`tests/theming.rs`) fails if a template,
 
 "Where" names the pages; "owner layout" means every owner page, "guest layout" every guest, sign-in and setup page.
 
-### Regions (14)
+### Regions (24)
+
+The owner nav, top to bottom: `nav-list` holds Home and the shared pages (`nav-link`), a `nav-rule`, three `nav-folder`s (Stand-up, Sketch, Improv) with their pages, the `timer-slot` and Settings. On phones (700px and narrower) the nav itself is only the top bar (`nav-bar`: `nav-menu-button` and `timer-peek`); `nav-list` becomes a drawer over the page with a `nav-scrim` behind it and a `nav-drawer-head` holding `nav-close`.
 
 | Tag | Kind | What it is | Where | Variants | States |
 |---|---|---|---|---|---|
@@ -172,10 +174,20 @@ Every `data-ui` tag in the app. A test (`tests/theming.rs`) fails if a template,
 | `guest-bar-link` | region | A link in the guest bar. | cowriter comments, guest script, memorizer, tech view |  |  |
 | `guest-bar-title` | region | Bold first item in the guest bar. | cowriter comments, guest layout, guest pages, memorizer, tech view |  |  |
 | `main` | region | The main content area. | every page |  |  |
-| `mode-picker` | region | Stand-up / Sketch / Improv switch at the top of the nav (a dropdown). | owner layout |  | `[open]` |
-| `nav` | region | Left navigation (top bar on phones). | owner layout |  |  |
-| `nav-heading` | region | "Every mode" and "Writing timer" captions in the nav. | owner layout |  |  |
-| `nav-link` | region | A link in the nav. | owner layout | settings | current |
+| `nav` | region | Left navigation, sticky to the viewport (only the top bar on phones). | owner layout |  | open (phone drawer open) |
+| `nav-bar` | region | Phone top bar: Menu and the timer. Hidden on wider screens. | owner layout |  |  |
+| `nav-close` | region | "Close" link at the top of the phone drawer. | owner layout |  |  |
+| `nav-drawer-head` | region | Row holding `nav-close`. Hidden on wider screens. | owner layout |  |  |
+| `nav-folder` | region | A mode folder (`details`). Several can be open; the one holding the current page always is. | owner layout | standup, sketch, improv | current; `[open]` |
+| `nav-folder-body` | region | The folder's indented pages. | owner layout |  |  |
+| `nav-folder-label` | region | Folder name. | owner layout |  |  |
+| `nav-folder-toggle` | region | Clickable folder row (`summary`); its `::before` is the open/closed caret. | owner layout |  |  |
+| `nav-here` | region | "You are here" mark on the current folder (a yellow square in Minimal). | owner layout |  |  |
+| `nav-link` | region | A link in the nav. | owner layout | home, folder (a page in a folder), settings | current |
+| `nav-list` | region | Everything below the top bar: the side column, or the phone drawer. | owner layout |  |  |
+| `nav-menu-button` | region | "Menu" in the phone top bar (`aria-expanded`). | owner layout |  |  |
+| `nav-rule` | region | Hairline (`hr`) between the shared pages and the folders. | owner layout |  |  |
+| `nav-scrim` | region | Dimmed page behind the open phone drawer; tapping it closes the drawer. | owner layout |  |  |
 | `page-header` | region | The page title (`h1`). Gets the `--deco-page-header` slot. | every page | date |  |
 | `site` | region | The `<body>` of every page. | every page | owner, guest, print, stage, error |  |
 | `skip-link` | region | "Skip to content" link, shown on keyboard focus. | owner layout |  |  |
@@ -205,12 +217,12 @@ Every `data-ui` tag in the app. A test (`tests/theming.rs`) fails if a template,
 | `day-group-label` | shared | Date in a group row. | archive, questions, owner comments, ideas, tape |  |  |
 | `day-group-summary` | shared | The clickable row of a date group. | archive, questions, owner comments, ideas, tape |  |  |
 | `drop-placeholder` | shared | Dashed gap where a dragged sticky will land. | any page (core.js) |  |  |
-| `dropdown-caret` | shared | The arrow in a dropdown toggle. | owner layout, inspiration |  |  |
-| `dropdown-check` | shared | The tick next to the current dropdown item. | owner layout, inspiration |  |  |
-| `dropdown-item` | shared | A choice in a dropdown. | owner layout, script editor, inspiration |  | current |
-| `dropdown-label` | shared | Text in a dropdown toggle or item. | owner layout, inspiration |  |  |
-| `dropdown-menu` | shared | The opened list of a dropdown. | owner layout, script editor, inspiration |  |  |
-| `dropdown-toggle` | shared | The visible box of a dropdown (`summary`). | owner layout, inspiration |  |  |
+| `dropdown-caret` | shared | The arrow in a dropdown toggle. | inspiration |  |  |
+| `dropdown-check` | shared | The tick next to the current dropdown item. | inspiration |  |  |
+| `dropdown-item` | shared | A choice in a dropdown. | script editor, inspiration |  | current |
+| `dropdown-label` | shared | Text in a dropdown toggle or item. | inspiration |  |  |
+| `dropdown-menu` | shared | The opened list of a dropdown. | script editor, inspiration |  |  |
+| `dropdown-toggle` | shared | The visible box of a dropdown (`summary`). | inspiration |  |  |
 | `empty-state` | shared | "Nothing here yet" text. Gets the `--deco-empty` slot. | sets, owner layout (timer.js), archive, calendar, owner comments, guest home, guest codes, portfolio, questions, settings, tech view, tape, tape view |  |  |
 | `field` | shared | Text input, textarea or select. | comments, any page (core.js), memorizer, pitches, sets, tape view, archive, long code, setup, sign-in, calendar, routine, cowriter comments, Google settings, guest codes, games, warm-ups, questions, manage questions, random words, scripts, settings, shows, ideas, sticky modal, tape | search, date, shorthand, slot |  |
 | `field-label` | shared | A `<label>` that names or wraps a field. | any page (core.js), sets, calendar, routine, guest codes, games, warm-ups |  |  |
@@ -273,7 +285,7 @@ Every `data-ui` tag in the app. A test (`tests/theming.rs`) fails if a template,
 | `strong` | shared | Emphasised words in prose. | long code, Google settings |  |  |
 | `tag` | shared | Small label chip. | memorizer, questions, manage questions | observation, idea, log, builtin, yours, new |  |
 
-### Unique elements (151)
+### Unique elements (153)
 
 | Tag | Kind | What it is | Where | Variants | States |
 |---|---|---|---|---|---|
@@ -409,11 +421,13 @@ Every `data-ui` tag in the app. A test (`tests/theming.rs`) fails if a template,
 | `timer-button` | unique | Timer in the nav (opens the panel). | owner layout (timer.js) |  |  |
 | `timer-clock` | unique | Big clock in the panel. | owner layout (timer.js) |  | goal |
 | `timer-controls` | unique | Top half of the panel. | owner layout (timer.js) |  |  |
+| `timer-counts` | unique | "Counts as Stand-up" under the nav timer: the focus the time goes to. | owner layout (timer.js) |  |  |
 | `timer-goal` | unique | "of 30:00". | owner layout (timer.js) |  |  |
 | `timer-head` | unique | "Today" row with Close. | owner layout (timer.js) |  |  |
 | `timer-log` | unique | Today's sessions. | owner layout (timer.js) |  |  |
 | `timer-log-heading` | unique | Its heading. | owner layout (timer.js) |  |  |
 | `timer-panel` | unique | Timer popover (bottom sheet on phones). | owner layout (timer.js) |  |  |
+| `timer-peek` | unique | Time in the phone top bar; opens the panel. Hidden on wider screens. | owner layout |  | running, goal |
 | `timer-readout` | unique | Time in the nav button. | owner layout (timer.js) |  | goal |
 | `timer-time` | unique | The running time. | owner layout (timer.js) |  |  |
 | `week-chart` | unique | Last 7 days chart. | home |  |  |

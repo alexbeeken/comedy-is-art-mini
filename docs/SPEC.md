@@ -43,7 +43,7 @@ src/main.rs                        CLI (serve | reset-code), startup
 src/app.rs                         AppState, router assembly, middleware
 src/core/                          db, time, auth extractors, page, activity, limits, error, testing
 src/features/<feature>/mod.rs      pub fn router() -> Router<AppState>
-templates/base.html                layout: nav, mode picker, timer slot
+templates/base.html                layout: nav (shared pages, mode folders, timer), phone drawer
 templates/<feature>/*.html
 static/css/base.css                shared structure; colours, fonts and shapes come from theme tokens
 themes/<name>/                     theme packages: theme.json, theme.css, assets/ (docs/THEMING.md)
@@ -80,16 +80,26 @@ Feature modules: `auth, settings, home, questions, tape, calendar, google, timer
 
 ## 5. Front-end conventions
 
-`templates/base.html` gives every owner page: left nav, mode picker where the site title was, timer slot at the bottom of the nav, a `content` block, and `head`/`scripts` blocks for feature CSS/JS. Guest pages use `templates/guest_base.html`: a slim top bar, no nav.
+`templates/base.html` gives every owner page: the left nav (below), a `content` block, and `head`/`scripts` blocks for feature CSS/JS. Guest pages use `templates/guest_base.html`: a slim top bar, no nav.
 
 Every page template takes a `page: Page` (`core::page`) carrying the mode and the active nav item.
 
-**Modes.** `standup | sketch | improv`. The picker switches mode and remembers it in the `cia_mode` cookie. Mode nav:
+**Nav.** One fixed list, the same on every owner page, sticky to the viewport:
 
-- Stand-up: Ideas `/standup/ideas`, Board `/standup/board`, Sets `/standup/sets`, Archive `/standup/archive`
-- Sketch: Pitches `/sketch/pitches`, Scripts `/sketch/scripts`, Shows `/sketch/shows`, Portfolio `/sketch/portfolio`, Guest codes `/sketch/guests`, Archive `/sketch/archive`
-- Improv: Games `/improv/games`, Warm-ups `/improv/warmups`, Suggestions `/improv/suggestions`
-- Every mode: Home `/`, Inspiration `/inspiration`, Tape `/tape`, Calendar `/calendar`. Settings `/settings` is a small link under the timer.
+1. Home `/` (emphasised), Inspiration `/inspiration`, Calendar `/calendar`, Tape `/tape`
+2. a hairline
+3. three folders, each a `<details>` that opens and closes on click (several can be open), its pages indented under it:
+   - Stand-up: Ideas `/standup/ideas`, Board `/standup/board`, Sets `/standup/sets`, Archive `/standup/archive`
+   - Sketch: Pitches `/sketch/pitches`, Scripts `/sketch/scripts`, Shows `/sketch/shows`, Portfolio `/sketch/portfolio`, Guest codes `/sketch/guests`, Archive `/sketch/archive`
+   - Improv: Games `/improv/games`, Warm-ups `/improv/warmups`, Suggestions `/improv/suggestions`
+4. the writing timer, pinned to the bottom, with "Counts as <focus>" under it
+5. Settings `/settings`, small
+
+The folder holding the current page is always rendered open and carries a "you are here" mark; the current link has `aria-current="page"`. Other folders open as this browser left them: `static/js/nav.js` writes the open folders to the `cia_nav` cookie (`standup.improv`, or `none`) whenever one is toggled, and the server renders them `open`. With no `cia_nav` yet, the current mode's folder is open.
+
+On phones (700px and narrower) the nav is a slim top bar with **Menu** and the timer's time (which opens the timer panel). Menu opens the same list as a drawer from the left over a dimmed page; it closes with its Close link, Escape (after an open timer panel) or a tap outside, moves focus into the drawer and back to Menu, makes the page behind inert and stops it scrolling. Without JS, Menu and Close are plain `#nav-list` / `#main` links and the drawer opens on `:target`.
+
+**Modes.** `standup | sketch | improv`. There is no mode switch. The current mode (the timer's default focus, the Notebook theme's doodle) is the mode of the last mode page visited: any successful HTML `GET` under `/standup`, `/sketch` or `/improv` stores it in the `cia_mode` cookie (middleware `core::page::remember_mode`); shared pages leave it alone. Default `standup`. `/mode/{mode}` still works for old bookmarks: it sets the cookie and opens the mode's first page.
 
 **Theming.** Every element carries `data-ui` and `data-ui-kind` (and `data-state` / `data-variant` where they apply) from the registry in [`docs/THEMING.md`](THEMING.md); scripts tag what they create with `CIA.ui()`. One theme (`settings.theme`, default `minimal`) is active for the whole install.
 

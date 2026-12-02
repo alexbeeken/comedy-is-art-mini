@@ -147,6 +147,7 @@ pub fn router(state: AppState) -> Router {
         r = r.route("/dev/signin", get(dev_signin));
     }
     r.fallback(fallback)
+        .layer(middleware::from_fn(page::remember_mode))
         .layer(middleware::from_fn_with_state(state.clone(), setup_gate))
         .layer(middleware::from_fn_with_state(state.clone(), csrf))
         .layer(middleware::from_fn(security_headers))

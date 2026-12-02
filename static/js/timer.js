@@ -40,7 +40,11 @@
   mini.append(ui(el('span', 'mt', '00:00'), 'timer-time', 'unique'), ' ', miniGoal);
   var miniTrack = ui(el('div', 'track'), 'progress-track', 'shared'), miniFill = ui(el('i'), 'progress-fill', 'shared');
   miniTrack.append(miniFill);
-  btn.append(mini, miniTrack);
+  var counts = ui(el('span', 'tcounts'), 'timer-counts', 'unique');
+  btn.append(mini, miniTrack, counts);
+  /* phones: the time in the top bar opens the panel too (templates/base.html) */
+  var peek = document.getElementById('timer-peek');
+  if (peek) { peek.hidden = false; }
 
   var panel = ui(el('div', 'tpanel'), 'timer-panel', 'unique');
   panel.id = 'timer-panel';
@@ -138,6 +142,12 @@
     Array.prototype.forEach.call(focusBox.children, function (b) {
       b.setAttribute('aria-pressed', String(b.dataset.f === active));
     });
+    counts.textContent = active === 'none' ? 'No focus' : 'Counts as ' + NAMES[active];
+    if (peek) {
+      peek.textContent = fmt(t);
+      CIA.state(peek, 'goal', reached);
+      CIA.state(peek, 'running', !!st.running);
+    }
     go.textContent = st.running ? 'Stop' : 'Start';
     state.textContent = st.running
       ? 'Running · ' + NAMES[st.running.focus] + ' since ' + hhmm(st.running.start)
@@ -205,11 +215,13 @@
     (opener && opener.focus ? opener : btn).focus();
   }
 
-  btn.addEventListener('click', function () { if (panel.hidden) { openPanel(); } else { closePanel(); } });
+  function togglePanel() { if (panel.hidden) { openPanel(); } else { closePanel(); } }
+  btn.addEventListener('click', togglePanel);
+  if (peek) { peek.addEventListener('click', togglePanel); }
   close.addEventListener('click', closePanel);
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !panel.hidden) { closePanel(); } });
   document.addEventListener('click', function (e) {
-    if (!panel.hidden && !slot.contains(e.target)) { panel.hidden = true; btn.setAttribute('aria-expanded', 'false'); }
+    if (!panel.hidden && !slot.contains(e.target) && !(peek && peek.contains(e.target))) { panel.hidden = true; btn.setAttribute('aria-expanded', 'false'); }
   });
   /* deferred so the click that asked for it is not also counted as an outside click */
   document.addEventListener('cia:timer-open', function () { setTimeout(openPanel, 0); });

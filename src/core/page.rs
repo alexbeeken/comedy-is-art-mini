@@ -1,6 +1,11 @@
 //! What every page template gets: `page: Page`, the mode, the active nav item, the
 //! title and the daily goal, plus static asset URLs and rendering helpers.
 //!
+//! The owner nav is one list: Home and the shared pages, then a folder per mode. The
+//! "current mode" (timer focus, the mode doodle) is the mode of the last mode page
+//! visited: [`remember_mode`] stores it in `cia_mode`. Which folders are open is kept by
+//! `static/js/nav.js` in `cia_nav`, so the server renders them open.
+//!
 //! Handler pattern:
 //!
 //! ```ignore
@@ -10,9 +15,10 @@
 //! ```
 
 use askama::Template;
-use axum::extract::{FromRequestParts, Path};
+use axum::extract::{FromRequestParts, Path, Request};
 use axum::http::request::Parts;
-use axum::http::{header, StatusCode};
+use axum::http::{header, HeaderValue, Method, StatusCode};
+use axum::middleware::Next;
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum_extra::extract::cookie::CookieJar;
 use rust_embed::Embed;
@@ -23,6 +29,8 @@ use crate::core::error::{PageError, PageResult};
 use crate::core::theme::ActiveTheme;
 
 pub const MODE_COOKIE: &str = "cia_mode";
+/// Open nav folders, e.g. `standup.improv` (written by `static/js/nav.js`).
+pub const NAV_COOKIE: &str = "cia_nav";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Mode {
@@ -64,7 +72,7 @@ impl Mode {
         })
     }
 
-    /// The mode's own nav items, in order. The first one is where the picker goes.
+    /// The mode's own nav items, in order. The first one is where `/mode/{m}` goes.
     pub fn nav(self) -> &'static [NavItem] {
         match self {
             Mode::Standup => STANDUP_NAV,
@@ -103,12 +111,12 @@ pub const IMPROV_NAV: &[NavItem] = &[
     item("/improv/warmups", "Warm-ups"),
     item("/improv/suggestions", "Suggestions"),
 ];
-/// Shown in every mode.
+/// Above the folders, Home first.
 pub const SHARED_NAV: &[NavItem] = &[
     item("/", "Home"),
     item("/inspiration", "Inspiration"),
-    item("/tape", "Tape"),
     item("/calendar", "Calendar"),
+    item("/tape", "Tape"),
 ];
 pub const SETTINGS_HREF: &str = "/settings";
 
@@ -134,6 +142,19 @@ pub struct Page {
     pub goal_minutes: u32,
     /// The install's active theme (`data-theme` and `/theme/theme.css`).
     pub theme: ActiveTheme,
+    /// Folders this browser left open (`cia_nav`); `None` if it never chose.
+    pub open_folders: Option<Vec<Mode>>,
+}
+
+/// A mode's folder in the nav.
+#[derive(Clone, Debug)]
+pub struct Folder {
+    pub mode: Mode,
+    pub items: &'static [NavItem],
+    /// Rendered `<details open>`.
+    pub open: bool,
+    /// Holds the current page.
+    pub current: bool,
 }
 
 impl Page {
@@ -145,6 +166,7 @@ impl Page {
             title: String::new(),
             goal_minutes: 30,
             theme: ActiveTheme::default(),
+            open_folders: None,
         }
     }
 
@@ -161,7 +183,8 @@ impl Page {
     }
 
     /// Sets the active nav item (its href) and the page title. A path under
-    /// `/standup`, `/sketch` or `/improv` also switches the shown mode to match.
+    /// `/standup`, `/sketch` or `/improv` also switches the mode to match (and
+    /// [`remember_mode`] keeps it for the next page).
     pub fn at(mut self, active: &'static str, title: impl Into<String>) -> Page {
         self.active = active;
         self.title = title.into();
@@ -171,12 +194,27 @@ impl Page {
         self
     }
 
-    pub fn modes(&self) -> [Mode; 3] {
+    /// The three mode folders. The one holding the current page is always open; the
+    /// others as this browser left them, or only the current mode's if it never chose.
+    pub fn folders(&self) -> Vec<Folder> {
+        let here = Mode::for_path(self.active);
         Mode::ALL
-    }
-
-    pub fn mode_nav(&self) -> &'static [NavItem] {
-        self.mode.nav()
+            .into_iter()
+            .map(|m| {
+                let current = here == Some(m);
+                let open = current
+                    || match &self.open_folders {
+                        Some(list) => list.contains(&m),
+                        None => m == self.mode,
+                    };
+                Folder {
+                    mode: m,
+                    items: m.nav(),
+                    open,
+                    current,
+                }
+            })
+            .collect()
     }
 
     pub fn shared_nav(&self) -> &'static [NavItem] {
@@ -214,12 +252,16 @@ impl FromRequestParts<AppState> for Page {
             .ok()
         });
         let goal_minutes = goal.and_then(|g| g.parse().ok()).unwrap_or(30);
+        let open_folders = jar
+            .get(NAV_COOKIE)
+            .map(|c| c.value().split('.').filter_map(Mode::parse).collect());
         Ok(Page {
             mode,
             active: "",
             title: String::new(),
             goal_minutes,
             theme: state.theme.get(),
+            open_folders,
         })
     }
 }
@@ -279,22 +321,51 @@ pub(crate) async fn serve_static(Path(path): Path<String>) -> Response {
         .into_response()
 }
 
-// ------------------------------------------------------------------ mode picker
+// ------------------------------------------------------------------ current mode
 
-/// `GET /mode/{mode}`: remembers the mode in `cia_mode` and opens its first page.
+fn mode_cookie(mode: Mode) -> String {
+    format!(
+        "{MODE_COOKIE}={}; Path=/; Max-Age=157680000; SameSite=Lax",
+        mode.as_str()
+    )
+}
+
+/// `GET /mode/{mode}` (old bookmarks of the removed mode picker): makes it the current
+/// mode and opens its first page.
 pub(crate) async fn switch_mode(_: Owner, Path(mode): Path<String>) -> Response {
     let Some(mode) = Mode::parse(&mode) else {
         return PageError::not_found().into_response();
     };
-    let cookie = format!(
-        "{MODE_COOKIE}={}; Path=/; Max-Age=157680000; SameSite=Lax",
-        mode.as_str()
-    );
     (
-        [(header::SET_COOKIE, cookie)],
+        [(header::SET_COOKIE, mode_cookie(mode))],
         Redirect::to(mode.nav()[0].href),
     )
         .into_response()
+}
+
+/// Middleware: a successful HTML `GET` under `/standup`, `/sketch` or `/improv` makes
+/// that mode the current one (`cia_mode`). Shared pages leave it alone.
+pub(crate) async fn remember_mode(req: Request, next: Next) -> Response {
+    let mode = Mode::for_path(req.uri().path())
+        .filter(|_| req.method() == Method::GET)
+        .filter(|m| {
+            let jar = CookieJar::from_headers(req.headers());
+            jar.get(MODE_COOKIE).and_then(|c| Mode::parse(c.value())) != Some(*m)
+        });
+    let mut res = next.run(req).await;
+    if let Some(m) = mode {
+        let html = res
+            .headers()
+            .get(header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|v| v.starts_with("text/html"));
+        if res.status().is_success() && html {
+            if let Ok(v) = HeaderValue::from_str(&mode_cookie(m)) {
+                res.headers_mut().append(header::SET_COOKIE, v);
+            }
+        }
+    }
+    res
 }
 
 // ------------------------------------------------------------------ stubs
