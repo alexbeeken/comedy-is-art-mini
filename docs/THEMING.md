@@ -21,7 +21,7 @@ Some states are standard HTML or ARIA and are not copied into `data-state`; use 
 
 - **region**: an area of the layout that appears once per page, and its parts (`nav`, `nav-link`, `main`, `page-header`, `guest-bar` ...).
 - **shared**: a component reused across pages (`button`, `field`, `sticky`, `board`, `day-group`, `modal`, `script-page` ...).
-- **unique**: something only one feature has (`cut-word`, `memorizer-pyramid`, `calendar-cell`, `stage-clock`, `cue-chip` ...).
+- **unique**: something only one feature has (`cut-word`, `memorizer-pyramid`, `calendar-cell`, `stage-joke`, `cue-chip` ...).
 - `layout` (kind shared) marks purely structural wrappers. Themes normally leave it alone.
 
 ### The active theme and how it is served
@@ -369,21 +369,15 @@ Every `data-ui` tag in the app. A test (`tests/theming.rs`) fails if a template,
 | `setup-steps` | unique | Google setup steps. | Google settings |  |  |
 | `show` | unique | A show. | shows |  |  |
 | `show-title` | unique | Show name. | shows |  |  |
-| `stage-bar` | unique | Exit / Back / Reset bar. | stage view |  |  |
 | `stage-body` | unique | Scrolling joke list area. | stage view |  |  |
-| `stage-button` | unique | A stage bar button. | stage view |  | armed |
-| `stage-clock` | unique | Time on stage. | stage view |  | warn, over |
-| `stage-count` | unique | "n of m". | stage view |  |  |
-| `stage-done` | unique | End of set panel. | stage view |  |  |
-| `stage-done-title` | unique | "That's the set." | stage view |  |  |
-| `stage-header` | unique | Clock bar. | stage view |  |  |
-| `stage-hint` | unique | "Tap to start the clock." | stage view |  |  |
-| `stage-joke` | unique | A joke shorthand. | stage view |  | upcoming, current, past, gone |
+| `stage-exit` | unique | "Exit" link back to Sets. | stage view |  |  |
+| `stage-header` | unique | Set name and Exit bar. | stage view |  |  |
+| `stage-hint` | unique | "This set has no jokes yet." | stage view |  |  |
+| `stage-joke` | unique | A joke shorthand. | stage view |  |  |
 | `stage-joke-number` | unique | Its number. | stage view |  |  |
 | `stage-joke-text` | unique | Its text. | stage view |  |  |
 | `stage-list` | unique | The jokes. | stage view |  |  |
-| `stage-log-link` | unique | "Log this performance". | stage view |  |  |
-| `stage-took` | unique | Time on stage at the end. | stage view |  |  |
+| `stage-name` | unique | The set name. | stage view |  |  |
 | `stat` | unique | One statistic. | home |  |  |
 | `stat-label` | unique | Its name. | home |  |  |
 | `stat-value` | unique | Its value. | home |  |  |

@@ -85,41 +85,6 @@
     return input;
   }
 
-  function slotBox(set) {
-    var wrap = ui(el('label', 'set-slot', 'Slot length '), 'field-label', 'shared');
-    var input = ui(el('input', 'field'), 'field', 'shared', 'slot');
-    input.type = 'text';
-    input.size = 6;
-    input.placeholder = 'M:SS';
-    input.value = set.slot || '';
-    var last = input.value;
-    function parse(v) {
-      v = v.trim();
-      if (!v) { return null; }
-      var m = /^(\d+):([0-5]\d)$/.exec(v);
-      if (m) { return Number(m[1]) * 60 + Number(m[2]); }
-      if (/^\d+(\.\d+)?$/.test(v)) { return Math.round(Number(v) * 60); }
-      return NaN;
-    }
-    function commit() {
-      if (input.value.trim() === last) { return; }
-      var secs = parse(input.value);
-      if (secs !== null && isNaN(secs)) { fail(new Error('Slot length looks like 5:00 or 5 (minutes).')); input.value = last; return; }
-      CIA.api('PUT', '/api/sets/' + set.id + '/slot', { seconds: secs }).then(function (r) {
-        last = r.slot || '';
-        input.value = last;
-        set.slot = r.slot;
-        set.slot_seconds = r.slot_seconds;
-      }, function (e) { fail(e); input.value = last; });
-    }
-    input.addEventListener('blur', commit);
-    input.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter') { e.preventDefault(); commit(); input.blur(); }
-    });
-    wrap.appendChild(input);
-    return wrap;
-  }
-
   function itemRow(set, j, idx) {
     var li = ui(el('li', 'set-item'), 'set-item', 'unique');
     li.draggable = true;
@@ -190,7 +155,6 @@
       });
     });
     head.appendChild(rename);
-    head.appendChild(slotBox(set));
     var stage = ui(el('a', 'btn primary', 'Stage view'), 'button', 'shared', 'primary');
     stage.href = '/standup/sets/' + set.id + '/stage';
     head.appendChild(stage);
