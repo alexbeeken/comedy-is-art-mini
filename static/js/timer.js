@@ -160,6 +160,8 @@
       beeped = false;
     }
     if (st.running && !panel.hidden) { paintSessions(); }
+    /* other parts of the page (the Home checklist) follow the timer through this */
+    document.dispatchEvent(new CustomEvent('cia:timer-state', { detail: { seconds: t, goal: st.goal, running: !!st.running, loaded: loaded } }));
   }
 
   /* ------------------------------------------------------------ server */
@@ -227,8 +229,15 @@
   document.addEventListener('cia:timer-open', function () { setTimeout(openPanel, 0); });
   document.addEventListener('visibilitychange', function () { if (!document.hidden) { sync(); } });
 
-  go.addEventListener('click', function () {
-    if (st.running) { call('POST', '/api/timer/stop'); } else { call('POST', '/api/timer/start', { focus: sel }); }
+  function toggle() {
+    if (st.running) { return call('POST', '/api/timer/stop'); }
+    return call('POST', '/api/timer/start', { focus: sel });
+  }
+  go.addEventListener('click', toggle);
+  /* a button elsewhere (Home's "Start timer") starts or stops it and shows the panel */
+  document.addEventListener('cia:timer-toggle', function () {
+    setTimeout(openPanel, 0);
+    toggle();
   });
   focusBox.addEventListener('click', function (e) {
     var b = e.target.closest('button');
