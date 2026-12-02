@@ -2,7 +2,9 @@
 #note-add { margin: 12px 0; }
 .sk .sticky[data-variant~="script"] { padding-top: 14px; }
 .sk .s-title { overflow-wrap: anywhere; }
-.sk .s-excerpt { font-size: 0.78rem; color: var(--color-sticky-meta); overflow-wrap: anywhere; }
+/* idea cards keep one size: two lines of title, two of excerpt, each cut with an ellipsis */
+.sk .sticky[data-variant~="pitch"] > .s-title { -webkit-line-clamp: 2; line-clamp: 2; min-height: 2.6em; }
+.sk .s-excerpt { font-size: 0.78rem; color: var(--color-sticky-meta); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; min-height: 2.6em; }
 .s-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 0.75rem; }
 .s-actions .btn { font-size: 0.72rem; padding: 2px 8px; }
 .s-port { display: inline-flex; gap: 4px; align-items: center; cursor: pointer; }
