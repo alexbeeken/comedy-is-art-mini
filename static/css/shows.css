@@ -24,3 +24,28 @@
 
 .sk .lact { display: flex; gap: 10px; justify-content: flex-end; }
 .sk .show form[hidden] { display: none; }
+
+/* phone: the run sheet's Up/Down/Remove move under the title */
+@media (max-width: 700px) {
+  .sk .run > div { grid-template-columns: 2em minmax(0, 1fr) auto; }
+  .sk .run .tot > :last-child { display: none; }
+  .sk .run .lact { grid-column: 2 / -1; justify-content: flex-start; flex-wrap: wrap; }
+}
+
+/* phone, or any touch screen: a smaller page with less indent, and the Previous/Next bar
+   fixed to the bottom so it stays in reach however long the page is. */
+@media (max-width: 700px), (pointer: coarse) {
+  .tech { gap: 8px; }
+  .tech .desk .page { font-size: 1rem; line-height: 1.4; gap: 0.9em; padding: 14px 12px; }
+  .tech .desk .page p { margin: 0; }
+  .tech .desk .page .speech { margin-left: 6%; width: auto; }
+  .tech .desk .page .who { margin-left: 18%; }
+  .tech .desk .page .paren { margin-left: 10%; }
+  .tech .ctl { position: sticky; bottom: 0; z-index: 10; order: 9; margin: 0 -12px; padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); gap: 8px; flex-wrap: nowrap; align-items: center; background-color: var(--color-surface); border-top: var(--border-width) var(--border-style) var(--color-ink); box-shadow: var(--shadow-sheet); }
+  .tech .ctl .btn { flex: 1 1 0; white-space: nowrap; min-height: 48px; }
+  .tech .ctl .meta { flex: 0 1 auto; font-size: 0.75rem; text-align: center; }
+}
+@media (max-height: 520px) {
+  .tech .ctl { padding-top: 4px; padding-bottom: calc(4px + env(safe-area-inset-bottom)); }
+  .tech .ctl .btn { min-height: 40px; }
+}

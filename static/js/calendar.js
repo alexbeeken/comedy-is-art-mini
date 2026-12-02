@@ -92,6 +92,8 @@
       window.history.replaceState(null, '', url);
       document.querySelectorAll('.logform form[data-id="0"] [name="day"]').forEach(function (i) { i.value = day; });
       syncPlanned();
+      /* on a phone the list sits below the whole grid: bring it into view */
+      if (window.matchMedia('(max-width: 700px)').matches) { box.scrollIntoView({ block: 'start' }); }
     }).catch(function () { window.location.href = cell.querySelector('a.num').href; });
   });
 

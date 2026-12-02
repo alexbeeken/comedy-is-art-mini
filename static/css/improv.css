@@ -28,3 +28,7 @@
   .sugg-row { flex-wrap: wrap; }
   .countdown { gap: 8px; }
 }
+
+@media (max-width: 700px), (pointer: coarse) {
+  .countdown select { font-size: 16px; min-height: 44px; }
+}

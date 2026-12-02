@@ -133,8 +133,14 @@
       prev.disabled = cur === 0;
       next.disabled = cur === pages.length - 1;
     };
-    prev.addEventListener('click', function () { showPage(cur - 1); });
-    next.addEventListener('click', function () { showPage(cur + 1); });
+    /* on a phone the buttons sit in a bar fixed to the bottom: a new page starts at its top */
+    var phone = window.matchMedia('(max-width: 700px), (pointer: coarse)');
+    function turn(i) {
+      showPage(i);
+      if (phone.matches) { window.scrollTo(0, 0); }
+    }
+    prev.addEventListener('click', function () { turn(cur - 1); });
+    next.addEventListener('click', function () { turn(cur + 1); });
     document.addEventListener('keydown', function (e) {
       if (e.altKey || e.ctrlKey || e.metaKey) { return; }
       if (e.key === 'ArrowLeft') { showPage(cur - 1); } else if (e.key === 'ArrowRight') { showPage(cur + 1); }

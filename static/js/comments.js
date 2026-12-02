@@ -139,9 +139,28 @@
     return pre.toString().length;
   }
 
+  /* On touch screens tapping the button can clear the selection before the click lands
+     (the control is a bar fixed to the bottom of the screen), so the last selection made
+     inside the script is remembered. */
+  var lastRange = null, lostAt = 0;
+  document.addEventListener('selectionchange', function () {
+    var s = window.getSelection();
+    if (s.rangeCount && !s.isCollapsed && page.contains(s.anchorNode) && page.contains(s.focusNode)) {
+      lastRange = s.getRangeAt(0).cloneRange();
+      lostAt = 0;
+    } else if (lastRange && !lostAt) {
+      lostAt = Date.now();
+    }
+  });
+
   $('cw-add').addEventListener('pointerdown', function (e) { e.preventDefault(); });
   $('cw-add').addEventListener('click', function () {
     var sel = window.getSelection();
+    var live = sel.rangeCount && !sel.isCollapsed && page.contains(sel.anchorNode) && page.contains(sel.focusNode);
+    if (!live && lastRange && !lastRange.collapsed && (!lostAt || Date.now() - lostAt < 2000) && page.contains(lastRange.commonAncestorContainer)) {
+      sel.removeAllRanges();
+      sel.addRange(lastRange);
+    }
     if (!sel.rangeCount || sel.isCollapsed || !page.contains(sel.anchorNode) || !page.contains(sel.focusNode)) {
       msg.textContent = 'Select some text in the script first.';
       return;
@@ -154,6 +173,7 @@
     var c = { id: nextId(), script_id: scriptId, quote: quote, start: start, end: end, text: '' };
     state.comments.push(c);
     sel.removeAllRanges();
+    lastRange = null;
     highlight(c);
     msg.textContent = '';
     save();

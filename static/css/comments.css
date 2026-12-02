@@ -3,3 +3,21 @@
 #cw-root { display: flex; flex-direction: column; gap: 16px; }
 #cw-confirm .btn { font-weight: 400; }
 .page mark { cursor: default; }
+
+.cw-actions { display: flex; flex-direction: column; gap: 10px; }
+
+/* phone: the add-comment control is a bar fixed to the bottom of the screen while the
+   script is on screen, so it is in reach wherever the text is selected. The comments
+   column dissolves into the grid so the bar's scroll range is the whole script. */
+@media (max-width: 700px) {
+  .cwgrid { padding-bottom: 76px; }
+  .cwgrid > div:last-child { display: contents; }
+  .cw-actions { position: sticky; bottom: 0; z-index: 10; flex-direction: column-reverse; gap: 4px; margin: 0 -12px; padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); background-color: var(--color-surface); border-top: var(--border-width) var(--border-style) var(--color-ink); box-shadow: var(--shadow-sheet); }
+  .cw-actions .meta:empty { display: none; }
+  .cw-actions .ctl .btn { width: 100%; min-height: 48px; }
+  .cw-actions .ctl { display: block; }
+}
+/* a tablet or a phone held sideways keeps two columns: the comments column stays on screen */
+@media (min-width: 701px) and (pointer: coarse) {
+  .cwgrid > div:last-child { position: sticky; top: 0; align-self: start; max-height: 100vh; max-height: 100dvh; overflow-y: auto; }
+}

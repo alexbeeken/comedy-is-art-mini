@@ -32,3 +32,7 @@
   white-space: nowrap;
 }
 @media (max-width: 600px) { .page { font-size: 0.8rem; } }
+
+@media (max-width: 700px), (pointer: coarse) {
+  .page .cue b { font-size: 0.75rem; }
+}

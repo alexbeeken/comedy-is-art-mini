@@ -246,6 +246,7 @@ struct ModalTpl {
     words: usize,
     max: usize,
     plain: bool,
+    tightened: bool,
 }
 
 async fn modal(_: Owner, State(state): State<AppState>, Path(id): Path<i64>) -> Response {
@@ -260,6 +261,7 @@ async fn modal(_: Owner, State(state): State<AppState>, Path(id): Path<i64>) -> 
         words: words(&row.text),
         max: col_max(&row.col),
         plain: row.col == "observation",
+        tightened: row.col == "tightened",
         text: row.text,
     };
     match tpl.render() {

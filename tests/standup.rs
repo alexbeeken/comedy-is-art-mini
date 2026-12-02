@@ -191,6 +191,13 @@ async fn archive_hides_everywhere() {
     );
 }
 
+/// The ideas form has a visible Add button beside the entry box.
+fn ideas_has_add_button(html: &str) -> bool {
+    html.contains("id=\"idea-form\"")
+        && html.contains("type=\"submit\"")
+        && html.contains(">Add</button>")
+}
+
 #[tokio::test]
 async fn pages_and_modal_render() {
     let app = TestApp::new();
@@ -213,6 +220,12 @@ async fn pages_and_modal_render() {
     assert!(old.contains("Mugs") && !old.contains("Mugs <b>"));
     let m = c.get(&format!("/standup/stickies/{joke}/modal")).await;
     assert!(m.body.contains("cut-words"));
+    // a joke that is not Tightened yet offers the move; one that is does not
+    assert!(m.body.contains("Close and move to Tightened"));
+    assert!(ideas_has_add_button(&body));
+    assert_eq!(mv(&c, joke, "tightened", None).await, 200);
+    let m = c.get(&format!("/standup/stickies/{joke}/modal")).await;
+    assert!(m.body.contains("cut-words") && !m.body.contains("Close and move to Tightened"));
     let m = c.get(&format!("/standup/stickies/{obs}/modal")).await;
     assert!(m.body.contains("plain-text"));
     assert_eq!(c.get("/standup/stickies/9999/modal").await.status, 404);
