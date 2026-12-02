@@ -30,15 +30,12 @@ pub fn router() -> Router<AppState> {
         .route("/api/sets/{id}/items", post(add_item))
         .route("/api/sets/{id}/items/{sticky_id}", delete(remove_item))
         .route("/api/sets/{id}/order", put(reorder))
-        .route("/api/sets/{id}/slot", put(set_slot))
         .route("/api/sets/stickies/{id}/shorthand", put(set_shorthand))
         .route("/standup/sets/{id}/stage", get(stage_page))
 }
 
 /// Longest shorthand, in characters.
 const SHORTHAND: usize = 40;
-const SLOT_MIN: i64 = 30;
-const SLOT_MAX: i64 = 14400;
 
 #[derive(Template)]
 #[template(path = "sets/sets.html")]
@@ -104,17 +101,12 @@ fn items(conn: &Connection, set_id: i64) -> rusqlite::Result<Vec<Value>> {
 }
 
 fn set_json(conn: &Connection, id: i64, name: &str) -> rusqlite::Result<Value> {
-    let slot: Option<i64> =
-        conn.query_row("SELECT slot_seconds FROM sets WHERE id = ?1", [id], |r| {
-            r.get(0)
-        })?;
     let items = items(conn, id)?;
     let total_words: i64 = items.iter().map(|i| i["words"].as_i64().unwrap_or(0)).sum();
     let total_seconds = seconds(total_words);
     Ok(json!({
         "id": id, "name": name, "items": items,
         "words": total_words, "seconds": total_seconds, "time": clock(total_seconds),
-        "slot_seconds": slot, "slot": slot.map(clock),
     }))
 }
 
@@ -313,7 +305,7 @@ async fn reorder(
     })
 }
 
-// ------------------------------------------------------------------ shorthand and slot
+// ------------------------------------------------------------------ shorthand
 
 #[derive(Deserialize)]
 struct ShorthandBody {
@@ -346,81 +338,42 @@ async fn set_shorthand(
     })
 }
 
-#[derive(Deserialize)]
-struct SlotBody {
-    seconds: Option<i64>,
-}
-
-/// Sets or clears (`null`) a set's slot length in seconds.
-async fn set_slot(
-    _: Owner,
-    State(state): State<AppState>,
-    Path(id): Path<i64>,
-    Json(b): Json<SlotBody>,
-) -> ApiResult<Json<Value>> {
-    if let Some(s) = b.seconds {
-        if !(SLOT_MIN..=SLOT_MAX).contains(&s) {
-            return Err(ApiError::invalid(
-                "The slot must be between 0:30 and 240 minutes.",
-            ));
-        }
-    }
-    state.db.with(|conn| {
-        let name = set_name(conn, id)?;
-        conn.execute(
-            "UPDATE sets SET slot_seconds = ?1 WHERE id = ?2",
-            params![b.seconds, id],
-        )?;
-        Ok(Json(set_json(conn, id, &name)?))
-    })
-}
-
 // ------------------------------------------------------------------ stage view
 
 #[derive(Template)]
 #[template(path = "sets/stage.html")]
 struct StageTpl {
     name: String,
-    data: String,
+    jokes: Vec<String>,
     css: String,
-    js: String,
     icon: String,
     /// The active theme; `pinned_css` then fixes the stage look's tokens.
     theme: ActiveTheme,
     pinned_css: String,
 }
 
-/// Standalone, always-dark stage page. Everything the page needs is embedded in it.
+/// Standalone, always-dark stage page: the set's shorthands as one large-type list that
+/// scrolls. No script, no clock, nothing to tap.
 async fn stage_page(_: Owner, State(state): State<AppState>, Path(id): Path<i64>) -> PageResult {
-    let (name, slot, jokes) = state.db.with(|conn| -> ApiResult<_> {
-        let (name, slot): (String, Option<i64>) = conn
-            .query_row(
-                "SELECT name, slot_seconds FROM sets WHERE id = ?1",
-                [id],
-                |r| Ok((r.get(0)?, r.get(1)?)),
-            )
-            .map_err(|_| ApiError::not_found())?;
-        Ok((name, slot, items(conn, id)?))
+    let (name, jokes) = state.db.with(|conn| -> ApiResult<_> {
+        let name = set_name(conn, id)?;
+        Ok((name, items(conn, id)?))
     })?;
-    let list: Vec<&str> = jokes
+    let jokes = jokes
         .iter()
         .map(|j| {
             let own = j["shorthand"].as_str().unwrap_or("");
             if own.is_empty() {
-                j["fallback"].as_str().unwrap_or("")
+                j["fallback"].as_str().unwrap_or("").to_string()
             } else {
-                own
+                own.to_string()
             }
         })
         .collect();
-    let data = json!({ "id": id, "name": name, "slot": slot, "jokes": list })
-        .to_string()
-        .replace('<', "\\u003c");
     render(&StageTpl {
         name,
-        data,
+        jokes,
         css: asset("css/sets.stage.css"),
-        js: asset("js/sets.stage.js"),
         icon: asset("favicon.svg"),
         theme: state.theme.get(),
         pinned_css: asset("pinned/stage.css"),

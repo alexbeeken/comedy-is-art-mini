@@ -9,27 +9,22 @@
 <link rel="stylesheet" href="{{ css }}">
 <link rel="stylesheet" href="{{ theme.css_url() }}">
 <link rel="stylesheet" href="{{ pinned_css }}">
-<script defer src="{{ js }}"></script>
 </head>
 <body class="stage" data-ui="site" data-ui-kind="region" data-variant="stage">
 <header class="top" data-ui="stage-header" data-ui-kind="unique">
-  <div class="clock" id="clock" role="timer" aria-label="Time on stage" data-ui="stage-clock" data-ui-kind="unique">0:00</div>
-  <div class="count" id="count" aria-live="polite" data-ui="stage-count" data-ui-kind="unique"></div>
+  <span class="name" data-ui="stage-name" data-ui-kind="unique">{{ name }}</span>
+  <a class="exit" href="/standup/sets" data-ui="stage-exit" data-ui-kind="unique">Exit</a>
 </header>
-<main class="body" id="body" data-ui="stage-body" data-ui-kind="unique">
-  <p class="hint" id="hint" data-ui="stage-hint" data-ui-kind="unique">Tap to start the clock.</p>
-  <ol class="list" id="list" data-ui="stage-list" data-ui-kind="unique"></ol>
-  <section class="done" id="done" hidden data-ui="stage-done" data-ui-kind="unique">
-    <h1 data-ui="stage-done-title" data-ui-kind="unique">That's the set.</h1>
-    <p class="took" id="took" data-ui="stage-took" data-ui-kind="unique"></p>
-    <a class="log" id="log" href="/calendar" data-ui="stage-log-link" data-ui-kind="unique">Log this performance</a>
-  </section>
+<main class="body" data-ui="stage-body" data-ui-kind="unique">
+  {% if jokes.is_empty() %}
+  <p class="hint" data-ui="stage-hint" data-ui-kind="unique">This set has no jokes yet.</p>
+  {% else %}
+  <ol class="list" data-ui="stage-list" data-ui-kind="unique">
+    {% for joke in jokes %}
+    <li class="j" data-ui="stage-joke" data-ui-kind="unique"><span class="n" data-ui="stage-joke-number" data-ui-kind="unique">{{ loop.index }}</span><span class="t" data-ui="stage-joke-text" data-ui-kind="unique">{{ joke }}</span></li>
+    {% endfor %}
+  </ol>
+  {% endif %}
 </main>
-<footer class="bar" id="bar" data-ui="stage-bar" data-ui-kind="unique">
-  <a class="btn" href="/standup/sets" id="exit" data-ui="stage-button" data-ui-kind="unique">Exit</a>
-  <button class="btn" type="button" id="back" data-ui="stage-button" data-ui-kind="unique">Back</button>
-  <button class="btn" type="button" id="reset" data-ui="stage-button" data-ui-kind="unique">Reset</button>
-</footer>
-<script type="application/json" id="stage-data">{{ data|safe }}</script>
 </body>
 </html>

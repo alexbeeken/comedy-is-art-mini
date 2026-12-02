@@ -172,16 +172,11 @@ async fn auth() {
     assert!(app.anon().get(page).await.redirects_to("/signin"));
     let guest = app.guest(GuestKind::Cowriter, None, &[]);
     assert!(guest.get(page).await.redirects_to("/g"));
-    let calls: [(Method, &str, Option<Value>); 9] = [
+    let calls: [(Method, &str, Option<Value>); 8] = [
         (
             Method::PUT,
             "/api/sets/stickies/1/shorthand",
             Some(json!({"shorthand": "x"})),
-        ),
-        (
-            Method::PUT,
-            "/api/sets/1/slot",
-            Some(json!({"seconds": 60})),
         ),
         (Method::GET, "/api/sets", None),
         (Method::POST, "/api/sets", Some(json!({"name": "x"}))),
@@ -250,31 +245,6 @@ async fn shorthand_save_clear_limit_and_fallback() {
 }
 
 #[tokio::test]
-async fn slot_validation() {
-    let app = TestApp::new();
-    let c = app.owner();
-    let set = new_set(&c, "S").await;
-    let path = format!("/api/sets/{set}/slot");
-    for secs in [30, 300, 14400] {
-        let (s, j) = call(&c, Method::PUT, &path, Some(json!({"seconds": secs}))).await;
-        assert_eq!((s, j["slot_seconds"].as_i64()), (200, Some(secs)));
-    }
-    let (_, j) = call(&c, Method::GET, "/api/sets", None).await;
-    assert_eq!(j["sets"][0]["slot"], "240:00");
-    for bad in [0, 29, 14401, -5] {
-        let r = call(&c, Method::PUT, &path, Some(json!({"seconds": bad}))).await;
-        assert_eq!(r.0, 422, "{bad}");
-    }
-    let (s, j) = call(&c, Method::PUT, &path, Some(json!({"seconds": null}))).await;
-    assert_eq!((s, j["slot_seconds"].is_null()), (200, true));
-    let missing = Some(json!({"seconds": 60}));
-    assert_eq!(
-        call(&c, Method::PUT, "/api/sets/999/slot", missing).await.0,
-        404
-    );
-}
-
-#[tokio::test]
 async fn stage_page_content_order_and_isolation() {
     let app = TestApp::new();
     let c = app.owner();
@@ -303,45 +273,36 @@ async fn stage_page_content_order_and_isolation() {
         conn.execute("UPDATE stickies SET col = 'joke' WHERE id = ?1", [moved])
             .unwrap();
     });
-    let slot = format!("/api/sets/{set}/slot");
-    call(&c, Method::PUT, &slot, Some(json!({"seconds": 120}))).await;
 
     let r = c.get(&format!("/standup/sets/{set}/stage")).await;
     assert_eq!(r.status, 200);
     let body = r.body;
-    let start = body.find("id=\"stage-data\">").unwrap();
-    let json_text = &body[start..];
-    let json_text = &json_text[json_text.find('>').unwrap() + 1..];
-    let json_text = &json_text[..json_text.find("</script>").unwrap()];
-    assert!(!json_text.contains('<'));
-    let v: Value = serde_json::from_str(json_text).unwrap();
-    assert_eq!(
-        v["jokes"],
-        json!(["Alpha bravo charlie", "second </script>"])
-    );
-    assert_eq!(v["slot"], 120);
-    assert_eq!(v["name"], "Friday <b>night</b>");
+    // Only the live, eligible jokes, in order, escaped.
+    let first = body.find("Alpha bravo charlie</span>").unwrap();
+    let second = body.find("second &#60;/script&#62;</span>").unwrap();
+    assert!(first < second);
+    assert_eq!(body.matches("data-ui=\"stage-joke\"").count(), 2);
+    assert!(!body.contains("Archived") && !body.contains("Moved back"));
     assert!(!body.contains("<b>night</b>"));
-    assert!(body.contains("Back") && body.contains("Exit") && body.contains("/standup/sets\""));
+    assert!(body.contains("Exit") && body.contains("/standup/sets\""));
     assert!(!body.contains("<nav"));
 
-    // No external or API URLs; no inline style or script.
+    // A plain list: no script at all, no clock, no API or external URLs, no inline style.
+    assert!(!body.contains("<script") && !body.contains("<button"));
+    assert!(!body.contains("role=\"timer\""));
     assert!(!body.contains("/api/"));
     assert!(!body.contains("http://") && !body.contains("https://"));
     assert!(!body.contains(" style="));
-    for tag in body.split("<script").skip(1) {
-        let head = &tag[..tag.find('>').unwrap()];
-        assert!(
-            head.contains("src=") || head.contains("application/json"),
-            "{head}"
-        );
-    }
-    for asset in ["/static/css/sets.stage.css", "/static/js/sets.stage.js"] {
-        assert!(body.contains(asset));
-        assert!(c.get(asset).await.status.is_success());
-    }
-    let js = c.get("/static/js/sets.stage.js").await.body;
-    assert!(!js.contains("fetch(") && !js.contains("XMLHttpRequest") && !js.contains("CIA.api"));
+    assert!(body.contains("/static/css/sets.stage.css"));
+    assert_eq!(c.get("/static/js/sets.stage.js").await.status, 404);
+    let (s, _) = call(
+        &c,
+        Method::PUT,
+        &format!("/api/sets/{set}/slot"),
+        Some(json!({"seconds": 120})),
+    )
+    .await;
+    assert!(s == 404 || s == 405, "{s}");
 
     assert_eq!(c.get("/standup/sets/999/stage").await.status, 404);
 }
