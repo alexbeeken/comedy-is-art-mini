@@ -217,20 +217,60 @@ pub fn clear_session_cookie() -> Cookie<'static> {
     c
 }
 
-/// Client IP for rate limiting: behind a loopback proxy (Caddy) the last
-/// `X-Forwarded-For` entry, otherwise the peer address.
+/// The last `X-Forwarded-For` entry, if it is an IP address. Earlier entries are
+/// client-supplied and never looked at.
+fn forwarded_for(headers: &HeaderMap) -> Option<IpAddr> {
+    headers
+        .get("x-forwarded-for")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.rsplit(',').next())
+        .and_then(|v| v.trim().parse().ok())
+}
+
+/// Client IP for rate limiting: behind a loopback proxy (Caddy, nginx) the last
+/// `X-Forwarded-For` entry if it parses as an IP, otherwise the peer address.
 pub fn client_ip(headers: &HeaderMap, peer: SocketAddr) -> IpAddr {
     if peer.ip().is_loopback() {
-        if let Some(ip) = headers
-            .get("x-forwarded-for")
-            .and_then(|v| v.to_str().ok())
-            .and_then(|v| v.rsplit(',').next())
-            .and_then(|v| v.trim().parse().ok())
-        {
+        if let Some(ip) = forwarded_for(headers) {
             return ip;
         }
     }
     peer.ip()
+}
+
+/// Who a sign-in attempt is rate limited as.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RateClient {
+    /// The limiter key ([`client_ip`]).
+    pub ip: IpAddr,
+    /// True when the real client is unknown: a loopback peer with no usable
+    /// `X-Forwarded-For` while the public URL says a proxy is in front. Every visitor
+    /// then lands in this one bucket, so it must never shut out a correct credential
+    /// (`features::auth` checks the credential first for a shared bucket).
+    pub shared: bool,
+}
+
+static WARNED_NO_XFF: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// [`client_ip`] plus whether the result is the shared proxy bucket. The first time a
+/// shared bucket is seen, logs a warning that the proxy must set `X-Forwarded-For`.
+pub fn rate_client(
+    headers: &HeaderMap,
+    peer: SocketAddr,
+    config: &crate::app::Config,
+) -> RateClient {
+    let ip = client_ip(headers, peer);
+    let shared =
+        peer.ip().is_loopback() && forwarded_for(headers).is_none() && config.behind_proxy();
+    if shared && !WARNED_NO_XFF.swap(true, std::sync::atomic::Ordering::Relaxed) {
+        eprintln!(
+            "warning: a sign-in request came from the local proxy without a usable \
+             X-Forwarded-For header, so every visitor shares one rate-limit bucket. \
+             Configure the reverse proxy to set it (nginx: \
+             `proxy_set_header X-Forwarded-For $remote_addr;`). See docs/INSTALL.md."
+        );
+    }
+    RateClient { ip, shared }
 }
 
 // ------------------------------------------------------------------ extractors

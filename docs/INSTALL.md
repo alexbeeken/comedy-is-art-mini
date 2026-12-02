@@ -100,6 +100,29 @@ Caddy (step 5). Then:
    your path in place of `/writing`. nginx strips the path before passing requests on
    and forwards `Host`, `X-Forwarded-For` and `X-Forwarded-Proto`.
 
+   The proxy must **overwrite** `X-Forwarded-For` with the real client address and
+   clear `Forwarded`:
+
+   ```nginx
+   proxy_set_header X-Forwarded-For $remote_addr;
+   proxy_set_header Forwarded "";
+   ```
+
+   Do not use `$proxy_add_x_forwarded_for`, which appends to whatever the visitor sent.
+   The app rate-limits sign-in per client using the last `X-Forwarded-For` entry. If
+   the header is missing, every visitor shares one bucket; the app then logs
+   `warning: a sign-in request came from the local proxy without a usable
+   X-Forwarded-For header` once, and stops refusing correct codes and passkeys in that
+   bucket so nobody can lock you out, but per-client limits are gone until you fix the
+   proxy. (Caddy sets the header correctly on its own.)
+
+   The example also has, commented out, the other recommended settings: a `limit_req`
+   rate limit on the sign-in, setup and passkey sign-in endpoints, `client_max_body_size
+   2m`, HSTS and `Cross-Origin-Opener-Policy` headers for the server, and an
+   `allow`/`deny` block that keeps `/writing/setup` reachable from your home network
+   only. Do not set a `Content-Security-Policy` in nginx for this path: the app sends
+   its own, scoped to `/writing/`, and an nginx one would replace or widen it.
+
    ```sh
    nano /etc/nginx/sites-enabled/example.org   # paste the blocks inside server { }
    nginx -t && systemctl reload nginx

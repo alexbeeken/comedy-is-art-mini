@@ -10,19 +10,60 @@
 # location and proxy_pass does that); the app adds /writing back to every link,
 # redirect, cookie path and stylesheet URL it sends out.
 
+# Optional, in the `http { ... }` block (not inside `server`): a request-rate limit for
+# the sign-in endpoints, on top of the app's own per-client backoff.
+#   limit_req_zone $binary_remote_addr zone=comedy_signin:1m rate=10r/m;
+
 # /writing without the slash: send the browser to /writing/.
 location = /writing {
     return 301 /writing/;
 }
 
+# Optional: sign-in, setup and passkey sign-in with the request-rate limit above. Same
+# proxy settings as the main block below (nginx does not inherit them between
+# locations), so keep the two in step.
+# location ~ ^/writing/(signin|setup|api/auth/passkeys/signin/(start|finish))$ {
+#     limit_req zone=comedy_signin burst=10 nodelay;
+#     rewrite ^/writing(/.*)$ $1 break;
+#     proxy_pass http://127.0.0.1:8087;
+#     proxy_set_header Host $host;
+#     proxy_set_header X-Forwarded-For $remote_addr;
+#     proxy_set_header X-Forwarded-Proto $scheme;
+#     proxy_set_header Forwarded "";
+#     proxy_redirect off;
+#     client_max_body_size 2m;
+# }
+
+# Optional: keep first-run setup reachable from your home network only. Setup is over
+# once you have your long code (the page then answers 404), but until then anyone who
+# has the setup code can claim the site.
+# location = /writing/setup {
+#     allow 192.168.0.0/16;
+#     allow 10.0.0.0/8;
+#     deny all;
+#     limit_req zone=comedy_signin burst=10 nodelay;   # only with the zone above
+#     proxy_pass http://127.0.0.1:8087/setup;
+#     proxy_set_header Host $host;
+#     proxy_set_header X-Forwarded-For $remote_addr;
+#     proxy_set_header X-Forwarded-Proto $scheme;
+#     proxy_set_header Forwarded "";
+#     proxy_redirect off;
+# }
+
 location /writing/ {
     proxy_pass http://127.0.0.1:8087/;
 
-    # The app checks Origin against Host (CSRF) and rate-limits by client IP: it trusts
-    # the last X-Forwarded-For entry when the request comes from loopback.
+    # The app checks Origin against COMEDY_PUBLIC_URL (CSRF) and rate-limits sign-in by
+    # client IP: it reads the LAST X-Forwarded-For entry when the request comes from
+    # loopback. OVERWRITE the header with the real peer address. Do not use
+    # $proxy_add_x_forwarded_for: it appends to whatever the client sent. Clear
+    # `Forwarded` too, so nothing downstream can be fooled by a client-written one.
+    # Without X-Forwarded-For every visitor shares one rate-limit bucket (the app logs a
+    # warning when that happens).
     proxy_set_header Host $host;
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-For $remote_addr;
     proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header Forwarded "";
 
     # Do not let nginx rewrite the app's Location headers or cookie paths: they already
     # carry /writing.
@@ -30,4 +71,17 @@ location /writing/ {
 
     # The app's own request limit (axum's default); a long script autosave fits.
     client_max_body_size 2m;
+
+    # The app sends its own Content-Security-Policy, scoped to /writing/ (scripts only
+    # from /writing/static/js/). Do NOT add or override a CSP here (no
+    # `add_header Content-Security-Policy`, no `proxy_hide_header` of it): a server-wide
+    # policy would either widen the app's or break the tape page's YouTube embed.
+    # The app also sends Cross-Origin-Opener-Policy and Cross-Origin-Resource-Policy.
+    #
+    # Recommended for the whole server (put these in `server { ... }` so every app on
+    # the host gets them; `always` adds them to error responses too):
+    # add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+    # add_header Cross-Origin-Opener-Policy "same-origin" always;
+    # Note: an add_header inside a location replaces all add_header lines inherited from
+    # `server`, so if you add one here, repeat the server-wide ones here too.
 }

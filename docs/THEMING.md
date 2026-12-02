@@ -32,7 +32,7 @@ Some states are standard HTML or ARIA and are not copied into `data-state`; use 
 - Both routes are public. Assets must be plain file names (`[A-Za-z0-9._-]`, no `..`) with one of `.svg`, `.woff2`, `.png`, `.webp`; anything else is a 404.
 - With the current `?v=` the response is `Cache-Control: public, max-age=31536000, immutable`. Without it (an asset referenced from `theme.css` as `url(assets/paper.png)`) the response is cacheable but revalidated by its `ETag`, so switching themes never shows stale files even when two themes use the same file name.
 - The print page and the stage view keep one fixed look: they load the theme, then `static/pinned/print.css` or `static/pinned/stage.css` pins their tokens. Your `data-ui` rules still reach them (`print-*`, `stage-*` tags), the palette does not.
-- The CSP stays `default-src 'self'`: no web fonts or images from other sites. Put them in `assets/`.
+- The CSP only allows the app's own files (under a base path: fonts only from `<base>/theme/`, images from `<base>/static/` and `<base>/theme/`): no web fonts or images from other sites. Put them in `assets/`.
 
 ## 2. Tokens
 

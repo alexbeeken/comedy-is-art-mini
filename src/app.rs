@@ -21,8 +21,12 @@ use crate::core::page;
 use crate::core::theme::{self, ThemeHandle};
 use crate::features;
 
+/// The CSP for plain-http development at a domain root (see [`Config::csp`]).
 pub const CSP: &str =
     "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+
+/// The only site a page may frame (the tape page, through [`Config::csp`]).
+pub const YOUTUBE_FRAME: &str = "https://www.youtube-nocookie.com";
 
 /// Settings read from the environment (SPEC section 2).
 #[derive(Clone, Debug)]
@@ -79,6 +83,53 @@ impl Config {
         }
     }
 
+    /// True when requests clearly arrive through a reverse proxy: the public URL is
+    /// https or names a host other than loopback. Then a loopback peer without a usable
+    /// `X-Forwarded-For` is a proxy misconfiguration (see `core::auth::rate_client`).
+    pub fn behind_proxy(&self) -> bool {
+        if self.secure_cookies() {
+            return true;
+        }
+        let host = self.public_host();
+        !(host.eq_ignore_ascii_case("localhost")
+            || host
+                .parse::<std::net::IpAddr>()
+                .is_ok_and(|ip| ip.is_loopback()))
+    }
+
+    /// The Content-Security-Policy for every response; `frame` is the one site a page
+    /// may frame (only the tape page passes one).
+    ///
+    /// With a base path or an https public URL, every fetch is limited to the app's own
+    /// URL space (`https://host/writing/...`), never the whole origin, which may hold
+    /// other apps: scripts only from `<base>/static/js/`, styles and images only from
+    /// `<base>/static/` and `<base>/theme/`, fonts only from `<base>/theme/`, `fetch()`
+    /// and forms only under `<base>/`. For plain-http development at a domain root
+    /// (`http://localhost:8087`, or the LAN address used during first setup) the
+    /// policy stays `'self'`, so the app also works when reached by another name than
+    /// the configured one; there is no other app on that origin to protect.
+    pub fn csp(&self, frame: Option<&str>) -> String {
+        let origin = self.public_origin();
+        let scoped = (!self.base_path().is_empty() || self.secure_cookies())
+            // CSP host sources cannot express an IPv6 literal.
+            && !origin.contains('[');
+        let mut out = if scoped {
+            let p = format!("{origin}{}/", self.base_path());
+            format!(
+                "default-src {p}; script-src {p}static/js/; style-src {p}static/ {p}theme/; \
+                 img-src {p}static/ {p}theme/; font-src {p}theme/; connect-src {p}; \
+                 object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action {p}"
+            )
+        } else {
+            CSP.to_string()
+        };
+        if let Some(f) = frame {
+            out.push_str("; frame-src ");
+            out.push_str(f);
+        }
+        out
+    }
+
     /// Host (without port) of the public URL: the WebAuthn rpId.
     pub fn public_host(&self) -> &str {
         let origin = self.public_origin();
@@ -106,13 +157,18 @@ pub struct AppState {
     pub auth: Arc<features::auth::AuthState>,
     /// The one active theme (`settings.theme`), loaded at startup.
     pub theme: ThemeHandle,
+    /// [`Config::csp`] for every page but the tape page, built once.
+    pub csp: HeaderValue,
     owner_exists: Arc<AtomicBool>,
 }
 
 impl AppState {
     pub fn new(db: Db, config: Config) -> AppState {
+        let csp = HeaderValue::from_str(&config.csp(None))
+            .unwrap_or_else(|_| HeaderValue::from_static(CSP));
         AppState {
             db,
+            csp,
             config: Arc::new(config),
             auth: Arc::new(features::auth::AuthState::default()),
             theme: ThemeHandle::default(),
@@ -163,7 +219,10 @@ pub fn router(state: AppState) -> Router {
     r.fallback(fallback)
         .layer(middleware::from_fn_with_state(state.clone(), setup_gate))
         .layer(middleware::from_fn_with_state(state.clone(), csrf))
-        .layer(middleware::from_fn(security_headers))
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            security_headers,
+        ))
         // Outermost, so error pages from any layer above get the active theme.
         .layer(middleware::from_fn_with_state(
             state.clone(),
@@ -188,18 +247,28 @@ async fn fallback(req: Request) -> Response {
 
 // ------------------------------------------------------------------ middleware
 
-/// CSP, nosniff, Referrer-Policy and (unless set) `Cache-Control: no-store` on every
-/// response. A handler that sets its own `Content-Security-Policy` (the tape page) or
-/// `Cache-Control` (static files) keeps it.
-async fn security_headers(req: Request, next: Next) -> Response {
+/// CSP, nosniff, Referrer-Policy, COOP, CORP and (unless set) `Cache-Control:
+/// no-store` on every response. A handler that sets its own `Content-Security-Policy`
+/// (the tape page) or `Cache-Control` (static files) keeps it.
+///
+/// `Cross-Origin-Opener-Policy: same-origin` cuts the window link to any cross-origin
+/// opener or popup; `Cross-Origin-Resource-Policy: same-origin` stops other sites from
+/// embedding the app's responses. Neither affects the YouTube iframe on the tape page
+/// (it is driven with `postMessage`, which needs neither).
+async fn security_headers(State(state): State<AppState>, req: Request, next: Next) -> Response {
     let mut res = next.run(req).await;
     let h = res.headers_mut();
     if !h.contains_key(header::CONTENT_SECURITY_POLICY) {
-        h.insert(
-            header::CONTENT_SECURITY_POLICY,
-            HeaderValue::from_static(CSP),
-        );
+        h.insert(header::CONTENT_SECURITY_POLICY, state.csp.clone());
     }
+    h.insert(
+        "cross-origin-opener-policy",
+        HeaderValue::from_static("same-origin"),
+    );
+    h.insert(
+        "cross-origin-resource-policy",
+        HeaderValue::from_static("same-origin"),
+    );
     h.insert(
         header::X_CONTENT_TYPE_OPTIONS,
         HeaderValue::from_static("nosniff"),
@@ -218,6 +287,12 @@ async fn security_headers(req: Request, next: Next) -> Response {
 
 /// Rejects non-GET/HEAD requests that are not same-origin, judged by `Origin` or, if
 /// absent, `Sec-Fetch-Site`. `/api/*` writes also need `X-CIA: 1`.
+///
+/// `Origin` must equal the public origin exactly: scheme, host and port. Only while the
+/// public URL is plain http (local development, first setup on the LAN) is
+/// `http://<Host header>` accepted as well, so the app also works when reached by
+/// another name (`127.0.0.1` for `localhost`). With an https public URL a page on
+/// `http://` the same host, or on another port, is refused.
 async fn csrf(State(state): State<AppState>, req: Request, next: Next) -> Response {
     let m = req.method();
     if m == Method::GET || m == Method::HEAD || m == Method::OPTIONS {
@@ -226,11 +301,7 @@ async fn csrf(State(state): State<AppState>, req: Request, next: Next) -> Respon
     let api = req.uri().path().starts_with("/api/");
     let h = req.headers();
     let same_origin = match h.get(header::ORIGIN).and_then(|v| v.to_str().ok()) {
-        Some(origin) => {
-            let host = h.get(header::HOST).and_then(|v| v.to_str().ok());
-            origin == state.config.public_origin()
-                || host.is_some_and(|host| origin.split("://").nth(1) == Some(host))
-        }
+        Some(origin) => same_origin(&state.config, origin, h),
         None => h.get("sec-fetch-site").and_then(|v| v.to_str().ok()) == Some("same-origin"),
     };
     let marked = h.get("x-cia").and_then(|v| v.to_str().ok()) == Some("1");
@@ -243,6 +314,22 @@ async fn csrf(State(state): State<AppState>, req: Request, next: Next) -> Respon
         };
     }
     next.run(req).await
+}
+
+/// True if `origin` (an `Origin` header value) is the app's own origin; see [`csrf`].
+pub fn same_origin(config: &Config, origin: &str, headers: &axum::http::HeaderMap) -> bool {
+    if origin.eq_ignore_ascii_case(config.public_origin()) {
+        return true;
+    }
+    if config.secure_cookies() {
+        return false;
+    }
+    let host = headers.get(header::HOST).and_then(|v| v.to_str().ok());
+    host.is_some_and(|host| {
+        origin
+            .strip_prefix("http://")
+            .is_some_and(|o| o.eq_ignore_ascii_case(host))
+    })
 }
 
 /// HTML error pages are built where no state is at hand ([`PageError`]); this re-renders

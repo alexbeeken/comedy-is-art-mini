@@ -142,17 +142,23 @@ async fn csrf_and_origin_ignore_the_base_path() {
         let res = owner.request(req).await;
         assert_eq!(res.status, StatusCode::FORBIDDEN, "{origin}");
     }
-    // Same origin by Host (what the proxy forwards) also works.
-    let req = Request::builder()
-        .method(Method::POST)
-        .uri("/api/sets")
-        .header(header::ORIGIN, "https://example.org")
-        .header(header::HOST, "example.org")
-        .header("x-cia", "1")
-        .header(header::CONTENT_TYPE, "application/json")
-        .body(Body::from(r#"{"name":"C"}"#))
-        .unwrap();
-    assert_eq!(owner.request(req).await.status, StatusCode::OK);
+    // With a plain-http public URL (development), `http://<Host>` also works, but not
+    // another scheme for that host.
+    for (origin, want) in [
+        ("http://example.org", StatusCode::OK),
+        ("https://example.org", StatusCode::FORBIDDEN),
+    ] {
+        let req = Request::builder()
+            .method(Method::POST)
+            .uri("/api/sets")
+            .header(header::ORIGIN, origin)
+            .header(header::HOST, "example.org")
+            .header("x-cia", "1")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(r#"{"name":"C"}"#))
+            .unwrap();
+        assert_eq!(owner.request(req).await.status, want, "{origin}");
+    }
     // A form post without Origin but with Sec-Fetch-Site: same-origin.
     let req = Request::builder()
         .method(Method::POST)

@@ -222,14 +222,50 @@ async fn csp_only_on_tape_view() {
     let view = c.get(&format!("/tape/{id}")).await;
     assert_eq!(view.status, 200);
     let csp = view.header("content-security-policy").unwrap();
-    assert!(csp.contains("frame-src https://www.youtube-nocookie.com"));
-    assert!(csp.contains("script-src 'self' https://www.youtube.com"));
-    assert!(csp.contains("frame-ancestors 'none'"));
+    assert_eq!(
+        csp,
+        "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; \
+         frame-src https://www.youtube-nocookie.com"
+    );
     for path in ["/tape", "/"] {
         let r = c.get(path).await;
         let csp = r.header("content-security-policy").unwrap();
         assert!(!csp.contains("youtube"), "{path}");
     }
+}
+
+#[tokio::test]
+async fn tape_page_loads_no_youtube_script() {
+    // Under a base path behind TLS: frame-src is the only addition, script-src stays
+    // the app's own script folder.
+    let app = TestApp::with_public_url("https://example.org/writing");
+    let c = app.owner();
+    let id = new_tape(&c).await;
+    let view = c.get(&format!("/tape/{id}")).await;
+    assert_eq!(view.status, 200);
+    let csp = view.header("content-security-policy").unwrap();
+    assert_eq!(
+        csp,
+        "default-src https://example.org/writing/; \
+         script-src https://example.org/writing/static/js/; \
+         style-src https://example.org/writing/static/ https://example.org/writing/theme/; \
+         img-src https://example.org/writing/static/ https://example.org/writing/theme/; \
+         font-src https://example.org/writing/theme/; connect-src https://example.org/writing/; \
+         object-src 'none'; frame-ancestors 'none'; base-uri 'none'; \
+         form-action https://example.org/writing/; frame-src https://www.youtube-nocookie.com"
+    );
+    assert_eq!(csp.matches("script-src").count(), 1);
+    assert_eq!(csp.matches("frame-src").count(), 1);
+    assert!(!csp.contains("www.youtube.com"));
+    // The page itself names no YouTube script either; the player is an iframe made by
+    // tape.js, which only talks to it with postMessage.
+    assert!(!view.body.contains("iframe_api"));
+    let js = c.get("/static/js/tape.js").await.body;
+    assert!(!js.contains("iframe_api"));
+    assert!(!js.contains("createElement('script')"));
+    assert!(js.contains("youtube-nocookie.com"));
+    assert!(js.contains("e.origin !== ORIGIN"));
+    assert!(js.contains("e.source !== frameWindow"));
 }
 
 #[tokio::test]

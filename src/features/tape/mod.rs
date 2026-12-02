@@ -11,7 +11,7 @@ use rusqlite::{params, Connection};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use crate::app::{AppState, CSP};
+use crate::app::{AppState, YOUTUBE_FRAME};
 use crate::core::activity::{self, Kind};
 use crate::core::auth::Owner;
 use crate::core::error::{ApiError, ApiResult, PageError, PageResult};
@@ -208,10 +208,9 @@ async fn tape_page(
         title,
         notes,
     })?;
-    // This page alone may embed YouTube.
-    let csp = format!(
-        "{CSP}; frame-src https://www.youtube-nocookie.com; script-src 'self' https://www.youtube.com"
-    );
+    // This page alone may frame YouTube. No YouTube script is loaded: `tape.js` drives
+    // the plain embed with postMessage, so `script-src` stays the app's own.
+    let csp = st.config.csp(Some(YOUTUBE_FRAME));
     let mut resp = body.into_response();
     resp.headers_mut().insert(
         header::CONTENT_SECURITY_POLICY,
