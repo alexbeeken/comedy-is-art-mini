@@ -185,7 +185,6 @@ const ROUTES: &[(&str, &str, For)] = &[
     ("POST", "/api/sets/{id}/items", For::Owner),
     ("DELETE", "/api/sets/{id}/items/{sticky_id}", For::Owner),
     ("PUT", "/api/sets/{id}/order", For::Owner),
-    ("PUT", "/api/sets/{id}/slot", For::Owner),
     ("PUT", "/api/sets/stickies/{id}/shorthand", For::Owner),
     ("GET", "/standup/sets/{id}/stage", For::Owner),
     // archive

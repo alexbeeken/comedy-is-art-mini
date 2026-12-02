@@ -16,4 +16,3 @@
 .set-pick { max-height: 14em; overflow: auto; }
 .set-item .short { flex: 0 1 12em; min-width: 8em; font-style: normal; }
 .set-item .short::placeholder { color: var(--color-muted); font-style: italic; opacity: 1; }
-.set-slot { display: inline-flex; gap: 6px; align-items: center; }

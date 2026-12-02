@@ -1,13 +1,11 @@
-/* The stage view's fixed look: always dark, yellow for the joke you are on. Loaded after
+/* The stage view's fixed look: always dark, yellow numbers. Loaded after
    the theme, so every theme gets the same high-contrast stage. Tokens only. */
 :root {
   color-scheme: dark;
   --st-bg: #000;
   --st-fg: #fff;
   --st-now: #FFDB00;
-  --st-on-now: #000;
   --st-done: #8A8A8A;
-  --st-over: #FF5A4F;
   --st-line: #3a3a3a;
   --st-radius: 8px;
   --st-font: system-ui, -apple-system, "Segoe UI", sans-serif;
