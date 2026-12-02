@@ -1,6 +1,6 @@
 # Theming
 
-Every page of the app can be restyled by a **theme**: a folder under `themes/` with a stylesheet of token values and, if it wants, rules on `data-ui` selectors and a few images or fonts. Exactly one theme is active for the whole install, guests and the sign-in page included. The look the app shipped with is the theme **Minimal** (`themes/minimal/`); **Notebook** (`themes/notebook/`, light only) is a fully decorated example that uses most of what this file describes.
+Every page of the app can be restyled by a **theme**: a folder under `themes/` with a stylesheet of token values and, if it wants, rules on `data-ui` selectors and a few images or fonts. Exactly one theme is active for the whole install, guests and the sign-in page included. The look the app shipped with is the theme **Minimal** (`themes/minimal/`); **Notebook** (`themes/notebook/`, light only) is a fully decorated example that uses most of what this file describes; **Black and White** (`themes/black-and-white/`, light and dark) is strictly monochrome and shows how to carry meaning without colour (patterns, border styles, inversion).
 
 You do not need to read the templates to write a theme. This file lists every token (section 2) and every tagged element (section 4).
 

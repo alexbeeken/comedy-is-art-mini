@@ -260,7 +260,7 @@ textarea.field { max-width: 38em; min-height: 6em; line-height: 1.6; }
   .app > .side .sub { display: none; }
   .app > .side .modes { width: 100%; margin-bottom: 4px; }
   .app > .side #timer-slot { flex-direction: row; align-items: baseline; flex: 1 1 100%; padding-top: 6px; }
-  .app > .side #timer-slot .track { flex: 1; align-self: center; }
+  .app > .side #timer-slot .tbtn .track { flex: 1; align-self: center; }
   .app > .side .settings { margin-top: 0; }
   .score .big { font-size: 2.4rem; }
   .joke { font-size: 1.1rem; }
