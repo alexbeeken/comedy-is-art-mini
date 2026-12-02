@@ -1,8 +1,16 @@
 name: Release
 
+# A `v*` tag publishes a numbered release. Every push to main refreshes the rolling
+# `main-latest` release, which is what deploy/comedy-update on the Pi follows.
 on:
   push:
+    branches: [main]
     tags: ["v*"]
+
+# One at a time per branch or tag, so an older build never lands on top of a newer one.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -35,7 +43,9 @@ jobs:
           name=comedy-${{ matrix.target }}
           mkdir "$name"
           cp "target/${{ matrix.target }}/release/comedy" "$name/"
+          echo "$GITHUB_SHA" > "$name/VERSION"
           cp deploy/comedy.service deploy/backup.service deploy/backup.timer \
+             deploy/comedy-update deploy/comedy-update.service deploy/comedy-update.timer \
              deploy/Caddyfile.example deploy/nginx-subpath.example deploy/env.example LICENSE "$name/"
           tar czf "$name.tar.gz" "$name"
       - uses: actions/upload-artifact@v4
@@ -55,6 +65,26 @@ jobs:
         working-directory: dist
         run: sha256sum comedy-*.tar.gz > SHA256SUMS
       - name: Publish release
+        if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes
+      - name: Refresh the rolling main-latest release
+        if: github.ref_type == 'branch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=main-latest
+          notes="Built from $GITHUB_SHA. Replaced on every push to main; deploy/comedy-update installs it."
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            # Move the tag to this commit, then replace the files.
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$tag" -f sha="$GITHUB_SHA" -F force=true > /dev/null
+            gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --notes "$notes"
+          else
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --title "Latest build of main" --notes "$notes" --prerelease
+          fi
+          # SHA256SUMS goes last: the updater reads it first, and skips a build whose
+          # download does not match it, so a half-finished upload is never installed.
+          gh release upload "$tag" dist/comedy-*.tar.gz --repo "$GITHUB_REPOSITORY" --clobber
+          gh release upload "$tag" dist/SHA256SUMS --repo "$GITHUB_REPOSITORY" --clobber

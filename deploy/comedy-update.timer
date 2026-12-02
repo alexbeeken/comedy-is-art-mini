@@ -1,0 +1,10 @@
+[Unit]
+Description=Comedy is Art: check for a new build every 15 minutes
+
+[Timer]
+OnBootSec=3min
+OnUnitInactiveSec=15min
+RandomizedDelaySec=2min
+
+[Install]
+WantedBy=timers.target

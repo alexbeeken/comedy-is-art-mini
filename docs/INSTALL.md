@@ -161,6 +161,27 @@ systemctl restart comedy
 
 Take a backup first (below). If the new version misbehaves, put the old binary back and restart. Updating the unit files is the same: copy them over, then `systemctl daemon-reload`.
 
+### Updating on its own
+
+Every push to `main` publishes a build to the rolling `main-latest` release. `comedy-update` installs it when it changes:
+
+```sh
+install -m 0755 comedy-update /usr/local/sbin/comedy-update
+install -m 0644 comedy-update.service comedy-update.timer /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now comedy-update.timer
+```
+
+The timer runs the check every 15 minutes. A check is one small download (`SHA256SUMS`) and does nothing else when the build is already installed. For a new build it downloads the archive, checks it against `SHA256SUMS`, saves the database to `/var/backups/comedy/pre-update-*.db` (newest 5 kept), swaps the binary, restarts the service and waits up to a minute for `/healthz`. If the app does not answer, it puts the old binary and that database snapshot back, keeps what the failed build left in `/var/backups/comedy/failed-*`, marks the unit failed and does not try that build again.
+
+```sh
+journalctl -u comedy-update          # what it did
+systemctl start comedy-update        # check now
+systemctl disable --now comedy-update.timer   # stop updating on its own
+```
+
+It replaces only the binary. New unit files or nginx settings are still yours to copy over. To follow something other than `main-latest`, put `COMEDY_UPDATE_CHANNEL=<release tag>` in `/etc/comedy/update.env`. Anything merged to `main` runs on the Pi within about half an hour, so only use this where you trust everything that lands there.
+
 ## Backup and restore
 
 One-off backup, safe while the app runs:
@@ -204,10 +225,12 @@ It prints a new long code and signs out every owner session. Passkeys keep worki
 ## Uninstall
 
 ```sh
-systemctl disable --now comedy backup.timer
-rm /etc/systemd/system/comedy.service /etc/systemd/system/backup.service /etc/systemd/system/backup.timer
+systemctl disable --now comedy backup.timer comedy-update.timer
+rm -f /etc/systemd/system/comedy.service /etc/systemd/system/backup.service /etc/systemd/system/backup.timer \
+  /etc/systemd/system/comedy-update.service /etc/systemd/system/comedy-update.timer
 systemctl daemon-reload
-rm /usr/local/bin/comedy
+rm -f /usr/local/bin/comedy /usr/local/bin/comedy.prev /usr/local/sbin/comedy-update
+rm -rf /var/lib/comedy-update
 rm -r /etc/comedy
 userdel comedy
 ```
