@@ -197,20 +197,32 @@ fn safe_asset_name(file: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
 }
 
+/// `salt` is the base path for a stylesheet (its `url()`s are rewritten with it on the
+/// way out, see `core::base`), so the ETag changes with it; `""` otherwise.
 fn serve<E: RustEmbed>(
     path: &str,
     ct: &'static str,
     versioned: bool,
     headers: &HeaderMap,
+    salt: &str,
 ) -> Response {
     let Some(file) = E::get(path) else {
         return StatusCode::NOT_FOUND.into_response();
     };
     let h = file.metadata.sha256_hash();
-    let etag = format!(
-        "\"{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}\"",
+    let mut etag = format!(
+        "\"{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}",
         h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7]
     );
+    if !salt.is_empty() {
+        use sha2::Digest;
+        let s = sha2::Sha256::digest(salt.as_bytes());
+        etag.push_str(&format!(
+            "-{:02x}{:02x}{:02x}{:02x}",
+            s[0], s[1], s[2], s[3]
+        ));
+    }
+    etag.push('"');
     // Versioned URLs never change content: cache for a year. Plain URLs (an asset
     // referenced from theme.css) are cached too but revalidated by ETag, so a theme
     // switch is picked up even when two themes share a file name.
@@ -251,7 +263,12 @@ pub(crate) async fn serve_css(
     Query(q): Query<VersionQuery>,
     headers: HeaderMap,
 ) -> Response {
-    css_response::<ThemeFiles>(&state.theme.get(), q.v.as_deref(), &headers)
+    css_response::<ThemeFiles>(
+        &state.theme.get(),
+        q.v.as_deref(),
+        &headers,
+        state.config.base_path(),
+    )
 }
 
 /// The active theme's `theme.css`. Only `theme`'s own folder is ever looked at.
@@ -259,6 +276,7 @@ fn css_response<E: RustEmbed>(
     theme: &ActiveTheme,
     v: Option<&str>,
     headers: &HeaderMap,
+    base: &str,
 ) -> Response {
     let versioned = v == Some(theme.version.as_str());
     serve::<E>(
@@ -266,6 +284,7 @@ fn css_response<E: RustEmbed>(
         "text/css; charset=utf-8",
         versioned,
         headers,
+        base,
     )
 }
 
@@ -299,6 +318,7 @@ fn asset_response<E: RustEmbed>(
         ct,
         versioned,
         headers,
+        "",
     )
 }
 
@@ -368,17 +388,44 @@ mod tests {
             StatusCode::NOT_FOUND
         );
         // theme.css follows the active theme.
-        let css = css_response::<Fixtures>(&beta, Some(&beta.version), &h);
+        let css = css_response::<Fixtures>(&beta, Some(&beta.version), &h, "");
         assert_eq!(status(&css), StatusCode::OK);
         assert_eq!(
             header_of(&css, header::CACHE_CONTROL).as_deref(),
             Some("public, max-age=31536000, immutable")
         );
         // An old version (the theme before a switch) is not served as immutable.
-        let old = css_response::<Fixtures>(&beta, Some(&alpha.version), &h);
+        let old = css_response::<Fixtures>(&beta, Some(&alpha.version), &h, "");
         assert_eq!(
             header_of(&old, header::CACHE_CONTROL).as_deref(),
             Some("public, max-age=0, must-revalidate")
+        );
+    }
+
+    #[test]
+    fn css_etag_varies_with_the_base_path() {
+        let alpha = resolve_in::<Fixtures>("alpha", "alpha");
+        let h = HeaderMap::new();
+        let root = css_response::<Fixtures>(&alpha, None, &h, "");
+        let sub = css_response::<Fixtures>(&alpha, None, &h, "/writing");
+        let (root, sub) = (
+            header_of(&root, header::ETAG).unwrap(),
+            header_of(&sub, header::ETAG).unwrap(),
+        );
+        assert_eq!(root.len(), 18, "unchanged without a base: {root}");
+        assert_ne!(root, sub);
+        assert!(sub.starts_with(&root[..17]) && sub.ends_with('"'));
+        // The salted ETag revalidates; the unsalted one does not match any more.
+        let mut inm = HeaderMap::new();
+        inm.insert(header::IF_NONE_MATCH, HeaderValue::from_str(&sub).unwrap());
+        assert_eq!(
+            status(&css_response::<Fixtures>(&alpha, None, &inm, "/writing")),
+            StatusCode::NOT_MODIFIED
+        );
+        inm.insert(header::IF_NONE_MATCH, HeaderValue::from_str(&root).unwrap());
+        assert_eq!(
+            status(&css_response::<Fixtures>(&alpha, None, &inm, "/writing")),
+            StatusCode::OK
         );
     }
 

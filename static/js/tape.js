@@ -19,7 +19,7 @@
       var title = form.elements.title.value.trim();
       if (title) body.title = title;
       CIA.api('POST', '/api/tape', body).then(function (t) {
-        window.location.href = '/tape/' + t.id;
+        window.location.href = CIA.url('/tape/' + t.id);
       }).catch(function (x) { err.textContent = x.message; });
     });
     return;
@@ -217,7 +217,7 @@
   tdel.addEventListener('click', function () {
     CIA.confirmRow(tdel, 'Delete this tape and its notes?', 'Delete tape', function () {
       CIA.api('DELETE', '/api/tape/' + tapeId).then(function () {
-        window.location.href = '/tape';
+        window.location.href = CIA.url('/tape');
       }).catch(function (x) { nerr.textContent = x.message; });
     });
   });

@@ -8,6 +8,10 @@ const USAGE: &str = "usage: comedy [serve | reset-code | backup <file>]";
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let config = Config::from_env();
+    if let Err(e) = config.validate() {
+        eprintln!("error: {e}");
+        std::process::exit(2);
+    }
     let result = match args
         .iter()
         .map(String::as_str)

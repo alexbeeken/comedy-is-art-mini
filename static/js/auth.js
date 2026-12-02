@@ -90,7 +90,7 @@
         userHandle: r.userHandle ? toB64u(r.userHandle) : null
       });
       say(root, 'Signed in.');
-      window.location.assign((res && res.redirect) || '/');
+      window.location.assign(res && res.redirect ? CIA.url(res.redirect) : CIA.url('/'));
     } catch (e) {
       say(root, browserError(e, 'That passkey did not work.'));
       btn.disabled = false;

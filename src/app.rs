@@ -14,6 +14,7 @@ use axum::routing::get;
 use axum::Router;
 
 use crate::core::auth::Public;
+use crate::core::base;
 use crate::core::db::Db;
 use crate::core::error::{ApiError, PageError};
 use crate::core::page;
@@ -31,6 +32,7 @@ pub struct Config {
     /// `COMEDY_BIND`, default `127.0.0.1:8087`.
     pub bind: String,
     /// `COMEDY_PUBLIC_URL`, default `http://localhost:8087`, without a trailing slash.
+    /// Its path part, if any, is the base path the app is served under (`core::base`).
     pub public_url: String,
 }
 
@@ -49,6 +51,18 @@ impl Config {
                 .trim_end_matches('/')
                 .to_string(),
         }
+    }
+
+    /// Checks `COMEDY_PUBLIC_URL` (scheme, host, base path). Run once at startup.
+    pub fn validate(&self) -> Result<(), String> {
+        crate::core::base::base_path_of(&self.public_url).map(|_| ())
+    }
+
+    /// The path the app is served under behind a prefix-stripping proxy: the path part
+    /// of the public URL (`https://h/writing` → `/writing`), or `""` at a domain root.
+    /// Never ends in `/`. Only meaningful once [`Config::validate`] passed.
+    pub fn base_path(&self) -> &str {
+        self.public_url[self.public_origin().len()..].trim_end_matches('/')
     }
 
     /// Cookies get `Secure` when the public URL is https.
@@ -155,6 +169,8 @@ pub fn router(state: AppState) -> Router {
             state.clone(),
             themed_error_pages,
         ))
+        // Outermost of all: the base path goes onto everything that leaves the app.
+        .layer(middleware::from_fn_with_state(state.clone(), base::layer))
         .with_state(state)
 }
 
@@ -269,7 +285,8 @@ async fn setup_gate(State(state): State<AppState>, req: Request, next: Next) -> 
 ///
 /// Compiled out of release builds. As a second guard (someone may run a debug build
 /// behind Caddy), it also refuses unless the request came straight from loopback with
-/// no proxy header and the public URL is plain http.
+/// no proxy header, the public URL is plain http and has no base path (a base path means
+/// a reverse proxy is in front).
 #[cfg(debug_assertions)]
 async fn dev_signin(
     State(state): State<AppState>,
@@ -280,7 +297,8 @@ async fn dev_signin(
     let local = peer.ip().is_loopback()
         && !headers.contains_key("x-forwarded-for")
         && !headers.contains_key("forwarded")
-        && !state.config.secure_cookies();
+        && !state.config.secure_cookies()
+        && state.config.base_path().is_empty();
     if !local {
         return Err(PageError::not_found());
     }

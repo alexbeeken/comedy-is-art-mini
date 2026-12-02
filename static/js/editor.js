@@ -500,7 +500,7 @@
       if (sending.title) { payload.title = sending.title; }
       var res;
       try {
-        res = await fetch('/api/scripts/' + id, {
+        res = await fetch(CIA.url('/api/scripts/' + id), {
           method: 'PUT',
           credentials: 'same-origin',
           headers: { 'X-CIA': '1', 'Accept': 'application/json', 'Content-Type': 'application/json' },
@@ -937,7 +937,8 @@
     });
 
     function onClosed(e) {
-      if (!e.detail || e.detail.url !== '/sketch/scripts/' + id + '/modal' || root.isConnected) { return; }
+      var m = e.detail && URL_RE.exec(e.detail.url || '');
+      if (!m || m[1] !== id || root.isConnected) { return; }
       document.removeEventListener('cia:modal-closed', onClosed);
       document.removeEventListener('selectionchange', onSelection);
       document.removeEventListener('dragend', onDragEnd);

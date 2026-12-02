@@ -44,7 +44,14 @@ impl Default for TestApp {
 impl TestApp {
     /// A fresh app whose owner already exists (so the setup gate is open).
     pub fn new() -> TestApp {
-        let app = TestApp::empty();
+        TestApp::with_base("")
+    }
+
+    /// Like [`TestApp::new`], served under the base path `base` (`""` or `/writing`):
+    /// the public URL is [`TEST_ORIGIN`] + `base`. Requests still use app paths (`/x`),
+    /// as they arrive from a prefix-stripping proxy; responses carry the base.
+    pub fn with_base(base: &str) -> TestApp {
+        let app = TestApp::empty_with_base(base);
         app.db().with(|conn| {
             conn.execute(
                 "INSERT INTO auth_owner (id, code_hash, created_at) VALUES (1, ?1, ?2)",
@@ -57,16 +64,28 @@ impl TestApp {
 
     /// A fresh app with no owner yet: everything redirects to `/setup`.
     pub fn empty() -> TestApp {
+        TestApp::empty_with_base("")
+    }
+
+    /// [`TestApp::empty`] under the base path `base` (see [`TestApp::with_base`]).
+    pub fn empty_with_base(base: &str) -> TestApp {
         let db = Db::open_in_memory().expect("open test db");
         let config = Config {
             data_dir: std::env::temp_dir(),
             bind: "127.0.0.1:0".into(),
-            public_url: TEST_ORIGIN.into(),
+            public_url: format!("{TEST_ORIGIN}{base}"),
         };
+        config.validate().expect("valid test base path");
+        assert_eq!(config.base_path(), base, "base path must not end in /");
         let state = AppState::new(db, config);
         app::startup(&state);
         let router = app::router(state.clone());
         TestApp { state, router }
+    }
+
+    /// The base path this app is served under (`""` at the root).
+    pub fn base(&self) -> &str {
+        self.state.config.base_path()
     }
 
     pub fn db(&self) -> &Db {
