@@ -1,4 +1,4 @@
-/* Notebook: a comedian's working notebook. Ruled paper with a red margin, a spiral binding
+/* Notebook: a comedian's working notebook. Ruled paper with a red margin, stacked page edges
    between the index tabs and the page, taped sticky notes, hand-drawn controls and pen
    doodles. Light only. Headings, labels, stickies and dates are handwritten (Kalam,
    Patrick Hand; SIL OFL, see README.md); body text and form input stay in a plain face.
@@ -140,19 +140,9 @@
   background-size: auto, 100% 62px, auto;
   background-repeat: no-repeat, no-repeat, repeat;
   border-radius: 3px 10px 10px 3px;
-  box-shadow: 2px 2px 0 #F1EADA, 4px 4px 0 #E0D7C2, 6px 6px 0 #CFC4AC, 0 20px 40px -12px rgba(0, 0, 0, 0.55);
-}
-/* spiral binding down the left edge, over the ends of the index tabs */
-[data-theme="notebook"] :is([data-ui="app"], [data-ui="site"][data-variant~="error"]) > [data-ui="main"]::before {
-  content: "";
-  position: absolute;
-  top: 12px;
-  bottom: 12px;
-  left: -22px;
-  width: 40px;
-  background: url(assets/spiral.svg) 0 0 / 40px 26px repeat-y;
-  z-index: 2;
-  pointer-events: none;
+  /* the stack of pages: thin edges below, to the right and, where the tabs come out, to the left */
+  box-shadow: 2px 2px 0 #F1EADA, 4px 4px 0 #E0D7C2, 6px 6px 0 #CFC4AC,
+    -3px 2px 0 #F1EADA, -6px 4px 0 #E0D7C2, -9px 6px 0 #CFC4AC, 0 20px 40px -12px rgba(0, 0, 0, 0.55);
 }
 /* a coffee ring left on the page, under everything */
 [data-theme="notebook"] :is([data-ui="app"], [data-ui="site"][data-variant~="error"]) > [data-ui="main"]::after {
@@ -185,7 +175,7 @@
 }
 
 /* Folders: the mode names are chalked on the cover; their pages are a second, narrower
-   row of index tabs bound into the same spiral. The folder you are in gets a highlighter
+   row of index tabs from between the same pages. The folder you are in gets a highlighter
    dash. */
 [data-theme="notebook"] [data-ui="nav-rule"] { border-top: 1.5px dashed rgba(241, 234, 218, 0.35); margin: 12px 18px 8px 8px; }
 [data-theme="notebook"] [data-ui="nav-folder-toggle"] {
@@ -203,11 +193,11 @@
 [data-theme="notebook"] [data-ui="nav-link"][data-variant~="folder"][data-state~="current"] { margin-left: 16px; }
 [data-theme="notebook"] [data-ui="nav-link"][data-variant~="home"] { font-family: var(--font-heading); font-weight: 700; font-size: 1.12rem; }
 
-/* index tabs: bound into the spiral, sticking out of the notebook */
+/* index tabs: sticking out from between the pages, their ends tucked under the page edge */
 [data-theme="notebook"] [data-ui="nav-link"] {
   position: relative;
-  margin: 0 0 0 16px;
-  padding: 5px 30px 4px 12px;
+  margin: 0 -14px 0 16px;
+  padding: 5px 44px 4px 12px;
   background: var(--nb-tab, var(--nb-tab-1));
   color: var(--color-ink);
   border-radius: 10px 0 0 10px;
@@ -765,16 +755,8 @@
       linear-gradient(to right, transparent 28px, var(--nb-margin) 28px, var(--nb-margin) 29.5px, transparent 29.5px),
       linear-gradient(var(--nb-paper), var(--nb-paper)),
       repeating-linear-gradient(to bottom, transparent 0, transparent 27px, var(--nb-rule) 27px, var(--nb-rule) 28px);
-    box-shadow: 0 2px 0 #F1EADA, 0 4px 0 #E0D7C2, 0 6px 0 #CFC4AC, 0 16px 30px -10px rgba(0, 0, 0, 0.55);
-  }
-  [data-theme="notebook"] :is([data-ui="app"], [data-ui="site"][data-variant~="error"]) > [data-ui="main"]::before {
-    top: -20px;
-    bottom: auto;
-    left: 10px;
-    right: 10px;
-    width: auto;
-    height: 40px;
-    background: url(assets/spiral-top.svg) 0 0 / 26px 40px repeat-x;
+    box-shadow: 0 2px 0 #F1EADA, 0 4px 0 #E0D7C2, 0 6px 0 #CFC4AC,
+      0 -3px 0 #F1EADA, 0 -6px 0 #E0D7C2, 0 -9px 0 #CFC4AC, 0 16px 30px -10px rgba(0, 0, 0, 0.55);
   }
   [data-theme="notebook"] :is([data-ui="app"], [data-ui="site"][data-variant~="error"]) > [data-ui="main"]::after { width: 110px; height: 110px; right: -16px; bottom: -8px; }
   [data-theme="notebook"] [data-ui="app"][data-variant~="guest"] > [data-ui="main"] { margin: 18px 6px 12px; }

@@ -1,6 +1,6 @@
 # Notebook
 
-A comedian's working notebook: a spiral-bound page of ruled paper with a red margin on a
+A comedian's working notebook: a stack of ruled pages with a red margin on a
 cloth cover, index tabs for the nav, taped sticky notes, hand-drawn buttons and boxes,
 highlighter marks and pen doodles. Light only (`"dark": false`).
 
@@ -13,8 +13,8 @@ How it is built:
   relative `url()` inside a custom property resolves against the stylesheet that uses it
   (`static/css/base.css`), not this file. Direct rules here use `url(assets/...)`.
 - The page is `[data-ui="main"]`: ruled lines, header band and margin are background
-  gradients; the spiral is `main::before` (a repeating SVG coil, along the top edge on
-  phones); a coffee ring is `main::after` behind the content.
+  gradients; the stack of page edges is a stepped `box-shadow` (left, right and bottom on desktop; top
+  and bottom on phones) and the index tabs slide a few pixels under it; a coffee ring is `main::after` behind the content.
 - Stickies rotate by position (`nth-child`), carry tape (`::before`) and a curled corner
   (`::after`), and straighten on hover, focus and while dragged.
 
@@ -31,7 +31,6 @@ the project licence.
 | `stars.svg` | Chalk stars at the foot of the nav |
 | `arrow.svg` | Empty states |
 | `coffee.svg` | Coffee ring on the page |
-| `spiral.svg`, `spiral-top.svg` | Binding coils (side, top) |
 | `tape.svg`, `clip.svg` | Masking tape on stickies and the timer card, paper clip on script pages |
 | `tick.svg`, `circle.svg`, `strike.svg`, `rule.svg` | Hand-drawn tick, circled choice, pen strike-through, ruled underline |
 
