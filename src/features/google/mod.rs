@@ -202,25 +202,28 @@ async fn callback(
     Ok(Redirect::to(PAGE).into_response())
 }
 
+/// Shown for a callback whose `state` is not the pending sign-in's. Nothing else
+/// happens: the pending sign-in (if any) stays, so a forged link cannot cancel it.
+pub const UNMATCHED: &str =
+    "Ignored a sign-in answer that did not match a sign-in started here. If you were connecting, press Connect again.";
+/// Shown when Google sends `error` for the pending sign-in. Google's own text is never
+/// shown: anyone can put any text in a callback link.
+pub const REFUSED: &str = "Google did not grant access. Press Connect again.";
+
 /// Checks `state`, trades the code for tokens, creates the calendar if there is none yet
 /// and seals the refresh token. The error text is shown on the page: no secrets in it.
+///
+/// Only a callback whose `state` matches the pending sign-in is acted on, and only then
+/// is the pending sign-in consumed (single use); `error` is looked at after that check.
 fn finish_connect(state: &AppState, q: Callback) -> Result<(), String> {
-    if let Some(e) = q.error {
-        let e: String = e.chars().take(100).collect();
-        return Err(format!("Google refused the sign-in: {e}"));
-    }
     let key = secrets::load_key(&state.config.secret_key_path()).map_err(|e| e.to_string())?;
-    let (id, secret, urls, pending) = state.db.with(|conn| {
-        let pending = secrets::get(conn, &key, SECRET_PENDING);
-        let _ = secrets::delete(conn, SECRET_PENDING); // single use
-        (
-            setting(conn, "google_client_id"),
-            secrets::get(conn, &key, SECRET_CLIENT),
-            client::Urls::load(conn),
-            pending,
-        )
-    });
-    let pending = pending.ok_or("No sign-in was started. Press Connect again.")?;
+    let got = q.state.unwrap_or_default();
+    let pending = state
+        .db
+        .with(|conn| secrets::get(conn, &key, SECRET_PENDING));
+    let Some(pending) = pending else {
+        return Err(UNMATCHED.into());
+    };
     let mut parts = pending.splitn(3, '\n');
     let (want_state, verifier, expires) = (
         parts.next().unwrap_or(""),
@@ -230,9 +233,19 @@ fn finish_connect(state: &AppState, q: Callback) -> Result<(), String> {
             .and_then(|s| s.parse::<i64>().ok())
             .unwrap_or(0),
     );
-    let got = q.state.unwrap_or_default();
-    if !bool::from(want_state.as_bytes().ct_eq(got.as_bytes())) || want_state.is_empty() {
-        return Err("The sign-in answer did not match. Press Connect again.".into());
+    if want_state.is_empty() || !bool::from(want_state.as_bytes().ct_eq(got.as_bytes())) {
+        return Err(UNMATCHED.into());
+    }
+    let (id, secret, urls) = state.db.with(|conn| {
+        let _ = secrets::delete(conn, SECRET_PENDING); // single use
+        (
+            setting(conn, "google_client_id"),
+            secrets::get(conn, &key, SECRET_CLIENT),
+            client::Urls::load(conn),
+        )
+    });
+    if q.error.is_some() {
+        return Err(REFUSED.into());
     }
     if chrono::Utc::now().timestamp() > expires {
         return Err("The sign-in took too long. Press Connect again.".into());

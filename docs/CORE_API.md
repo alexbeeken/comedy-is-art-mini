@@ -18,7 +18,7 @@ async fn page(_: Owner, page: Page) -> PageResult {
 ## Auth (`core::auth`)
 
 - Extractors: `Owner`, `Public`, `Viewer` (`Viewer::Owner` | `Viewer::Guest(GuestCtx { code_id, kind })`, `GuestKind::{Tech, Cowriter, Cast}`). A guest hitting an owner page is redirected to `/g`; an owner API returns 403.
-- `hash_token`, `new_token(prefix, len)`, `new_session_token`, `hashes_equal` (constant time), `create_session(conn, viewer) -> token`, `delete_sessions(conn, SessionScope::{Token, AllOwner, GuestCode(id)})`, `session_cookie`, `clear_session_cookie`, `client_ip`.
+- `hash_token`, `new_token(prefix, len)`, `new_session_token`, `hashes_equal` (constant time), `create_session(conn, viewer) -> token`, `delete_sessions(conn, SessionScope::{Token, AllOwner, GuestCode(id)})`, `session_cookie`, `clear_session_cookie`, `client_ip`, `rate_client(headers, peer, config) -> RateClient { ip, shared }` (sign-in rate limiting; `shared` = a proxy sent no usable `X-Forwarded-For`, see SPEC section 7, auth).
 - Guest access: `access::can_read_script`, `access::can_read_show`, `access::scripts_for_guest`. Archived scripts are hidden from guests.
 
 ## Data (`core::db`, `core::time`, `core::limits`, `core::activity`)
@@ -30,13 +30,14 @@ async fn page(_: Owner, page: Page) -> PageResult {
 
 ## Tests (`core::testing`)
 
-- `TestApp::new()` (has an owner) / `TestApp::empty()` (no owner); `TestApp::with_base("/writing")` / `empty_with_base` serve under a base path (requests use app paths, responses carry the base; `.base()`). Clients: `.anon()`, `.owner()`, `.guest(kind, Option<show_id>, &[script_ids])`.
+- `TestApp::new()` (has an owner) / `TestApp::empty()` (no owner); `TestApp::with_base("/writing")` / `empty_with_base` serve under a base path (requests use app paths, responses carry the base; `.base()`); `TestApp::with_public_url("https://example.org/writing")` / `empty_with_url` take any public URL (clients send its origin as `Origin`). Clients: `.anon()`, `.owner()`, `.guest(kind, Option<show_id>, &[script_ids])`.
 - Fixtures: `.add_script(title, stage, body)`, `.add_show(name, &[ids])`, `.guest_code(kind, show, scripts, expires_at)`, `.db()`.
 - `Client`: `.get(path)`, `.post_form(path, &[(k, v)])`, `.api(Method, path, Option<Value>)` (sends `Origin` and `X-CIA` like `CIA.api`). Responses: `status`, `.json()`, `.location()`, `.header()`, `.redirects_to()`, `.is_denied()`.
 - `TestApp` runs startup hooks, so a hook must not spawn tasks unless a tokio runtime is present.
 
 ## Front-end rules forced by the CSP
 
+- Under a base path or https the CSP is scoped to the app's URL space (`Config::csp`): scripts only from `<base>/static/js/`, styles and images from `<base>/static/` and `<base>/theme/`, fonts from `<base>/theme/`, `fetch` and forms under `<base>/`. No third-party script anywhere (the tape page drives a plain YouTube iframe with `postMessage`).
 - No inline `<script>`, no `style=""` attributes. Progress bars take `data-w="62"` (percent).
 - Board stickies are `div.sticky[data-id]` inside `.col[data-col]`, never `<button>` (`CIA.board` adds a "Move to" control inside each).
 - `core.js` auto-wires: `data-modal="url"` (opens the shared `<dialog id="modal">`), `[data-close]`, `[data-reveal]` inside `[data-row]` (click a row to show its actions), `data-max="255"` (counter). Events on `document`: `cia:modal-opened`, `cia:modal-closed`.

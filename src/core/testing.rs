@@ -51,7 +51,14 @@ impl TestApp {
     /// the public URL is [`TEST_ORIGIN`] + `base`. Requests still use app paths (`/x`),
     /// as they arrive from a prefix-stripping proxy; responses carry the base.
     pub fn with_base(base: &str) -> TestApp {
-        let app = TestApp::empty_with_base(base);
+        TestApp::with_public_url(&format!("{TEST_ORIGIN}{base}"))
+    }
+
+    /// Like [`TestApp::new`] with `COMEDY_PUBLIC_URL` set to `url` (for example
+    /// `https://example.org/writing`, as behind a TLS proxy). Requests still come from
+    /// a loopback peer.
+    pub fn with_public_url(url: &str) -> TestApp {
+        let app = TestApp::empty_with_url(url);
         app.db().with(|conn| {
             conn.execute(
                 "INSERT INTO auth_owner (id, code_hash, created_at) VALUES (1, ?1, ?2)",
@@ -69,14 +76,20 @@ impl TestApp {
 
     /// [`TestApp::empty`] under the base path `base` (see [`TestApp::with_base`]).
     pub fn empty_with_base(base: &str) -> TestApp {
+        let app = TestApp::empty_with_url(&format!("{TEST_ORIGIN}{base}"));
+        assert_eq!(app.base(), base, "base path must not end in /");
+        app
+    }
+
+    /// [`TestApp::empty`] with `COMEDY_PUBLIC_URL` set to `url`.
+    pub fn empty_with_url(url: &str) -> TestApp {
         let db = Db::open_in_memory().expect("open test db");
         let config = Config {
             data_dir: std::env::temp_dir(),
             bind: "127.0.0.1:0".into(),
-            public_url: format!("{TEST_ORIGIN}{base}"),
+            public_url: url.trim_end_matches('/').to_string(),
         };
-        config.validate().expect("valid test base path");
-        assert_eq!(config.base_path(), base, "base path must not end in /");
+        config.validate().expect("valid test public URL");
         let state = AppState::new(db, config);
         app::startup(&state);
         let router = app::router(state.clone());
@@ -96,6 +109,7 @@ impl TestApp {
     pub fn anon(&self) -> Client {
         Client {
             router: self.router.clone(),
+            origin: self.state.config.public_origin().to_string(),
             cookie: None,
             guest: None,
         }
@@ -108,9 +122,8 @@ impl TestApp {
             .with(|conn| auth::create_session(conn, Viewer::Owner))
             .expect("owner session");
         Client {
-            router: self.router.clone(),
             cookie: Some(token),
-            guest: None,
+            ..self.anon()
         }
     }
 
@@ -143,9 +156,9 @@ impl TestApp {
             Ok(token)
         });
         Client {
-            router: self.router.clone(),
             cookie: Some(token.expect("guest session")),
             guest: Some(g),
+            ..self.anon()
         }
     }
 
@@ -224,6 +237,8 @@ impl TestApp {
 #[derive(Clone)]
 pub struct Client {
     router: Router,
+    /// The app's public origin, sent as `Origin` on writes (as the browser does).
+    origin: String,
     /// Raw `cia_session` token, if signed in.
     pub cookie: Option<String>,
     /// The guest context for clients made by [`TestApp::guest`].
@@ -275,7 +290,7 @@ impl Client {
             b = b.header(header::CONTENT_TYPE, ct);
         }
         if method != Method::GET && method != Method::HEAD {
-            b = b.header(header::ORIGIN, TEST_ORIGIN);
+            b = b.header(header::ORIGIN, self.origin.as_str());
         }
         if path.starts_with("/api/") {
             b = b

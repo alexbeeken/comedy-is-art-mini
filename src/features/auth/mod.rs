@@ -26,8 +26,8 @@ use serde::Deserialize;
 
 use crate::app::AppState;
 use crate::core::auth::{
-    self, client_ip, hash_token, hashes_equal, new_token, session_cookie, GuestCtx, GuestKind,
-    Public, SessionScope, Viewer, SESSION_COOKIE,
+    self, hash_token, hashes_equal, new_token, rate_client, session_cookie, GuestCtx, GuestKind,
+    Public, RateClient, SessionScope, Viewer, SESSION_COOKIE,
 };
 use crate::core::error::{PageError, PageResult};
 use crate::core::page::Page;
@@ -47,12 +47,17 @@ const FAILURE_MEMORY: Duration = Duration::from_secs(24 * 60 * 60);
 const LIMITER_PRUNE_AT: usize = 1024;
 /// Hard cap on tracked IPs, so a flood of addresses cannot grow memory without bound.
 const LIMITER_MAX: usize = 4096;
+/// Wrong setup codes, from all clients together, after which the setup code is burned
+/// until the app restarts and prints a new one.
+pub const SETUP_MAX_FAILURES: u32 = 50;
 /// Inputs longer than this are failures without further work (still hashed, see `check_code`).
 const MAX_CODE_LEN: usize = 200;
 
 const BAD_CODE: &str = "That code did not work.";
 const BAD_SETUP_CODE: &str =
     "That setup code did not work. Check it, or restart the app to print a new one.";
+const SETUP_BURNED: &str =
+    "Too many wrong setup codes. The code is disabled: restart the app to print a new one.";
 
 // ------------------------------------------------------------------ state
 
@@ -61,6 +66,8 @@ const BAD_SETUP_CODE: &str =
 #[derive(Default)]
 pub struct AuthState {
     setup: Mutex<Option<SetupCode>>,
+    /// Wrong setup codes since start, from every client together.
+    setup_failures: Mutex<u32>,
     limiter: Mutex<HashMap<IpAddr, Failures>>,
     challenges: Mutex<passkeys::Challenges>,
 }
@@ -117,8 +124,23 @@ impl AuthState {
         };
         if ok {
             *slot = None;
+            return true;
         }
-        ok
+        let mut failures = lock(&self.setup_failures);
+        *failures = failures.saturating_add(1);
+        if *failures == SETUP_MAX_FAILURES && slot.is_some() {
+            *slot = None;
+            println!(
+                "Setup code disabled after {SETUP_MAX_FAILURES} wrong attempts. \
+                 Restart the app to print a new one."
+            );
+        }
+        false
+    }
+
+    /// True once [`SETUP_MAX_FAILURES`] wrong setup codes have burned the code.
+    pub fn setup_burned(&self) -> bool {
+        *lock(&self.setup_failures) >= SETUP_MAX_FAILURES
     }
 
     /// Forgets the setup code (once an owner exists).
@@ -144,15 +166,22 @@ impl AuthState {
         let now = Instant::now();
         let mut map = lock(&self.limiter);
         if map.len() >= LIMITER_PRUNE_AT && !map.contains_key(&ip) {
-            map.retain(|_, f| {
-                f.blocked_until.is_some_and(|u| u > now) || now - f.last < FAILURE_MEMORY
-            });
-            // Still full: forget the address that has been quiet longest.
+            let blocked = |f: &Failures| f.blocked_until.is_some_and(|u| u > now);
+            map.retain(|_, f| blocked(f) || now - f.last < FAILURE_MEMORY);
+            // Still full: forget the unblocked address that has been quiet longest. A
+            // blocked address is never forgotten, or a flood of fresh addresses would
+            // lift its block.
             while map.len() >= LIMITER_MAX {
-                let oldest = map.iter().min_by_key(|(_, f)| f.last).map(|(k, _)| *k);
+                let oldest = map
+                    .iter()
+                    .filter(|(_, f)| !blocked(f))
+                    .min_by_key(|(_, f)| f.last)
+                    .map(|(k, _)| *k);
                 match oldest {
                     Some(k) => map.remove(&k),
-                    None => break,
+                    // Every tracked address is blocked: do not track this one (memory
+                    // stays bounded; it is no worse off than a never-seen address).
+                    None => return,
                 };
             }
         }
@@ -176,6 +205,41 @@ impl AuthState {
     /// Clears `ip`'s failures after a successful sign-in.
     pub fn record_success(&self, ip: IpAddr) {
         lock(&self.limiter).remove(&limiter_key(ip));
+    }
+
+    /// Checked before a credential is: `Some(wait)` refuses the attempt unseen.
+    ///
+    /// The shared proxy bucket ([`RateClient::shared`]) is never refused up front: it
+    /// holds every visitor, so blocking it would let anyone lock the owner out. Its
+    /// credentials are always checked, a correct one always gets in, and only wrong ones
+    /// are told to wait (see [`AuthState::fail`]). Guessing stays hopeless: long and
+    /// guest codes carry over 230 bits, passkeys cannot be forged, and the setup code
+    /// burns after [`SETUP_MAX_FAILURES`] wrong tries from all sources.
+    pub fn gate(&self, c: RateClient) -> Option<Duration> {
+        if c.shared {
+            None
+        } else {
+            self.blocked_for(c.ip)
+        }
+    }
+
+    /// Records a wrong credential. For the shared bucket, returns the wait to report
+    /// instead of the plain "did not work" once it is backing off.
+    pub fn fail(&self, c: RateClient) -> Option<Duration> {
+        self.record_failure(c.ip);
+        if c.shared {
+            self.blocked_for(c.ip)
+        } else {
+            None
+        }
+    }
+
+    /// Records a correct credential: clears the client's failures, but never the shared
+    /// bucket's (the owner getting in must not reset an attacker's count).
+    pub fn succeed(&self, c: RateClient) {
+        if !c.shared {
+            self.record_success(c.ip);
+        }
     }
 
     /// How many addresses the limiter tracks right now (for tests).
@@ -378,8 +442,8 @@ async fn signin(
     jar: CookieJar,
     Form(form): Form<CodeForm>,
 ) -> PageResult {
-    let ip = client_ip(&headers, peer);
-    if let Some(wait) = state.auth.blocked_for(ip) {
+    let client = rate_client(&headers, peer, &state.config);
+    if let Some(wait) = state.auth.gate(client) {
         return with_status(
             StatusCode::TOO_MANY_REQUESTS,
             render_signin(&state, Some(wait_message(wait))),
@@ -387,13 +451,13 @@ async fn signin(
     }
     let who = state.db.with(|conn| check_code(conn, &form.code))?;
     let Some(who) = who else {
-        state.auth.record_failure(ip);
-        return with_status(
-            StatusCode::UNAUTHORIZED,
-            render_signin(&state, Some(BAD_CODE.into())),
-        );
+        let (status, msg) = match state.auth.fail(client) {
+            Some(wait) => (StatusCode::TOO_MANY_REQUESTS, wait_message(wait)),
+            None => (StatusCode::UNAUTHORIZED, BAD_CODE.into()),
+        };
+        return with_status(status, render_signin(&state, Some(msg)));
     };
-    state.auth.record_success(ip);
+    state.auth.succeed(client);
     drop_current_session(&state, &jar)?;
     let token = state.db.with(|conn| -> rusqlite::Result<String> {
         if let Viewer::Guest(g) = who {
@@ -454,21 +518,25 @@ async fn setup(
     if state.owner_exists() {
         return Err(PageError::not_found());
     }
-    let ip = client_ip(&headers, peer);
-    if let Some(wait) = state.auth.blocked_for(ip) {
+    let client = rate_client(&headers, peer, &state.config);
+    if let Some(wait) = state.auth.gate(client) {
         return with_status(
             StatusCode::TOO_MANY_REQUESTS,
             render_setup(&state, Some(wait_message(wait))),
         );
     }
     if !state.auth.take_setup_code(&form.code) {
-        state.auth.record_failure(ip);
-        return with_status(
-            StatusCode::UNAUTHORIZED,
-            render_setup(&state, Some(BAD_SETUP_CODE.into())),
-        );
+        let wait = state.auth.fail(client);
+        let (status, msg) = if state.auth.setup_burned() {
+            (StatusCode::UNAUTHORIZED, SETUP_BURNED.into())
+        } else if let Some(wait) = wait {
+            (StatusCode::TOO_MANY_REQUESTS, wait_message(wait))
+        } else {
+            (StatusCode::UNAUTHORIZED, BAD_SETUP_CODE.into())
+        };
+        return with_status(status, render_setup(&state, Some(msg)));
     }
-    state.auth.record_success(ip);
+    state.auth.succeed(client);
     let code = new_long_code();
     let token = state.db.with(|conn| -> rusqlite::Result<Option<String>> {
         let tx = conn.unchecked_transaction()?;

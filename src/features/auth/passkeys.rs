@@ -43,7 +43,7 @@ use sha2::{Digest, Sha256};
 
 use super::{drop_current_session, lock, wait_message, AuthState};
 use crate::app::AppState;
-use crate::core::auth::{self, client_ip, session_cookie, Owner, Public, Viewer};
+use crate::core::auth::{self, rate_client, session_cookie, Owner, Public, Viewer};
 use crate::core::error::{ApiError, ApiResult};
 use crate::core::{limits, time};
 
@@ -549,8 +549,8 @@ async fn signin_start(
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
 ) -> ApiResult<Response> {
-    let ip = client_ip(&headers, peer);
-    if let Some(wait) = state.auth.blocked_for(ip) {
+    let client = rate_client(&headers, peer, &state.config);
+    if let Some(wait) = state.auth.gate(client) {
         return Err(ApiError::new(
             StatusCode::TOO_MANY_REQUESTS,
             wait_message(wait),
@@ -591,8 +591,8 @@ async fn signin_finish(
     jar: CookieJar,
     body: Bytes,
 ) -> ApiResult<Response> {
-    let ip = client_ip(&headers, peer);
-    if let Some(wait) = state.auth.blocked_for(ip) {
+    let client = rate_client(&headers, peer, &state.config);
+    if let Some(wait) = state.auth.gate(client) {
         return Err(ApiError::new(
             StatusCode::TOO_MANY_REQUESTS,
             wait_message(wait),
@@ -602,10 +602,12 @@ async fn signin_finish(
         .map_err(|_| Reject)
         .and_then(|b| verify_signin(&state, &b));
     if verified.is_err() {
-        state.auth.record_failure(ip);
-        return Err(ApiError::new(StatusCode::UNAUTHORIZED, BAD_PASSKEY));
+        return Err(match state.auth.fail(client) {
+            Some(wait) => ApiError::new(StatusCode::TOO_MANY_REQUESTS, wait_message(wait)),
+            None => ApiError::new(StatusCode::UNAUTHORIZED, BAD_PASSKEY),
+        });
     }
-    state.auth.record_success(ip);
+    state.auth.succeed(client);
     drop_current_session(&state, &jar)?;
     let token = state
         .db

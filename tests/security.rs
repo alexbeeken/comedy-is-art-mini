@@ -19,7 +19,7 @@ use axum::body::Body;
 use axum::http::{header, HeaderMap, Method, Request, StatusCode};
 use ciborium::value::Value as Cbor;
 use comedy_is_art::core::auth::{client_ip, GuestCtx, GuestKind};
-use comedy_is_art::core::testing::{Client, TestApp, TestResponse};
+use comedy_is_art::core::testing::{Client, TestApp, TestResponse, TEST_ORIGIN};
 use comedy_is_art::core::time;
 use comedy_is_art::features::auth::passkeys::{
     cose_es256_key, parse_auth_data, Ceremony, MAX_CHALLENGES,
@@ -338,6 +338,16 @@ fn check_headers(res: &TestResponse, what: &str) {
         "{what}"
     );
     assert_eq!(res.header("referrer-policy"), Some("same-origin"), "{what}");
+    assert_eq!(
+        res.header("cross-origin-opener-policy"),
+        Some("same-origin"),
+        "{what}"
+    );
+    assert_eq!(
+        res.header("cross-origin-resource-policy"),
+        Some("same-origin"),
+        "{what}"
+    );
 }
 
 #[tokio::test]
@@ -948,6 +958,33 @@ fn check_based(res: &TestResponse, what: &str) -> Vec<String> {
     }
     let stray = stray_urls(&res.body, BASE);
     assert!(stray.is_empty(), "{what}: unprefixed {stray:?}");
+    // The CSP is scoped to the base path, and every script the page loads is inside
+    // the one folder it allows.
+    let csp = res.header("content-security-policy").unwrap_or("");
+    let script_dir = format!("{TEST_ORIGIN}{BASE}/static/js/");
+    assert!(
+        csp.contains(&format!("script-src {script_dir};")),
+        "{what}: CSP {csp}"
+    );
+    for (i, _) in res.body.match_indices("<script") {
+        let tag = &res.body[i..i + res.body[i..].find('>').unwrap()];
+        let src = tag
+            .split("src=\"")
+            .nth(1)
+            .unwrap_or_else(|| panic!("{what}: inline script {tag}"));
+        assert!(
+            src.starts_with(&format!("{BASE}/static/js/")),
+            "{what}: script {src} outside script-src"
+        );
+    }
+    for (i, _) in res.body.match_indices("rel=\"stylesheet\" href=\"") {
+        let href = &res.body[i + "rel=\"stylesheet\" href=\"".len()..];
+        assert!(
+            href.starts_with(&format!("{BASE}/static/"))
+                || href.starts_with(&format!("{BASE}/theme/")),
+            "{what}: stylesheet outside style-src"
+        );
+    }
     if res.body.contains("<html") {
         assert!(
             res.body.contains(&format!("<html data-base=\"{BASE}\"")),

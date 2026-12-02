@@ -450,16 +450,82 @@ async fn callback_rejects_bad_state_and_replay() {
         "SELECT value FROM settings WHERE key='google_last_error'"
     )
     .contains("did not match"));
-    // The pending sign-in is single use: the right state now finds nothing.
+    // Unmatched callbacks, with or without `error`, leave the pending sign-in alone.
+    for bad in [
+        "/settings/google/callback?error=access_denied&state=wrong",
+        "/settings/google/callback?error=access_denied",
+        "/settings/google/callback?code=x",
+    ] {
+        owner.get(bad).await;
+    }
+    assert_eq!(
+        count(&app, "SELECT COUNT(*) FROM secrets"),
+        2,
+        "client secret and the still-pending sign-in"
+    );
+    // So the right state still completes it.
     let state = q(&url, "state");
     owner
         .get(&format!(
             "/settings/google/callback?code=good-code&state={state}"
         ))
         .await;
-    assert_eq!(s.count("POST", "/token"), 0);
+    assert_eq!(s.count("POST", "/token"), 1);
     let page = owner.get("/settings/google").await;
-    assert!(page.body.contains("Press Connect again"));
+    assert!(page.body.contains("Connected"), "{}", page.body);
+    // The pending sign-in was single use: replaying the answer does nothing.
+    owner
+        .get(&format!(
+            "/settings/google/callback?code=good-code&state={state}"
+        ))
+        .await;
+    assert_eq!(s.count("POST", "/token"), 1);
+    let page = owner.get("/settings/google").await;
+    assert!(page.body.contains("did not match"));
+}
+
+#[tokio::test]
+async fn google_error_text_is_never_shown() {
+    let app = TestApp::new();
+    let s = Server::start();
+    point_at(&app, &s);
+    let owner = app.owner();
+    owner
+        .post_form(
+            "/settings/google/credentials",
+            &[("client_id", "c"), ("client_secret", SECRET)],
+        )
+        .await;
+    let url = owner
+        .get("/settings/google/connect")
+        .await
+        .location()
+        .unwrap()
+        .to_string();
+    let evil = "Your+account+is+locked.+Call+555-0100";
+    // Not matching the pending sign-in: ignored, a fixed message, sign-in kept.
+    let r = owner
+        .get(&format!(
+            "/settings/google/callback?error={evil}&state=forged"
+        ))
+        .await;
+    assert!(r.redirects_to("/settings/google"));
+    let page = owner.get("/settings/google").await;
+    assert!(!page.body.contains("locked"), "{}", page.body);
+    assert!(page.body.contains("did not match"));
+    assert_eq!(count(&app, "SELECT COUNT(*) FROM secrets"), 2);
+    // Matching: the sign-in ends with a fixed message, never Google's text.
+    let state = q(&url, "state");
+    owner
+        .get(&format!(
+            "/settings/google/callback?error={evil}&state={state}"
+        ))
+        .await;
+    let page = owner.get("/settings/google").await;
+    assert!(!page.body.contains("locked"));
+    assert!(page.body.contains("Google did not grant access"));
+    assert_eq!(count(&app, "SELECT COUNT(*) FROM secrets"), 1, "consumed");
+    assert_eq!(s.count("POST", "/token"), 0);
 }
 
 // ------------------------------------------------------------------ the flow
@@ -907,5 +973,8 @@ async fn failed_token_exchange_is_reported_not_stored() {
         .await;
     assert!(r.redirects_to("/settings/google"));
     let page = owner.get("/settings/google").await;
-    assert!(page.body.contains("access_denied"));
+    assert!(
+        !page.body.contains("access_denied"),
+        "Google's text is not shown"
+    );
 }
