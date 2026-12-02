@@ -17,3 +17,7 @@
 .mbar i { display: block; height: 100%; width: 100%; background: var(--color-highlight); }
 #mem-spk { display: inline-flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
 #mem-spk[hidden] { display: none; }
+
+@media (max-width: 700px), (pointer: coarse) {
+  :root .mwho { font-size: 0.75rem; }
+}

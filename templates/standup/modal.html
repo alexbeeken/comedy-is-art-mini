@@ -27,7 +27,7 @@
     <button type="button" class="btn" id="m-archive" data-ui="button" data-ui-kind="shared">Archive</button>
     <span class="sp" data-ui="layout" data-ui-kind="shared"></span>
     <button type="button" class="btn" id="m-close" data-ui="button" data-ui-kind="shared">Close</button>
-    <button type="button" class="btn primary" id="m-move" data-ui="button" data-ui-kind="shared" data-variant="primary">Close and move to Tightened</button>
+    {% if !tightened %}<button type="button" class="btn primary" id="m-move" data-ui="button" data-ui-kind="shared" data-variant="primary">Close and move to Tightened</button>{% endif %}
   </div>
   {% endif %}
 </div>

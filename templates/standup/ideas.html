@@ -8,7 +8,10 @@
   <div class="count" data-ui="idea-count" data-ui-kind="unique"><b data-ui="idea-count-number" data-ui-kind="unique"><span id="idea-count" data-ui="layout" data-ui-kind="shared">{{ count }}</span> of 100</b><div class="track" data-ui="progress-track" data-ui-kind="shared"><i id="idea-bar" data-w="{{ pct }}" data-ui="progress-fill" data-ui-kind="shared"></i></div></div>
   {% if is_today %}
   <form class="add" id="idea-form" autocomplete="off" data-ui="form" data-ui-kind="shared">
-    <input class="field" id="idea-text" name="text" data-max="255" placeholder="Next idea, then Enter…" aria-label="Next idea" required data-ui="field" data-ui-kind="shared">
+    <div class="idea-row" data-ui="layout" data-ui-kind="shared">
+      <input class="field" id="idea-text" name="text" data-max="255" placeholder="Next idea, then Enter…" aria-label="Next idea" required data-ui="field" data-ui-kind="shared">
+      <button class="btn primary" type="submit" data-ui="button" data-ui-kind="shared" data-variant="primary">Add</button>
+    </div>
     <div class="seg" role="group" aria-label="Type of idea" data-ui="segmented" data-ui-kind="shared">
       <button type="button" data-kind="observation" aria-pressed="true" data-ui="segmented-option" data-ui-kind="shared">Observation</button>
       <button type="button" data-kind="joke" aria-pressed="false" data-ui="segmented-option" data-ui-kind="shared">Joke</button>

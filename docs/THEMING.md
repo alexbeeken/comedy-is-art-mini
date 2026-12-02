@@ -303,7 +303,7 @@ The owner nav, top to bottom: `nav-list` holds Home and the shared pages (`nav-l
 | `comment-quote` | unique | Quoted script text of a comment. | comments |  |  |
 | `countdown` | unique | Improv countdown row. | games, warm-ups |  |  |
 | `countdown-clock` | unique | Countdown time. | games, warm-ups |  | done |
-| `cue-chip` | unique | "Cue: drag into the script" chip. | script editor |  |  |
+| `cue-chip` | unique | "Cue: drag into the script" chip ("Cue: tap to add" on touch screens). | script editor |  |  |
 | `cue-delete` | unique | × on a cue in the editor. | script editor |  |  |
 | `cue-drop-marker` | unique | Line showing where a dragged cue lands. | script editor |  |  |
 | `cue-input` | unique | Cue description box in the editor. | script editor |  |  |

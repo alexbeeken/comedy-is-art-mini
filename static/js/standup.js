@@ -216,15 +216,19 @@
       render();
       changed();
     });
-    $('m-move').addEventListener('click', function () {
-      finish(function () {
-        return CIA.api('POST', '/api/standup/stickies/' + id + '/move', { col: 'tightened', before_id: null }).then(function () {
-          var col = document.querySelector('.col[data-col="tightened"]');
-          stickies(id).forEach(function (s) { if (col && s.closest('.col')) { col.appendChild(s); } });
-          if (boardCtl) { boardCtl.refresh(); }
-        });
-      }).catch(fail);
-    });
+    /* absent when the joke is already Tightened */
+    var mover = $('m-move');
+    if (mover) {
+      mover.addEventListener('click', function () {
+        finish(function () {
+          return CIA.api('POST', '/api/standup/stickies/' + id + '/move', { col: 'tightened', before_id: null }).then(function () {
+            var col = document.querySelector('.col[data-col="tightened"]');
+            stickies(id).forEach(function (s) { if (col && s.closest('.col')) { col.appendChild(s); } });
+            if (boardCtl) { boardCtl.refresh(); }
+          });
+        }).catch(fail);
+      });
+    }
     render();
   }
 

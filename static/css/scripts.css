@@ -5,3 +5,8 @@
 .s-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 0.75rem; }
 .s-actions .btn { font-size: 0.72rem; padding: 2px 8px; }
 .s-port { display: inline-flex; gap: 4px; align-items: center; cursor: pointer; }
+
+@media (max-width: 700px), (pointer: coarse) {
+  :root .s-actions .btn { font-size: 0.75rem; }
+  .s-port { min-height: 44px; }
+}

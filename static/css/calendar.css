@@ -8,8 +8,10 @@
 .logbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; }
 .logform > summary { list-style: none; display: inline-block; }
 .logform > summary::-webkit-details-marker { display: none; }
-.logform[open] { flex: 1 1 100%; }
-.evform { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px 14px; padding: 12px 0; max-width: 46em; }
+/* min-width 0 lets an open form shrink to the screen instead of its widest field */
+.logform { min-width: 0; }
+.logform[open] { flex: 1 1 100%; width: 100%; }
+.evform { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 10px 14px; padding: 12px 0; max-width: 46em; }
 .evform label { display: flex; flex-direction: column; gap: 2px; font-size: 0.8rem; color: var(--color-muted); min-width: 0; }
 .evform label.wide, .evform .actions { grid-column: 1 / -1; }
 .evform label.chk { flex-direction: row; align-items: center; gap: 6px; color: var(--color-ink); }
@@ -19,3 +21,10 @@
 .evrow > summary { cursor: pointer; padding: 4px 0; }
 .routine { display: flex; flex-direction: column; gap: 8px; }
 .routine .evform { border-bottom: var(--line-width) var(--border-style) var(--color-line); }
+
+/* phone: a tapped day scrolls its list into view, clear of the sticky top bar */
+@media (max-width: 700px) {
+  #day-detail { scroll-margin-top: 64px; }
+  .evrow > summary { display: flex; align-items: center; min-height: 44px; }
+  .evform label.chk { min-height: 44px; }
+}

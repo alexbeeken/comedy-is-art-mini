@@ -34,3 +34,8 @@ body.stage {
 }
 .j:last-child { border-bottom: 0; }
 .j .n { flex: 0 0 auto; min-width: 1.3em; color: var(--st-now); font-variant-numeric: tabular-nums; }
+
+/* touch: a comfortable Exit target */
+@media (max-width: 700px), (pointer: coarse) {
+  .exit { display: inline-flex; align-items: center; min-height: 44px; }
+}

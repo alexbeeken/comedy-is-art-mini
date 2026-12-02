@@ -732,6 +732,7 @@
   [data-theme="notebook"] [data-ui="nav-menu-button"] { font-family: var(--font-heading); font-size: 1.2rem; color: var(--nb-cover-ink); }
   [data-theme="notebook"] [data-ui="timer-peek"] {
     min-height: 34px;
+    position: relative;
     margin: 5px 0;
     padding: 2px 12px 0;
     background: var(--nb-paper);
@@ -742,6 +743,8 @@
     box-shadow: 1px 2px 0 rgba(0, 0, 0, 0.3);
   }
   [data-theme="notebook"] [data-ui="timer-peek"][data-state~="goal"] { background: var(--color-highlight); }
+  /* the card stays small; its tap area fills the 44px of the bar */
+  [data-theme="notebook"] [data-ui="timer-peek"]::before { content: ""; position: absolute; inset: -5px -4px; }
   /* the drawer is the cover again, its tabs reaching its right edge; page edges stacked behind */
   [data-theme="notebook"] [data-ui="nav-list"] {
     padding: 4px 0 16px 12px;
@@ -781,6 +784,11 @@
   [data-theme="notebook"] [data-ui="calendar-day-date"] { font-size: 0.95rem; padding: 0 2px; }
   [data-theme="notebook"] [data-ui="calendar-cell"][data-state~="today"] [data-ui="calendar-day-date"] { padding: 0 5px; }
   [data-theme="notebook"] [data-ui="calendar-event"] { font-size: 0; }
+}
+
+/* touch: the hand-lettered stamps stay at 12px or more */
+@media (max-width: 700px), (pointer: coarse) {
+  [data-theme="notebook"] [data-ui="tag"] { font-size: 0.75rem; }
 }
 
 @media (prefers-reduced-motion: no-preference) {

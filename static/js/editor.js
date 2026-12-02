@@ -278,6 +278,11 @@
     var addBtn = root.querySelector('[data-ed-addcue]');
     var chip = root.querySelector('[data-ed-chip]');
     var desk = root.querySelector('.ed-desk');
+    /* a touch screen cannot drag the chip, but tapping it adds a cue below the current line */
+    if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) {
+      chip.textContent = 'Cue: tap to add';
+      chip.title = 'Tap to add a cue below the current line';
+    }
     var typeBtns = Array.prototype.slice.call(root.querySelectorAll('.ed-types button[data-type]'));
     var doc = parse(root.querySelector('[data-ed-src]').value);
     var front = doc.front;

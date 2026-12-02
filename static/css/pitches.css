@@ -3,3 +3,9 @@
 .sk .sticky small .linkbtn { font-size: inherit; }
 .sk .sticky .pedit { width: 100%; max-width: none; }
 #pitch-add { margin: 12px 0; }
+
+/* touch: 12px text (the shared rules in base.css give the 44px targets) */
+@media (max-width: 700px), (pointer: coarse) {
+  .sk .linkbtn { font-size: 0.75rem; }
+  .sk .prow { flex-wrap: wrap; gap: 0 10px; }
+}

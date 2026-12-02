@@ -11,8 +11,10 @@
     <div class="desk" data-ui="script-desk" data-ui-kind="shared"><div class="page" id="cw-page" data-ui="script-page" data-ui-kind="shared" data-variant="comment">{{ script_html|safe }}</div></div>
     <div data-ui="layout" data-ui-kind="shared">
       <h5 class="sec" data-ui="section-heading" data-ui-kind="shared">Your comments</h5>
-      <div class="ctl" data-ui="layout" data-ui-kind="shared"><button type="button" class="btn" id="cw-add" data-ui="button" data-ui-kind="shared">Comment on selected text</button></div>
-      <p class="meta" id="cw-msg" role="status" data-ui="meta" data-ui-kind="shared"></p>
+      <div class="cw-actions" data-ui="layout" data-ui-kind="shared">
+        <div class="ctl" data-ui="layout" data-ui-kind="shared"><button type="button" class="btn" id="cw-add" data-ui="button" data-ui-kind="shared">Comment on selected text</button></div>
+        <p class="meta" id="cw-msg" role="status" data-ui="meta" data-ui-kind="shared"></p>
+      </div>
       <div id="cw-list" data-ui="comment-list" data-ui-kind="unique"></div>
       <p class="meta" id="cw-other" data-ui="meta" data-ui-kind="shared"></p>
     </div>

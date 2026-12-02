@@ -2,7 +2,7 @@
    The script page itself uses the classes in script.css. */
 
 /* ---------------------------------------------------------------- modal size */
-dialog.modal:has(> .ed) { max-width: 64em; width: calc(100% - 20px); max-height: calc(100vh - 20px); }
+dialog.modal:has(> .ed) { max-width: 64em; width: calc(100% - 20px); max-height: calc(100vh - 20px); max-height: calc(100dvh - 20px); }
 .ed { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 
 /* ---------------------------------------------------------------- header */
@@ -10,7 +10,7 @@ dialog.modal:has(> .ed) { max-width: 64em; width: calc(100% - 20px); max-height:
 .ed-title { flex: 1 1 14em; min-width: 0; font: inherit; font-size: 1.1rem; font-weight: 700; border: 0; border-bottom: var(--line-width) var(--border-style) transparent; padding: 2px 0; background: transparent; color: inherit; }
 .ed-title:hover, .ed-title:focus { border-bottom-color: var(--color-line); outline: none; }
 .ed-title:focus-visible { border-bottom-color: var(--color-accent); }
-.ed-fsx { display: none; }
+.ed .ed-fsx { display: none; }
 .ed-banner { margin: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 
 /* ---------------------------------------------------------------- type row */
@@ -21,7 +21,7 @@ dialog.modal:has(> .ed) { max-width: 64em; width: calc(100% - 20px); max-height:
 .cuechip { background: var(--color-highlight); color: var(--color-on-highlight); padding: 0 8px; font-weight: 700; cursor: grab; user-select: none; }
 
 /* ---------------------------------------------------------------- page */
-.ed-desk { position: relative; overflow: auto; max-height: 62vh; }
+.ed-desk { position: relative; overflow: auto; max-height: 62vh; max-height: 62dvh; }
 .ed-page { min-height: 12em; outline: none; white-space: pre-wrap; overflow-wrap: anywhere; }
 .ed-page:focus-visible { box-shadow: 0 0 0 var(--focus-ring-width) var(--focus-ring-color); }
 /* A speech reads as one unit: no gap between the name, parentheticals and lines. */
@@ -49,7 +49,7 @@ dialog.modal:has(> .ed) { max-width: 64em; width: calc(100% - 20px); max-height:
 .ed-print-menu a:hover, .ed-print-menu a:focus-visible { background: var(--color-desk); }
 
 /* ---------------------------------------------------------------- full screen */
-dialog.modal.ed-fs { max-width: none; width: 100vw; height: 100vh; max-height: none; margin: 0; border: 0; background: var(--color-desk); padding: 16px clamp(12px, 4vw, 40px) 48px; box-sizing: border-box; }
+dialog.modal.ed-fs { max-width: none; width: 100vw; height: 100vh; height: 100dvh; max-height: none; margin: 0; border: 0; background: var(--color-desk); padding: 16px clamp(12px, 4vw, 40px) 48px; box-sizing: border-box; }
 .ed.fs { height: 100%; }
 .ed.fs .ed-types, .ed.fs .ed-ctl { display: none; }
 .ed.fs .ed-fsx { display: inline-block; }
@@ -57,8 +57,31 @@ dialog.modal.ed-fs { max-width: none; width: 100vw; height: 100vh; max-height: n
 .ed.fs .ed-page { font-size: 1.05rem; max-width: 46em; width: 100%; box-sizing: border-box; }
 
 @media (max-width: 600px) {
-  .ed-desk { max-height: 55vh; }
+  .ed-desk { max-height: 55vh; max-height: 55dvh; }
   .ed-addcue { left: 0; }
+}
+
+/* touch: 16px text (a smaller one makes iOS zoom on focus), 40-44px targets */
+@media (max-width: 700px), (pointer: coarse) {
+  .ed .ed-page { font-size: 16px; }
+  .ed .ed-cue-text { font-size: 16px; min-height: 40px; }
+  .ed-cue-del { min-width: 44px; min-height: 44px; }
+  .ed-types button { min-height: 40px; padding: 0 8px; }
+  .ed .cuechip { display: inline-flex; align-items: center; min-height: 40px; cursor: pointer; }
+  .ed-addcue { font-size: 0.75rem; min-height: 36px; padding: 0 10px; }
+  .ed-print-menu a { display: flex; align-items: center; min-height: 44px; }
+}
+
+/* a short screen (a phone held sideways, or a small one): the dialog fills it, the header,
+   line types and buttons keep their place and the page between them takes the rest and
+   scrolls */
+@media (max-height: 700px) and (max-width: 700px), (max-height: 520px) {
+  dialog.modal:not(.ed-fs):has(> .ed) { height: calc(100vh - 12px); height: calc(100dvh - 12px); max-height: calc(100dvh - 12px); padding: 8px 12px; gap: 0; overflow: hidden; }
+  dialog.modal:not(.ed-fs) > .ed { flex: 1 1 auto; min-height: 0; gap: 6px; }
+  .ed-desk { flex: 1 1 auto; min-height: 6em; max-height: none; }
+  .ed-types button { min-height: 36px; padding: 0 6px; }
+  .ed .ed-cue-text { min-height: 36px; }
+  .ed-ctl { flex: none; }
 }
 
 /* ---------------------------------------------------------------- print page */

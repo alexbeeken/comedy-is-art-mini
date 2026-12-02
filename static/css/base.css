@@ -16,7 +16,7 @@ a { color: var(--color-accent); }
 .caption { font-size: 0.82rem; color: var(--color-muted); }
 
 /* app frame */
-.app { display: grid; grid-template-columns: 184px minmax(0, 1fr); min-height: 100vh; background-color: var(--color-page); background-image: var(--page-image); color: var(--color-ink); font-size: 0.9rem; line-height: 1.5; }
+.app { display: grid; grid-template-columns: 184px minmax(0, 1fr); min-height: 100vh; min-height: 100dvh; background-color: var(--color-page); background-image: var(--page-image); color: var(--color-ink); font-size: 0.9rem; line-height: 1.5; }
 .app button, .app select { font: inherit; color: inherit; border-radius: var(--radius-sm); }
 .app button:focus-visible, .app textarea:focus-visible, .app input:focus-visible, .app select:focus-visible, .app a:focus-visible, .app summary:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring-color); outline-offset: 1px; }
 /* owner nav: Home and shared pages, a rule, three mode folders, the timer pinned to the
@@ -292,6 +292,32 @@ textarea.field { max-width: 38em; min-height: 6em; line-height: 1.6; }
   .ev { font-size: 0; border-left-width: 6px; height: 6px; padding: 0; }
   .post { padding-inline: 12px; }
   .cwgrid { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* touch: tap targets of about 44px, text of at least 12px and fields of 16px (a smaller
+   field makes iOS zoom the page on focus). Phones, and any touch-first screen, so a phone
+   held sideways gets them too. The :root prefix puts these above the feature stylesheets;
+   a theme (a later sheet, an attribute selector) can still go further. */
+@media (max-width: 700px), (pointer: coarse) {
+  :root .field, :root select, :root textarea { font-size: 16px; }
+  :root .field { min-height: 44px; }
+  :root .label, :root .caption, :root .cal .wd, :root .sticky small, :root .badge, :root .tag, :root .moveto > button, :root .mwho, :root small[data-ui="key-hint"] { font-size: 0.75rem; }
+  :root .btn, :root .seg > * { min-height: 44px; }
+  :root .btn { display: inline-flex; align-items: center; justify-content: center; text-align: center; }
+  :root .sk .linkbtn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; padding: 0 6px; }
+  :root .focus button { min-height: 44px; }
+  :root .sticky > .badge { right: 8px; }
+  :root .moveto > button { min-height: 44px; min-width: 44px; padding: 0 10px; }
+  :root .moveto-menu button { min-height: 44px; padding: 0 12px; }
+  :root .joke { gap: 4px 2px; line-height: 1.2; }
+  :root .joke button { min-height: 40px; padding: 0 8px; font: inherit; line-height: 1.2; color: inherit; }
+  :root .gbar a, :root .codes a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; }
+  /* running links: vertical padding grows the tap area without moving the text */
+  :root a[data-ui="link"], :root a[data-ui="portfolio-title"] { padding-block: 13px; }
+  :root details.day summary, :root .insp-modes .picker, :root .insp-modes .menu a { min-height: 44px; align-items: center; }
+  /* the whole day cell opens the day (calendar.js), so the whole cell is the link */
+  .cell { position: relative; }
+  .cell .num::after { content: ""; position: absolute; inset: 0; }
 }
 
 @media print {
