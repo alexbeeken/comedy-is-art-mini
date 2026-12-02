@@ -12,3 +12,9 @@
 .themes li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 8px 0; border-bottom: var(--line-width) var(--border-style) var(--color-line); }
 .themes .theme-text { display: flex; flex-direction: column; flex: 1 1 16em; min-width: 0; }
 .themes form { margin-left: auto; }
+/* backups: one row per snapshot, a tick or a cross in front */
+.backups { list-style: none; margin: 0; padding: 0; align-self: stretch; }
+.backups li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 6px 0; border-bottom: var(--line-width) var(--border-style) var(--color-line); }
+.backups .mark { width: 1.2em; text-align: center; font-weight: 700; color: var(--color-ok); }
+.backups li[data-state~="bad"] .mark, .backups li[data-state~="bad"] [data-ui="backup-status"] { color: var(--color-danger); font-weight: 700; }
+.backups .meta { margin-left: auto; font-variant-numeric: tabular-nums; }

@@ -22,6 +22,7 @@
   --color-sticky-meta: #4A4A4A;
   --color-cut: #767676;
   --color-danger: #B00020;
+  --color-ok: #1B7F4B;
   --color-shadow: rgba(0, 0, 0, 0.18);
   --color-scrim: transparent;
   --color-focus-standup: #FFDB00;
@@ -97,6 +98,7 @@
     --color-sticky-meta: #D6D6D6;
     --color-cut: #8C8C8C;
     --color-danger: #FF8A99;
+    --color-ok: #7DD9A6;
     --color-shadow: rgba(0, 0, 0, 0.6);
     --color-scrim: rgba(0, 0, 0, 0.72);
     --color-focus-standup: #FFDB00;

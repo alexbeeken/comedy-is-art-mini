@@ -1,0 +1,9 @@
+[Unit]
+Description=Comedy is Art: daily verified backup
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/comedy-backup
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=15min

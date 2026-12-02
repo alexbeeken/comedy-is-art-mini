@@ -44,7 +44,7 @@ jobs:
           mkdir "$name"
           cp "target/${{ matrix.target }}/release/comedy" "$name/"
           echo "$GITHUB_SHA" > "$name/VERSION"
-          cp deploy/comedy.service deploy/backup.service deploy/backup.timer \
+          cp deploy/comedy.service deploy/comedy-backup deploy/comedy-backup.service deploy/comedy-backup.timer \
              deploy/comedy-update deploy/comedy-update.service deploy/comedy-update.timer \
              deploy/Caddyfile.example deploy/nginx-subpath.example deploy/env.example LICENSE "$name/"
           tar czf "$name.tar.gz" "$name"
