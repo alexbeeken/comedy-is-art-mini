@@ -50,7 +50,7 @@
     if (!form) { return; }
     var input = $('idea-text'), err = $('idea-error'), wall = $('wall');
     var buttons = Array.prototype.slice.call(form.querySelectorAll('[data-kind]'));
-    var MAX = { observation: 255, joke: 500, pitch: 255 };
+    var MAX = { observation: 1000, joke: 1000, pitch: 255 };
     var kind = 'observation';
     try {
       var saved = localStorage.getItem('cia_standup_kind');

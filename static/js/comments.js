@@ -97,7 +97,7 @@
 
   function addRow(c) {
     var row = ui(el('div', 'cw'), 'comment-draft', 'unique'), input = ui(el('input', 'field'), 'field', 'shared'), del = ui(el('button', 'btn', 'Delete'), 'button', 'shared');
-    input.maxLength = 255;
+    input.maxLength = 1000;
     input.placeholder = 'Your comment';
     input.value = c.text || '';
     input.setAttribute('aria-label', 'Comment');

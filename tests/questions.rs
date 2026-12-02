@@ -249,9 +249,19 @@ async fn limits_and_validation() {
         |text: String, kind: &'static str| json!({"question_id": q, "text": text, "save": kind});
     let (s, _) = post(&app, "/api/questions/answers", save("   ".into(), "log")).await;
     assert_eq!(s, 422);
-    let (s, _) = post(&app, "/api/questions/answers", save("a".repeat(256), "log")).await;
+    let (s, _) = post(
+        &app,
+        "/api/questions/answers",
+        save("a".repeat(1001), "log"),
+    )
+    .await;
     assert_eq!(s, 422);
-    let (s, _) = post(&app, "/api/questions/answers", save("a".repeat(255), "log")).await;
+    let (s, _) = post(
+        &app,
+        "/api/questions/answers",
+        save("a".repeat(1000), "log"),
+    )
+    .await;
     assert_eq!(s, 200);
     let (s, _) = post(&app, "/api/questions/answers", save("x".into(), "nope")).await;
     assert_eq!(s, 422);
@@ -459,7 +469,7 @@ async fn pages_share_the_heading_and_nav_says_inspiration() {
     assert!(qs.contains("<span data-ui=\"dropdown-label\" data-ui-kind=\"shared\">Questions</span><span aria-hidden=\"true\" data-ui=\"dropdown-caret\" data-ui-kind=\"shared\">▾"));
     assert!(words.contains("id=\"word-a\"") && words.contains("id=\"word-b\""));
     assert!(words.contains("id=\"w-form\"") && words.contains("data-kind=\"joke\""));
-    assert!(words.contains("maxlength=\"255\""));
+    assert!(words.contains("maxlength=\"1000\""));
 }
 
 #[test]

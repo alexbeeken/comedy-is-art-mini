@@ -50,7 +50,7 @@ async fn submit_limits() {
     let app = TestApp::new();
     let s = app.add_script("A", "first", BODY);
     let g = app.guest(GuestKind::Cowriter, None, &[s]);
-    let long = "x".repeat(256);
+    let long = "x".repeat(1001);
     assert_eq!(
         submit(&app, &g, json!({"comments": [item(s, &long)]})).await,
         422
