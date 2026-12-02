@@ -122,7 +122,7 @@ async fn whole_app_end_to_end() {
         .await;
         stickies.push(id(&s));
     }
-    let ideas = page(&owner, "/standup/ideas").await;
+    let ideas = page(&owner, "/ideas").await;
     assert!(ideas.contains("Self checkout makes me the employee"));
 
     let joke = stickies[1];
@@ -171,7 +171,7 @@ async fn whole_app_end_to_end() {
             saved_pitch_text = text;
         }
     }
-    assert!(page(&owner, "/standup/ideas")
+    assert!(page(&owner, "/ideas")
         .await
         .contains("Answer saved as observation"));
     assert!(page(&owner, "/sketch/pitches")

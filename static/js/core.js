@@ -397,8 +397,12 @@
   /* ------------------------------------------------------------ counter */
 
   function counter(input, max) {
+    /* Calling it again on the same input only changes the limit. */
+    if (input.ciaSetMax) {
+      input.ciaSetMax(Number(max));
+      return input.ciaCounter;
+    }
     max = Number(max);
-    input.maxLength = max;
     var out = ui(document.createElement('span'), 'counter', 'shared');
     out.className = 'counter';
     out.setAttribute('aria-live', 'polite');
@@ -410,8 +414,10 @@
       out.classList.toggle('full', n >= max);
       state(out, 'full', n >= max);
     }
+    input.ciaCounter = out;
+    input.ciaSetMax = function (m) { max = m; input.maxLength = m; update(); };
     input.addEventListener('input', update);
-    update();
+    input.ciaSetMax(max);
     return out;
   }
 

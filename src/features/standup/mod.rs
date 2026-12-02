@@ -2,7 +2,7 @@
 
 use askama::Template;
 use axum::extract::{Path, Query, State};
-use axum::response::{Html, IntoResponse, Response};
+use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use chrono::Local;
@@ -22,7 +22,8 @@ const DAILY_TARGET: i64 = 100;
 
 pub fn router() -> Router<AppState> {
     Router::new()
-        .route("/standup/ideas", get(ideas_page))
+        .route("/ideas", get(ideas_page))
+        .route("/standup/ideas", get(ideas_redirect))
         .route("/standup/board", get(board_page))
         .route("/standup/stickies/{id}/modal", get(modal))
         .route("/api/standup/stickies", post(create))
@@ -133,20 +134,38 @@ struct StickyView {
 // ------------------------------------------------------------------ pages
 
 #[derive(Template)]
-#[template(path = "standup/ideas.html")]
+#[template(path = "ideas.html")]
 struct IdeasTpl {
     page: Page,
     day_label: String,
     is_today: bool,
     count: i64,
     pct: i64,
-    stickies: Vec<StickyView>,
+    stickies: Vec<WallItem>,
     earlier: Vec<(String, String, i64)>,
+}
+
+/// One note on the wall: a stand-up sticky (opens its modal) or a sketch pitch (links to the board).
+struct WallItem {
+    id: i64,
+    text: String,
+    label: &'static str,
+    variant: &'static str,
+    time: String,
+    pitch: bool,
 }
 
 #[derive(Deserialize)]
 struct DayQuery {
     day: Option<String>,
+}
+
+/// The wall moved out of the Stand-up folder; old links keep their `?day=`.
+async fn ideas_redirect(_: Owner, Query(q): Query<DayQuery>) -> Redirect {
+    match q.day.filter(|d| time::parse_day(d).is_some()) {
+        Some(d) => Redirect::to(&format!("/ideas?day={d}")),
+        None => Redirect::to("/ideas"),
+    }
 }
 
 async fn ideas_page(
@@ -162,18 +181,52 @@ async fn ideas_page(
         .unwrap_or_else(|| today.clone());
     let (stickies, earlier) = state.db.with(|conn| -> rusqlite::Result<_> {
         let mut st = conn.prepare(&format!(
-            "SELECT {COLS} FROM stickies WHERE day = ?1 AND archived_at IS NULL
-             ORDER BY created_at DESC, id DESC"
+            "SELECT {COLS} FROM stickies WHERE day = ?1 AND archived_at IS NULL"
         ))?;
-        let stickies: Vec<StickyView> = st
-            .query_map([&day], Row::from_sql)?
-            .collect::<Result<Vec<_>, _>>()?
-            .into_iter()
-            .map(Row::view)
-            .collect();
+        let mut items: Vec<(String, WallItem)> = Vec::new();
+        for row in st.query_map([&day], Row::from_sql)? {
+            let row = row?;
+            let (created, joke) = (row.created_at.clone(), row.kind == "joke");
+            let v = row.view();
+            items.push((
+                created,
+                WallItem {
+                    id: v.id,
+                    text: v.text,
+                    label: v.kind,
+                    variant: if joke { "joke" } else { "observation" },
+                    time: v.time,
+                    pitch: false,
+                },
+            ));
+        }
         let mut st = conn.prepare(
-            "SELECT day, count(*) FROM stickies WHERE archived_at IS NULL AND day <> ?1
-             GROUP BY day ORDER BY day DESC LIMIT 90",
+            "SELECT id, text, created_at FROM pitches WHERE day = ?1 AND archived_at IS NULL",
+        )?;
+        let pitches = st.query_map([&day], |r| {
+            let created: String = r.get(2)?;
+            Ok((
+                created.clone(),
+                WallItem {
+                    id: r.get(0)?,
+                    text: r.get(1)?,
+                    label: "Pitch",
+                    variant: "pitch",
+                    time: clock(&created),
+                    pitch: true,
+                },
+            ))
+        })?;
+        for p in pitches {
+            items.push(p?);
+        }
+        items.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.id.cmp(&a.1.id)));
+        let stickies: Vec<WallItem> = items.into_iter().map(|(_, w)| w).collect();
+        let mut st = conn.prepare(
+            "SELECT day, count(*) FROM (
+                 SELECT day FROM stickies WHERE archived_at IS NULL
+                 UNION ALL SELECT day FROM pitches WHERE archived_at IS NULL
+             ) WHERE day <> ?1 GROUP BY day ORDER BY day DESC LIMIT 90",
         )?;
         let earlier: Vec<(String, String, i64)> = st
             .query_map([&day], |r| {
@@ -185,7 +238,7 @@ async fn ideas_page(
     })?;
     let count = stickies.len() as i64;
     render(&IdeasTpl {
-        page: page.at("/standup/ideas", "Ideas"),
+        page: page.at("/ideas", "Ideas"),
         day_label: time::fmt_day(&day),
         is_today: day == today,
         count,
@@ -287,7 +340,12 @@ async fn create(
         return Err(ApiError::invalid("Kind must be observation or joke."));
     }
     let text = b.text.trim().to_string();
-    limits::required("Idea", &text, limits::IDEA)?;
+    let max = if b.kind == "joke" {
+        limits::JOKE
+    } else {
+        limits::OBSERVATION
+    };
+    limits::required("Idea", &text, max)?;
     state.db.with(|conn| {
         let now = time::now_utc();
         let pos: f64 = conn.query_row(

@@ -56,7 +56,13 @@ async fn create_both_kinds_and_validate() {
         422
     );
     assert_eq!(
-        post(json!({"kind": "joke", "text": "x".repeat(256)}))
+        post(json!({"kind": "joke", "text": "x".repeat(501)}))
+            .await
+            .status,
+        422
+    );
+    assert_eq!(
+        post(json!({"kind": "observation", "text": "x".repeat(256)}))
             .await
             .status,
         422
@@ -173,7 +179,7 @@ async fn archive_hides_everywhere() {
     let app = TestApp::new();
     let c = app.owner();
     let id = add(&c, "joke", "Secret zebra joke").await;
-    assert!(c.get("/standup/ideas").await.body.contains("Secret zebra"));
+    assert!(c.get("/ideas").await.body.contains("Secret zebra"));
     assert!(c.get("/standup/board").await.body.contains("Secret zebra"));
     let r = c
         .api(
@@ -183,7 +189,7 @@ async fn archive_hides_everywhere() {
         )
         .await;
     assert_eq!(r.status, 200);
-    assert!(!c.get("/standup/ideas").await.body.contains("Secret zebra"));
+    assert!(!c.get("/ideas").await.body.contains("Secret zebra"));
     assert!(!c.get("/standup/board").await.body.contains("Secret zebra"));
     assert_eq!(
         c.get(&format!("/standup/stickies/{id}/modal")).await.status,
@@ -211,12 +217,12 @@ async fn pages_and_modal_render() {
         )
         .unwrap()
     });
-    let ideas = c.get("/standup/ideas").await;
+    let ideas = c.get("/ideas").await;
     assert_eq!(ideas.status, 200);
     let body = ideas.body;
     assert!(body.contains("1 of 100") || body.contains(">1</span> of 100"));
     assert!(body.contains("Earlier walls") && body.contains("day=2020-01-02"));
-    let old = c.get("/standup/ideas?day=2020-01-02").await.body;
+    let old = c.get("/ideas?day=2020-01-02").await.body;
     assert!(old.contains("Mugs") && !old.contains("Mugs <b>"));
     let m = c.get(&format!("/standup/stickies/{joke}/modal")).await;
     assert!(m.body.contains("cut-words"));
@@ -236,7 +242,7 @@ async fn every_route_requires_the_owner() {
     use comedy_is_art::core::auth::GuestKind;
     let app = TestApp::new();
     let id = add(&app.owner(), "joke", "x").await;
-    let pages = ["/standup/ideas", "/standup/board"];
+    let pages = ["/ideas", "/standup/board"];
     let modal = format!("/standup/stickies/{id}/modal");
     let apis = [
         (Method::POST, "/api/standup/stickies".to_string()),
@@ -255,4 +261,103 @@ async fn every_route_requires_the_owner() {
         }
     }
     assert_eq!(col_ids(&app, "joke"), vec![id]);
+}
+
+#[tokio::test]
+async fn ideas_wall_takes_all_three_types() {
+    let app = TestApp::new();
+    let c = app.owner();
+    add(&c, "observation", "wall obs").await;
+    add(&c, "joke", "wall joke").await;
+    let p = c
+        .api(
+            Method::POST,
+            "/api/pitches",
+            Some(json!({"text": "wall pitch"})),
+        )
+        .await;
+    assert_eq!(p.status, 200);
+    let pid = p.json()["id"].as_i64().unwrap();
+    // an archived pitch stays off the wall and out of the count
+    let gone = c
+        .api(
+            Method::POST,
+            "/api/pitches",
+            Some(json!({"text": "gone pitch"})),
+        )
+        .await
+        .json()["id"]
+        .as_i64()
+        .unwrap();
+    c.api(Method::POST, &format!("/api/pitches/{gone}/archive"), None)
+        .await;
+    // an older pitch shows up under Earlier walls
+    app.db().with(|c| {
+        c.execute(
+            "INSERT INTO pitches (text, col, day, created_at, updated_at)
+             VALUES ('old pitch', 'ideas', '2020-01-02', '2020-01-02T10:00:00Z', '2020-01-02T10:00:00Z')",
+            [],
+        )
+        .unwrap()
+    });
+    let wall = c.get("/ideas").await;
+    assert_eq!(wall.status, 200);
+    let body = wall.body;
+    for t in ["wall obs", "wall joke", "wall pitch"] {
+        assert!(body.contains(t), "{t}");
+    }
+    assert!(!body.contains("gone pitch") && !body.contains("old pitch"));
+    assert!(body.contains(">3</span> of 100"));
+    assert!(body.contains("data-variant=\"pitch\"") && body.contains("Pitch · "));
+    assert!(body.contains("data-kind=\"pitch\""));
+    assert!(body.contains("day=2020-01-02"));
+    let old = c.get("/ideas?day=2020-01-02").await.body;
+    assert!(old.contains("old pitch") && old.contains(">1</span> of 100"));
+    // the pitch is on the Pitches board, in Ideas
+    let board = c.get("/sketch/pitches").await.body;
+    assert!(board.contains("wall pitch"));
+    let col: String = app.db().with(|c| {
+        c.query_row("SELECT col FROM pitches WHERE id = ?1", [pid], |r| r.get(0))
+            .unwrap()
+    });
+    assert_eq!(col, "ideas");
+    // and the stand-up stickies are on the stand-up board
+    let sb = c.get("/standup/board").await.body;
+    assert!(sb.contains("wall obs") && sb.contains("wall joke") && !sb.contains("wall pitch"));
+}
+
+#[tokio::test]
+async fn jokes_may_run_to_500_on_the_wall() {
+    let app = TestApp::new();
+    let c = app.owner();
+    let long = "a".repeat(400);
+    for (kind, ok) in [("joke", 200), ("observation", 422)] {
+        let r = c
+            .api(
+                Method::POST,
+                "/api/standup/stickies",
+                Some(json!({"kind": kind, "text": long})),
+            )
+            .await;
+        assert_eq!(r.status, ok, "{kind}");
+    }
+}
+
+#[tokio::test]
+async fn old_ideas_url_redirects_and_leaves_the_mode() {
+    let app = TestApp::new();
+    let c = app.owner();
+    let r = c.get("/standup/ideas").await;
+    assert!(r.redirects_to("/ideas"));
+    let r = c.get("/standup/ideas?day=2020-01-02").await;
+    assert!(r.redirects_to("/ideas?day=2020-01-02"));
+    assert!(c.get("/ideas").await.header("set-cookie").is_none());
+    assert!(app.anon().get("/ideas").await.redirects_to("/signin"));
+    assert!(app
+        .anon()
+        .get("/standup/ideas")
+        .await
+        .redirects_to("/signin"));
+    let home = c.get("/").await.body;
+    assert!(home.contains("href=\"/ideas\""));
 }

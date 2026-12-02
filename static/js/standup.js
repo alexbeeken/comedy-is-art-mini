@@ -50,29 +50,53 @@
     if (!form) { return; }
     var input = $('idea-text'), err = $('idea-error'), wall = $('wall');
     var buttons = Array.prototype.slice.call(form.querySelectorAll('[data-kind]'));
+    var MAX = { observation: 255, joke: 500, pitch: 255 };
     var kind = 'observation';
-    try { if (localStorage.getItem('cia_standup_kind') === 'joke') { kind = 'joke'; } } catch (e) { /* no storage */ }
+    try {
+      var saved = localStorage.getItem('cia_standup_kind');
+      if (MAX[saved]) { kind = saved; }
+    } catch (e) { /* no storage */ }
     function setKind(k) {
       kind = k;
       buttons.forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.kind === k)); });
+      CIA.counter(input, MAX[k]);
       try { localStorage.setItem('cia_standup_kind', k); } catch (e) { /* no storage */ }
     }
     setKind(kind);
     buttons.forEach(function (b) { b.addEventListener('click', function () { setKind(b.dataset.kind); input.focus(); }); });
+
+    function addToWall(item) {
+      var pitch = item.kind === 'pitch';
+      var b = ui(el(pitch ? 'a' : 'button', 'sticky'), 'sticky', 'shared', item.kind);
+      if (pitch) {
+        b.href = CIA.url('/sketch/pitches');
+        b.dataset.id = 'p' + item.id;
+      } else {
+        b.type = 'button';
+        b.dataset.id = item.id;
+        b.dataset.modal = '/standup/stickies/' + item.id + '/modal';
+      }
+      var label = { joke: 'Joke', pitch: 'Pitch' }[item.kind] || 'Observation';
+      b.append(ui(el('span', 'st', item.text), 'sticky-text', 'shared'), ui(el('small', '', label + ' \u00b7 ' + item.time), 'sticky-meta', 'shared'));
+      wall.insertBefore(b, wall.firstChild);
+      bumpWall(1);
+    }
+
+    function clock() {
+      var d = new Date();
+      return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+    }
 
     form.addEventListener('submit', function (e) {
       e.preventDefault();
       var text = input.value.trim();
       if (!text) { return; }
       err.textContent = '';
-      CIA.api('POST', '/api/standup/stickies', { kind: kind, text: text }).then(function (s) {
-        var b = ui(el('button', 'sticky'), 'sticky', 'shared', s.kind);
-        b.type = 'button';
-        b.dataset.id = s.id;
-        b.dataset.modal = '/standup/stickies/' + s.id + '/modal';
-        b.append(ui(el('span', 'st', s.text), 'sticky-text', 'shared'), ui(el('small', '', (s.kind === 'joke' ? 'Joke' : 'Observation') + ' · ' + s.time), 'sticky-meta', 'shared'));
-        wall.insertBefore(b, wall.firstChild);
-        bumpWall(1);
+      /* A pitch goes through the pitches API, so it lands in the Pitches board's Ideas column. */
+      var req = kind === 'pitch'
+        ? CIA.api('POST', '/api/pitches', { text: text }).then(function (p) { return { kind: 'pitch', id: p.id, text: p.text, time: clock() }; })
+        : CIA.api('POST', '/api/standup/stickies', { kind: kind, text: text });
+      req.then(addToWall).then(function () {
         input.value = '';
         input.dispatchEvent(new Event('input'));
         input.focus();

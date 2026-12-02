@@ -93,7 +93,6 @@ const fn item(href: &'static str, label: &'static str) -> NavItem {
 }
 
 pub const STANDUP_NAV: &[NavItem] = &[
-    item("/standup/ideas", "Ideas"),
     item("/standup/board", "Board"),
     item("/standup/sets", "Sets"),
     item("/standup/archive", "Archive"),
@@ -114,6 +113,7 @@ pub const IMPROV_NAV: &[NavItem] = &[
 /// Above the folders, Home first.
 pub const SHARED_NAV: &[NavItem] = &[
     item("/", "Home"),
+    item("/ideas", "Ideas"),
     item("/inspiration", "Inspiration"),
     item("/calendar", "Calendar"),
     item("/tape", "Tape"),
