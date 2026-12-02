@@ -1,0 +1,4 @@
+/* Junebug, top right of Home. The negative margin lets the day and date sit beside her
+   instead of below. */
+.junebug { align-self: flex-end; width: 112px; height: 112px; margin-bottom: -100px; border-radius: var(--radius-md); }
+@media (max-width: 520px) { .junebug { width: 72px; height: 72px; margin-bottom: -64px; } }

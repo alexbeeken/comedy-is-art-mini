@@ -3,6 +3,7 @@
 {% block scripts %}<script defer src="{{ page.asset("js/home.js") }}"></script>{% endblock %}
 {% block content %}
 <div class="post" data-ui="layout" data-ui-kind="shared">
+  <img class="junebug" src="{{ page.asset("junebug.svg") }}" alt="Junebug the cat peeking over a crochet blanket" width="112" height="112" data-ui="mascot" data-ui-kind="unique">
   <p class="kicker" data-ui="kicker" data-ui-kind="shared">{{ kicker }}</p>
   <h1 class="dt" data-ui="page-header" data-ui-kind="region" data-variant="date">{{ date }}</h1>
   <div class="todo" data-ui="task-list" data-ui-kind="unique">
