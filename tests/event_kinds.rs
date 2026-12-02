@@ -117,6 +117,7 @@ fn rows(c: &Connection) -> Vec<Vec<String>> {
 }
 
 #[test]
+#[allow(clippy::type_complexity)]
 fn old_kinds_convert_and_nothing_else_changes() {
     let tmp = tempfile::tempdir().unwrap();
     let path = tmp.path().join("comedy.db");
