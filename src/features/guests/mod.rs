@@ -20,6 +20,7 @@ use crate::core::fountain::{self, RenderOpts};
 use crate::core::limits;
 use crate::core::page::{render, Page};
 use crate::core::time;
+use crate::features::scripts::col_label;
 
 const TECH_CAST_DAYS: i64 = 30;
 const COWRITER_DAYS: i64 = 1;
@@ -46,7 +47,7 @@ pub struct Snapshot {
 }
 
 /// The snapshot of `script_id` at its current version, created if it does not exist yet.
-fn snapshot_script(conn: &Connection, script_id: i64) -> rusqlite::Result<i64> {
+pub fn snapshot_script(conn: &Connection, script_id: i64) -> rusqlite::Result<i64> {
     let (version, title, body): (i64, String, String) = conn.query_row(
         "SELECT version, title, body FROM scripts WHERE id = ?1",
         [script_id],
@@ -89,12 +90,13 @@ pub fn code_snapshot(
     .optional()
 }
 
-/// Deletes snapshots that no guest code and no comment refers to.
+/// Deletes snapshots that no guest code, no comment and no script's last Ready text refers to.
 pub fn drop_orphan_snapshots(conn: &Connection) -> rusqlite::Result<()> {
     conn.execute(
         "DELETE FROM script_snapshots
          WHERE id NOT IN (SELECT snapshot_id FROM guest_code_snapshots)
-           AND id NOT IN (SELECT snapshot_id FROM comments WHERE snapshot_id IS NOT NULL)",
+           AND id NOT IN (SELECT snapshot_id FROM comments WHERE snapshot_id IS NOT NULL)
+           AND id NOT IN (SELECT ready_snapshot_id FROM scripts WHERE ready_snapshot_id IS NOT NULL)",
         [],
     )?;
     Ok(())
@@ -141,14 +143,6 @@ struct IndexTpl {
     scripts: Vec<ScriptOpt>,
     codes: Vec<CodeRow>,
     label_max: usize,
-}
-
-fn stage_label(stage: &str) -> &'static str {
-    match stage {
-        "first" => "First draft",
-        "middle" => "Middle",
-        _ => "Final",
-    }
 }
 
 fn kind_label(kind: &str) -> &'static str {
@@ -216,16 +210,16 @@ fn load_shows(conn: &Connection) -> rusqlite::Result<Vec<ShowOpt>> {
 
 fn load_scripts(conn: &Connection) -> rusqlite::Result<Vec<ScriptOpt>> {
     let mut st = conn.prepare(
-        "SELECT id, title, stage FROM scripts WHERE archived_at IS NULL
+        "SELECT id, title, col FROM scripts WHERE archived_at IS NULL AND col <> 'ideas'
          ORDER BY updated_at DESC, id DESC",
     )?;
     let v = st
         .query_map([], |r| {
-            let stage: String = r.get(2)?;
+            let col: String = r.get(2)?;
             Ok(ScriptOpt {
                 id: r.get(0)?,
                 title: r.get(1)?,
-                stage: stage_label(&stage),
+                stage: col_label(&col),
             })
         })?
         .collect::<Result<_, _>>()?;
@@ -302,7 +296,7 @@ fn load_codes(conn: &Connection) -> rusqlite::Result<Vec<CodeRow>> {
                     detail.push(format!("Plays {}", join_and(&parts)));
                 }
             }
-            detail.push("Finalized scripts only".to_string());
+            detail.push("Ready scripts only".to_string());
         }
         if let Some(r) = &c.revoked {
             detail.push(format!("Revoked {}", day_of(r)));
@@ -452,6 +446,16 @@ async fn create(
                     if n == 0 {
                         return Err(ApiError::invalid("One of those scripts no longer exists."));
                     }
+                    let note: bool = tx.query_row(
+                        "SELECT col = 'ideas' FROM scripts WHERE id = ?1",
+                        [sid],
+                        |r| r.get(0),
+                    )?;
+                    if note {
+                        return Err(ApiError::invalid(
+                            "Only scripts can be shared. Move the idea to Legs first.",
+                        ));
+                    }
                     if !picks.iter().any(|(s, _)| s == sid) {
                         picks.push((*sid, None));
                     }
@@ -569,6 +573,8 @@ struct HomeTpl {
     show_id: Option<i64>,
     show_name: String,
     scripts: Vec<GuestScript>,
+    /// Cowriter picks that are notes again for now: shown, but not openable.
+    unavailable: Vec<String>,
 }
 
 #[derive(Template)]
@@ -601,22 +607,48 @@ async fn g(viewer: Viewer, State(state): State<AppState>) -> PageResult {
     let Viewer::Guest(guest) = viewer else {
         return Ok(Redirect::to("/").into_response());
     };
-    let (expires, show_id, show_name, scripts) = state.db.with(|conn| -> rusqlite::Result<_> {
+    let (expires, show_id, show_name, scripts, unavailable) = state.db.with(|conn| -> rusqlite::Result<_> {
         let (expires, show_id, show_name) = guest_code_info(conn, &guest)?;
         let mut scripts = Vec::new();
         for id in access::scripts_for_guest(conn, &guest)? {
-            let title: String =
-                conn.query_row("SELECT title FROM scripts WHERE id = ?1", [id], |r| {
-                    r.get(0)
-                })?;
+            let title = match guest.kind {
+                GuestKind::Cowriter => match code_snapshot(conn, guest.code_id, id)? {
+                    Some(snap) => snap.title,
+                    None => {
+                        conn.query_row("SELECT title FROM scripts WHERE id = ?1", [id], |r| {
+                            r.get(0)
+                        })?
+                    }
+                },
+                _ => access::ready_text(conn, id)?
+                    .map(|t| t.title)
+                    .unwrap_or_default(),
+            };
             scripts.push(GuestScript { id, title });
+        }
+        let mut unavailable = Vec::new();
+        if guest.kind == GuestKind::Cowriter {
+            let mut st = conn.prepare(
+                "SELECT gs.script_id FROM guest_code_scripts gs JOIN scripts s ON s.id = gs.script_id
+                 WHERE gs.guest_code_id = ?1 AND s.archived_at IS NULL AND s.col = 'ideas'
+                 ORDER BY s.id",
+            )?;
+            let ids: Vec<i64> = st
+                .query_map([guest.code_id], |r| r.get(0))?
+                .collect::<Result<_, _>>()?;
+            for id in ids {
+                let title = code_snapshot(conn, guest.code_id, id)?
+                    .map(|snap| snap.title)
+                    .unwrap_or_else(|| "A script".to_string());
+                unavailable.push(title);
+            }
         }
         // The tech link goes only to a tech guest whose own show it is.
         let show_id = match (guest.kind, show_id) {
             (GuestKind::Tech, Some(sid)) if access::can_read_show(conn, &viewer, sid)? => Some(sid),
             _ => None,
         };
-        Ok((expires, show_id, show_name, scripts))
+        Ok((expires, show_id, show_name, scripts, unavailable))
     })?;
     Ok(render(&HomeTpl {
         page: Page::guest(&state, "Your scripts"),
@@ -626,6 +658,7 @@ async fn g(viewer: Viewer, State(state): State<AppState>) -> PageResult {
         show_id,
         show_name,
         scripts,
+        unavailable,
     })?
     .into_response())
 }
@@ -653,6 +686,13 @@ async fn g_scripts_id(
                 s.body,
                 format!("Version {}, as of {}", s.version, s.day),
             ),
+            None if guest.kind != GuestKind::Cowriter => {
+                // Tech and cast read the last Ready text.
+                let Some(t) = access::ready_text(conn, id)? else {
+                    return Ok(None);
+                };
+                (t.title, t.body, String::new())
+            }
             None => {
                 let row: Option<(String, String)> = conn
                     .query_row("SELECT title, body FROM scripts WHERE id = ?1", [id], |r| {

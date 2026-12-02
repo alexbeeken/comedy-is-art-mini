@@ -6,7 +6,7 @@ use askama::Template;
 use axum::extract::{Path, State};
 use axum::routing::{delete, get, patch, post};
 use axum::{Json, Router};
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -17,6 +17,7 @@ use crate::core::fountain::{self, RenderOpts};
 use crate::core::limits;
 use crate::core::page::{render, Page};
 use crate::core::time;
+use crate::features::scripts::col_label;
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -31,35 +32,34 @@ pub fn router() -> Router<AppState> {
         .route("/api/shows/{id}/versions", get(get_api_shows_id_versions))
 }
 
-fn stage_label(stage: &str) -> &'static str {
-    match stage {
-        "final" => "Finalized",
-        "middle" => "Middle draft",
-        _ => "First draft",
-    }
-}
-
 struct ShowScript {
     id: i64,
     title: String,
-    stage: String,
+    col: String,
     body: String,
     version: i64,
 }
 
-/// Unarchived scripts of a show in running order.
+impl ShowScript {
+    fn not_ready(&self) -> bool {
+        self.col != "ready"
+    }
+}
+
+/// Unarchived scripts of a show in running order. A script that is a note again (Ideas)
+/// keeps its place in the show but is left out until it returns to Legs.
 fn show_scripts(conn: &Connection, show_id: i64) -> rusqlite::Result<Vec<ShowScript>> {
     let mut st = conn.prepare(
-        "SELECT s.id, s.title, s.stage, s.body, s.version
+        "SELECT s.id, s.title, s.col, s.body, s.version
          FROM show_scripts ss JOIN scripts s ON s.id = ss.script_id
-         WHERE ss.show_id = ?1 AND s.archived_at IS NULL
+         WHERE ss.show_id = ?1 AND s.archived_at IS NULL AND s.col <> 'ideas'
          ORDER BY ss.position, s.id",
     )?;
     let rows = st.query_map([show_id], |r| {
         Ok(ShowScript {
             id: r.get(0)?,
             title: r.get(1)?,
-            stage: r.get(2)?,
+            col: r.get(2)?,
             body: r.get(3)?,
             version: r.get(4)?,
         })
@@ -84,6 +84,8 @@ struct Line {
     n: usize,
     title: String,
     stage: &'static str,
+    /// Moved back out of Ready: guests still get its last Ready text.
+    not_ready: bool,
     pages: usize,
 }
 
@@ -119,7 +121,8 @@ async fn sketch_shows(_: Owner, page: Page, State(state): State<AppState>) -> Pa
             };
             let scripts: Vec<(i64, String)> = {
                 let mut st = conn.prepare(
-                    "SELECT id, title FROM scripts WHERE archived_at IS NULL ORDER BY title, id",
+                    "SELECT id, title FROM scripts WHERE archived_at IS NULL AND col <> 'ideas'
+                     ORDER BY title, id",
                 )?;
                 let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
                 rows.collect::<rusqlite::Result<_>>()?
@@ -135,7 +138,8 @@ async fn sketch_shows(_: Owner, page: Page, State(state): State<AppState>) -> Pa
                         id: s.id,
                         n: i + 1,
                         title: s.title.clone(),
-                        stage: stage_label(&s.stage),
+                        stage: col_label(&s.col),
+                        not_ready: s.not_ready(),
                         pages: fountain::page_count(&fountain::parse(&s.body)),
                     })
                     .collect();
@@ -160,7 +164,7 @@ async fn sketch_shows(_: Owner, page: Page, State(state): State<AppState>) -> Pa
                 });
             }
             let unplaced = conn.query_row(
-                "SELECT count(*) FROM scripts s WHERE s.archived_at IS NULL
+                "SELECT count(*) FROM scripts s WHERE s.archived_at IS NULL AND s.col <> 'ideas'
                  AND NOT EXISTS (SELECT 1 FROM show_scripts ss WHERE ss.script_id = s.id)",
                 [],
                 |r| r.get(0),
@@ -262,13 +266,21 @@ async fn add_script(
 ) -> ApiResult<Json<Value>> {
     state.db.with(|conn| -> ApiResult<()> {
         show_exists(conn, id)?;
-        let live: i64 = conn.query_row(
-            "SELECT count(*) FROM scripts WHERE id = ?1 AND archived_at IS NULL",
-            [body.script_id],
-            |r| r.get(0),
-        )?;
-        if live == 0 {
-            return Err(ApiError::not_found());
+        let col: Option<String> = conn
+            .query_row(
+                "SELECT col FROM scripts WHERE id = ?1 AND archived_at IS NULL",
+                [body.script_id],
+                |r| r.get(0),
+            )
+            .optional()?;
+        match col.as_deref() {
+            None => return Err(ApiError::not_found()),
+            Some("ideas") => {
+                return Err(ApiError::invalid(
+                    "Only scripts go in a show. Move the idea to Legs first.",
+                ))
+            }
+            Some(_) => {}
         }
         let dup: i64 = conn.query_row(
             "SELECT count(*) FROM show_scripts WHERE show_id = ?1 AND script_id = ?2",
@@ -355,7 +367,8 @@ fn check_tech(conn: &Connection, who: &Viewer, show_id: i64) -> ApiResult<()> {
     show_exists(conn, show_id)
 }
 
-/// The show's scripts this viewer may see, in running order.
+/// The show's scripts this viewer may see, in running order. Guests get each script's
+/// last Ready text (the live one while it is Ready).
 fn tech_scripts(
     conn: &Connection,
     who: &Viewer,
@@ -365,6 +378,14 @@ fn tech_scripts(
     if let Viewer::Guest(g) = who {
         let ok: HashSet<i64> = access::scripts_for_guest(conn, g)?.into_iter().collect();
         list.retain(|s| ok.contains(&s.id));
+        for s in list.iter_mut() {
+            if let Some(t) = access::ready_text(conn, s.id)? {
+                s.title = t.title;
+                s.body = t.body;
+                s.version = t.version;
+                s.col = "ready".to_string();
+            }
+        }
     }
     Ok(list)
 }
@@ -377,6 +398,8 @@ struct TechPage {
 struct Sketch {
     id: i64,
     title: String,
+    /// Owner only: the script left Ready (guests see its last Ready text).
+    not_ready: bool,
     version: i64,
     pages: Vec<TechPage>,
 }
@@ -407,6 +430,7 @@ fn tech_page(page: Page, who: Viewer, state: &AppState, show_id: i64) -> PageRes
                 }
                 Sketch {
                     id: s.id,
+                    not_ready: s.not_ready(),
                     title: s.title,
                     version: s.version,
                     pages: pages

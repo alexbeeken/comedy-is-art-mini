@@ -4,7 +4,7 @@
 {% block content %}
 <h1 class="dt" data-ui="page-header" data-ui-kind="region">Portfolio</h1>
 {% if entries.is_empty() %}
-<p class="kicker" data-ui="empty-state" data-ui-kind="shared">No finalized scripts in the portfolio yet. Use "In portfolio" on a finalized script on the Scripts board.</p>
+<p class="kicker" data-ui="empty-state" data-ui-kind="shared">No Ready scripts in the portfolio yet. Use "In portfolio" on a Ready script on the Board.</p>
 {% else %}
 <ul class="pf-list" id="portfolio-list" data-ui="portfolio-list" data-ui-kind="unique">
   {% for e in entries %}

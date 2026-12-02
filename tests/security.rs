@@ -122,16 +122,13 @@ const ROUTES: &[(&str, &str, For)] = &[
     ("POST", "/api/standup/stickies/{id}/move", For::Owner),
     ("POST", "/api/standup/stickies/{id}/archive", For::Owner),
     ("PUT", "/api/standup/stickies/{id}/text", For::Owner),
-    // pitches
+    // scripts (the sketch board)
+    ("GET", "/sketch/board", For::Owner),
     ("GET", "/sketch/pitches", For::Owner),
-    ("POST", "/api/pitches", For::Owner),
-    ("PATCH", "/api/pitches/{id}", For::Owner),
-    ("POST", "/api/pitches/{id}/move", For::Owner),
-    ("POST", "/api/pitches/{id}/archive", For::Owner),
-    ("POST", "/api/pitches/{id}/start-draft", For::Owner),
-    // scripts
     ("GET", "/sketch/scripts", For::Owner),
-    ("POST", "/api/scripts", For::Owner),
+    ("GET", "/sketch/notes/{id}/modal", For::Owner),
+    ("POST", "/api/sketch/notes", For::Owner),
+    ("PUT", "/api/sketch/notes/{id}", For::Owner),
     ("POST", "/api/scripts/{id}/move", For::Owner),
     ("POST", "/api/scripts/{id}/portfolio", For::Owner),
     ("POST", "/api/scripts/{id}/archive", For::Owner),
@@ -530,6 +527,7 @@ async fn script_text_is_escaped_everywhere_it_is_rendered() {
     let body = format!("INT. {evil}\n\n{evil}\n\nMAUD {evil}\n{evil}\n\n[[CUE: {evil}]]\n");
     let s = app.add_script(evil, "final", &body);
     let show = app.add_show(evil, &[s]);
+    let note = app.add_note(&format!("{evil}\n{evil}\n{evil}"));
     app.db().with(|c| {
         c.execute("UPDATE scripts SET in_portfolio = 1 WHERE id = ?1", [s])
             .unwrap();
@@ -557,7 +555,9 @@ async fn script_text_is_escaped_everywhere_it_is_rendered() {
         (&owner, format!("/sketch/shows/{show}/tech")),
         (&owner, format!("/sketch/portfolio/{s}")),
         (&owner, "/sketch/portfolio".to_string()),
-        (&owner, "/sketch/scripts".to_string()),
+        (&owner, "/sketch/board".to_string()),
+        (&owner, format!("/sketch/notes/{note}/modal")),
+        (&owner, "/ideas".to_string()),
         (&owner, "/sketch/shows".to_string()),
         (&owner, "/sketch/guests".to_string()),
         (&owner, format!("/sketch/scripts/{s}/memorize")),

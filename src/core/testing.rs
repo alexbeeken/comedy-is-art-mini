@@ -212,6 +212,13 @@ impl TestApp {
             .expect("insert script")
     }
 
+    /// Inserts a sketch note (a card in the board's Ideas column) and returns its id.
+    pub fn add_note(&self, text: &str) -> i64 {
+        self.db()
+            .with(|conn| crate::features::scripts::insert_note(conn, text, false))
+            .expect("insert note")
+    }
+
     /// Inserts a show with these scripts in order and returns its id.
     pub fn add_show(&self, name: &str, script_ids: &[i64]) -> i64 {
         self.db()

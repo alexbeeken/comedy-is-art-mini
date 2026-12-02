@@ -102,7 +102,7 @@ async fn log_save() {
     assert_eq!(v["answered_today"], 1);
     assert_eq!(count(&app, "SELECT count(*) FROM answers"), 1);
     assert_eq!(count(&app, "SELECT count(*) FROM stickies"), 0);
-    assert_eq!(count(&app, "SELECT count(*) FROM pitches"), 0);
+    assert_eq!(count(&app, "SELECT count(*) FROM scripts"), 0);
     assert_eq!(
         count(
             &app,
@@ -145,7 +145,7 @@ async fn observation_save() {
         ),
         1
     );
-    assert_eq!(count(&app, "SELECT count(*) FROM pitches"), 0);
+    assert_eq!(count(&app, "SELECT count(*) FROM scripts"), 0);
     assert_eq!(
         count(
             &app,
@@ -169,9 +169,9 @@ async fn idea_save() {
     assert_eq!(
         count(
             &app,
-            "SELECT count(*) FROM pitches p JOIN answers a ON a.id = p.source_answer_id
-             WHERE p.col = 'ideas' AND p.text = 'idea text'
-               AND a.promoted_to = 'idea' AND a.pitch_id = p.id"
+            "SELECT count(*) FROM scripts s, answers a
+             WHERE s.col = 'ideas' AND s.body = 'idea text' AND s.pitch_day = a.day
+               AND a.promoted_to = 'idea' AND a.text = 'idea text'"
         ),
         1
     );
@@ -205,7 +205,7 @@ async fn promote_once_only() {
     let (s, _) = post(&app, &path, json!({"to": "idea"})).await;
     assert_eq!(s, 409);
     assert_eq!(count(&app, "SELECT count(*) FROM stickies"), 1);
-    assert_eq!(count(&app, "SELECT count(*) FROM pitches"), 0);
+    assert_eq!(count(&app, "SELECT count(*) FROM scripts"), 0);
 
     let (_, v) = post(
         &app,
@@ -222,7 +222,7 @@ async fn promote_once_only() {
     .await;
     assert_eq!(s, 200);
     assert_eq!(
-        count(&app, "SELECT count(*) FROM pitches WHERE col = 'ideas'"),
+        count(&app, "SELECT count(*) FROM scripts WHERE col = 'ideas'"),
         1
     );
     let (s, _) = post(

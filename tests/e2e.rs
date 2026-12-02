@@ -174,34 +174,26 @@ async fn whole_app_end_to_end() {
     assert!(page(&owner, "/ideas")
         .await
         .contains("Answer saved as observation"));
-    assert!(page(&owner, "/sketch/pitches")
+    assert!(page(&owner, "/sketch/board")
         .await
         .contains(&saved_pitch_text));
 
-    // ------------------------------------------------------------ pitch to script
-    let pitch = id(&ok_json(
-        &owner,
-        Method::POST,
-        "/api/pitches",
-        Some(json!({ "text": "Haunted laundromat" })),
-    )
-    .await);
-    for col in ["legs", "ready"] {
-        ok_json(
-            &owner,
-            Method::POST,
-            &format!("/api/pitches/{pitch}/move"),
-            Some(json!({ "col": col })),
-        )
-        .await;
-    }
+    // ------------------------------------------------------------ idea to script
     let script = id(&ok_json(
         &owner,
         Method::POST,
-        &format!("/api/pitches/{pitch}/start-draft"),
-        None,
+        "/api/sketch/notes",
+        Some(json!({ "text": "Haunted laundromat" })),
     )
     .await);
+    // Moved to Legs, the note is a script (title = its first line).
+    ok_json(
+        &owner,
+        Method::POST,
+        &format!("/api/scripts/{script}/move"),
+        Some(json!({ "col": "legs" })),
+    )
+    .await;
     let saved = ok_json(
         &owner,
         Method::PUT,
@@ -224,23 +216,40 @@ async fn whole_app_end_to_end() {
     let print = page(&owner, &format!("/sketch/scripts/{script}/print")).await;
     assert!(print.contains("Dryer buzzes"));
 
-    let moved = ok_json(
-        &owner,
-        Method::POST,
-        &format!("/api/scripts/{script}/move"),
-        Some(json!({ "stage": "final" })),
-    )
-    .await;
-    assert_eq!(moved["finalized_day"], time::today());
+    for col in ["drafts", "ready"] {
+        ok_json(
+            &owner,
+            Method::POST,
+            &format!("/api/scripts/{script}/move"),
+            Some(json!({ "col": col })),
+        )
+        .await;
+    }
+    let finalized: String = app.db().with(|c| {
+        c.query_row(
+            "SELECT finalized_day FROM scripts WHERE id = ?1",
+            [script],
+            |r| r.get(0),
+        )
+        .unwrap()
+    });
+    assert_eq!(finalized, time::today());
 
     // A second script that stays a draft: guests of the show must not see it.
     let draft = id(&ok_json(
         &owner,
         Method::POST,
-        "/api/scripts",
-        Some(json!({ "title": "Unfinished business" })),
+        "/api/sketch/notes",
+        Some(json!({ "text": "Unfinished business" })),
     )
     .await);
+    ok_json(
+        &owner,
+        Method::POST,
+        &format!("/api/scripts/{draft}/move"),
+        Some(json!({ "col": "legs" })),
+    )
+    .await;
 
     // ------------------------------------------------------------ show
     let show = id(&ok_json(
@@ -487,7 +496,7 @@ async fn whole_app_end_to_end() {
         "home minutes"
     );
     assert!(home.contains("Stand-up: 3 observations, 1 joke, 0 tightened."));
-    assert!(home.contains("Sketch: 2 pitches, 1 script in draft, 1 finalized."));
+    assert!(home.contains("Sketch: 1 idea, 1 script in draft, 1 ready."));
 
     let day = page(&owner, &format!("/calendar/day/{}", time::today())).await;
     assert!(!day.contains("No timer sessions."));
@@ -498,7 +507,7 @@ async fn whole_app_end_to_end() {
     for line in [
         "4 stickies added to Ideas",
         "2 answers saved",
-        "2 pitches added",
+        "3 pitches added",
         "2 scripts started",
         "1 script edited",
         "1 script finalized",

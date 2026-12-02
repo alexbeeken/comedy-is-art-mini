@@ -1,10 +1,15 @@
-//! Sketch scripts board: three columns of stickies with day-counter badges.
-//! The editor modal, `PUT /api/scripts/{id}`, print and export live in `editor`.
+//! The sketch board: Ideas, Legs, Drafts hell, Ready (SPEC section 7, "sketch board").
+//!
+//! Every card is one `scripts` row. In Ideas it is a note (`is_note = 1`, the whole text in
+//! `body`); from Legs on it is a script. Only `move_card` changes a card's column, and the
+//! card's form changes with it: Ideas -> Legs splits the note into title and body,
+//! Legs -> Ideas joins them back. The script editor modal, `PUT /api/scripts/{id}`, print
+//! and export live in `editor`.
 
 use askama::Template;
 use axum::extract::{Path, State};
-use axum::response::{Html, IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::response::{Html, IntoResponse, Redirect, Response};
+use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use rusqlite::{Connection, OptionalExtension};
 use serde::Deserialize;
@@ -18,37 +23,89 @@ use crate::core::fountain;
 use crate::core::limits;
 use crate::core::page::{render, Page};
 use crate::core::time;
+use crate::features::guests::{drop_orphan_snapshots, snapshot_script};
 
-pub const STAGES: [&str; 3] = ["first", "middle", "final"];
+/// The board's columns, left to right.
+pub const COLS: [&str; 4] = ["ideas", "legs", "drafts", "ready"];
+
+/// The message for a stale note save (another tab saved first).
+pub const STALE_NOTE: &str = "This note changed in another tab — reload";
+
+pub fn col_label(col: &str) -> &'static str {
+    match col {
+        "ideas" => "Ideas",
+        "legs" => "Legs",
+        "drafts" => "Drafts hell",
+        "ready" => "Ready",
+        _ => "",
+    }
+}
+
+/// A note's first line (its title on the card and after Ideas -> Legs), trimmed.
+pub fn note_title(text: &str) -> &str {
+    text.split('\n').next().unwrap_or("").trim()
+}
+
+/// Ideas -> Legs: title = the note's first line, script text = the rest (verbatim).
+pub fn split_note(text: &str) -> (&str, &str) {
+    match text.split_once('\n') {
+        Some((first, rest)) => (first.trim(), rest),
+        None => (text.trim(), ""),
+    }
+}
+
+/// Legs -> Ideas: title + newline + script text.
+pub fn join_note(title: &str, body: &str) -> String {
+    format!("{title}\n{body}")
+}
 
 pub fn router() -> Router<AppState> {
     Router::new()
-        .route("/sketch/scripts", get(sketch_scripts))
-        .route("/api/scripts", post(create))
-        .route("/api/scripts/{id}/move", post(move_script))
+        .route("/sketch/board", get(sketch_board))
+        .route("/sketch/pitches", get(old_board))
+        .route("/sketch/scripts", get(old_board))
+        .route("/sketch/notes/{id}/modal", get(note_modal))
+        .route("/api/sketch/notes", post(create_note))
+        .route("/api/sketch/notes/{id}", put(save_note))
+        .route("/api/scripts/{id}/move", post(move_card))
         .route("/api/scripts/{id}/portfolio", post(portfolio))
         .route("/api/scripts/{id}/archive", post(archive))
         .route("/api/scripts/{id}/card", get(card))
 }
 
-struct Sticky {
+// ------------------------------------------------------------------ cards
+
+struct Card {
     id: i64,
+    col: String,
     title: String,
-    stage: String,
-    /// "started 12-01-26" or "finalized 12-01-26".
+    excerpt: String,
+    /// "started 12-01-26" or "ready 12-01-26" (scripts), "12-01-26" (notes).
     date_label: String,
     pages: usize,
     days: i64,
     in_portfolio: bool,
 }
 
-impl Sticky {
-    fn is_final(&self) -> bool {
-        self.stage == "final"
+impl Card {
+    fn is_note(&self) -> bool {
+        self.col == "ideas"
+    }
+
+    fn is_ready(&self) -> bool {
+        self.col == "ready"
     }
 
     fn badge(&self) -> String {
         format!("{} {}", self.days, plural(self.days as usize, "day"))
+    }
+
+    fn badge_title(&self) -> String {
+        format!(
+            "Script text edited on {} {}",
+            self.days,
+            plural(self.days as usize, "day")
+        )
     }
 
     fn pages_label(&self) -> String {
@@ -64,41 +121,64 @@ fn plural(n: usize, word: &str) -> String {
     }
 }
 
+/// A short single-line excerpt of a note's text after its first line.
+fn excerpt(text: &str) -> String {
+    let rest = text.split_once('\n').map_or("", |(_, r)| r);
+    let flat = rest.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut out: String = flat.chars().take(140).collect();
+    if flat.chars().count() > 140 {
+        out.push('…');
+    }
+    out
+}
+
 struct Column {
     key: &'static str,
     label: &'static str,
-    stickies: Vec<Sticky>,
+    cards: Vec<Card>,
 }
 
-const SELECT: &str =
-    "SELECT s.id, s.title, s.stage, s.first_draft_day, s.finalized_day, s.in_portfolio, s.body,
-        (SELECT count(*) FROM script_days d WHERE d.script_id = s.id)
+const SELECT: &str = "SELECT s.id, s.col, s.title, s.body, s.first_draft_day, s.finalized_day,
+        s.in_portfolio, (SELECT count(*) FROM script_days d WHERE d.script_id = s.id)
      FROM scripts s";
 
-fn sticky_from_row(r: &rusqlite::Row) -> rusqlite::Result<Sticky> {
-    let first: String = r.get(3)?;
-    let finalized: Option<String> = r.get(4)?;
-    let body: String = r.get(6)?;
-    let date_label = match finalized {
-        Some(d) => format!("finalized {}", time::fmt_day(&d)),
-        None => format!("started {}", time::fmt_day(&first)),
+fn card_from_row(r: &rusqlite::Row) -> rusqlite::Result<Card> {
+    let col: String = r.get(1)?;
+    let title: String = r.get(2)?;
+    let body: String = r.get(3)?;
+    let first: String = r.get(4)?;
+    let finalized: Option<String> = r.get(5)?;
+    let note = col == "ideas";
+    let date_label = match (note, finalized) {
+        (true, _) => time::fmt_day(&first),
+        (false, Some(d)) => format!("ready {}", time::fmt_day(&d)),
+        (false, None) => format!("started {}", time::fmt_day(&first)),
     };
-    Ok(Sticky {
+    Ok(Card {
         id: r.get(0)?,
-        title: r.get(1)?,
-        stage: r.get(2)?,
+        title: if note {
+            note_title(&body).to_string()
+        } else {
+            title
+        },
+        excerpt: if note { excerpt(&body) } else { String::new() },
+        pages: if note {
+            0
+        } else {
+            fountain::page_count(&fountain::parse(&body))
+        },
+        col,
         date_label,
-        pages: fountain::page_count(&fountain::parse(&body)),
         days: r.get(7)?,
-        in_portfolio: r.get::<_, i64>(5)? == 1,
+        in_portfolio: r.get::<_, i64>(6)? == 1,
     })
 }
 
-fn load_one(conn: &Connection, id: i64) -> ApiResult<Sticky> {
+fn load_one(conn: &Connection, id: i64) -> ApiResult<Card> {
     conn.query_row(
         &format!("{SELECT} WHERE s.id = ?1 AND s.archived_at IS NULL"),
         [id],
-        sticky_from_row,
+        card_from_row,
     )
     .map_err(ApiError::from)
 }
@@ -108,28 +188,19 @@ fn load_board(conn: &Connection) -> rusqlite::Result<Vec<Column>> {
         "{SELECT} WHERE s.archived_at IS NULL ORDER BY s.position, s.id"
     ))?;
     let all = stmt
-        .query_map([], sticky_from_row)?
+        .query_map([], card_from_row)?
         .collect::<rusqlite::Result<Vec<_>>>()?;
-    let mut cols = vec![
-        Column {
-            key: "first",
-            label: "First draft",
-            stickies: vec![],
-        },
-        Column {
-            key: "middle",
-            label: "Middle draft",
-            stickies: vec![],
-        },
-        Column {
-            key: "final",
-            label: "Finalized",
-            stickies: vec![],
-        },
-    ];
-    for s in all {
-        if let Some(c) = cols.iter_mut().find(|c| c.key == s.stage) {
-            c.stickies.push(s);
+    let mut cols: Vec<Column> = COLS
+        .iter()
+        .map(|&key| Column {
+            key,
+            label: col_label(key),
+            cards: vec![],
+        })
+        .collect();
+    for c in all {
+        if let Some(col) = cols.iter_mut().find(|col| col.key == c.col) {
+            col.cards.push(c);
         }
     }
     Ok(cols)
@@ -140,20 +211,27 @@ fn load_board(conn: &Connection) -> rusqlite::Result<Vec<Column>> {
 struct BoardTpl {
     page: Page,
     columns: Vec<Column>,
+    max: usize,
 }
 
 #[derive(Template)]
 #[template(path = "scripts/card.html")]
 struct CardTpl {
-    c: Sticky,
+    c: Card,
 }
 
-async fn sketch_scripts(_: Owner, page: Page, State(st): State<AppState>) -> PageResult {
+async fn sketch_board(_: Owner, page: Page, State(st): State<AppState>) -> PageResult {
     let columns = st.db.with(|conn| load_board(conn))?;
     render(&BoardTpl {
-        page: page.at("/sketch/scripts", "Scripts"),
+        page: page.at("/sketch/board", "Board"),
         columns,
+        max: limits::NOTE,
     })
+}
+
+/// The Pitches and Scripts boards became the one board.
+async fn old_board(_: Owner) -> Redirect {
+    Redirect::to("/sketch/board")
 }
 
 async fn card(_: Owner, State(st): State<AppState>, Path(id): Path<i64>) -> ApiResult<Response> {
@@ -161,109 +239,274 @@ async fn card(_: Owner, State(st): State<AppState>, Path(id): Path<i64>) -> ApiR
     Ok(Html(CardTpl { c }.render()?).into_response())
 }
 
+// ------------------------------------------------------------------ notes
+
 #[derive(Deserialize)]
-struct NewScript {
-    title: String,
+struct NewNote {
+    text: String,
 }
 
-async fn create(
+/// Creates a note at the top of Ideas. Used by the board's add box and the /ideas wall.
+async fn create_note(
     _: Owner,
     State(st): State<AppState>,
-    Json(req): Json<NewScript>,
+    Json(req): Json<NewNote>,
 ) -> ApiResult<Json<serde_json::Value>> {
-    let title = req.title.trim().to_string();
-    limits::required("Title", &title, limits::TITLE)?;
+    let text = req.text.trim().to_string();
+    limits::required("Idea", &text, limits::NOTE)?;
     let id = st.db.with(|conn| -> rusqlite::Result<i64> {
-        let now = time::now_utc();
-        let pos: f64 = conn.query_row(
-            "SELECT COALESCE(MAX(position), 0) + 1 FROM scripts WHERE stage = 'first' AND archived_at IS NULL",
-            [],
-            |r| r.get(0),
-        )?;
-        conn.execute(
-            "INSERT INTO scripts (title, stage, position, first_draft_day, created_at, updated_at)
-             VALUES (?1, 'first', ?2, ?3, ?4, ?4)",
-            (&title, pos, time::today(), &now),
-        )?;
-        let id = conn.last_insert_rowid();
-        activity::log(conn, Kind::ScriptStarted, Some(id))?;
+        let id = insert_note(conn, &text, true)?;
+        activity::log(conn, Kind::PitchAdded, Some(id))?;
         Ok(id)
     })?;
-    Ok(Json(json!({ "id": id })))
+    Ok(Json(json!({ "id": id, "text": text, "col": "ideas" })))
 }
+
+/// Inserts a note in Ideas (at the top, or at the bottom) and returns its id.
+pub fn insert_note(conn: &Connection, text: &str, top: bool) -> rusqlite::Result<i64> {
+    let pos: f64 = conn.query_row(
+        if top {
+            "SELECT COALESCE(MIN(position), 0) - 1 FROM scripts WHERE col = 'ideas' AND archived_at IS NULL"
+        } else {
+            "SELECT COALESCE(MAX(position), 0) + 1 FROM scripts WHERE col = 'ideas' AND archived_at IS NULL"
+        },
+        [],
+        |r| r.get(0),
+    )?;
+    let now = time::now_utc();
+    let today = time::today();
+    conn.execute(
+        "INSERT INTO scripts (title, body, stage, is_note, position, first_draft_day, pitch_day,
+                              created_at, updated_at)
+         VALUES ('', ?1, 'first', 1, ?2, ?3, ?3, ?4, ?4)",
+        (text, pos, &today, &now),
+    )?;
+    Ok(conn.last_insert_rowid())
+}
+
+#[derive(Template)]
+#[template(path = "scripts/note.html")]
+struct NoteTpl {
+    id: i64,
+    version: i64,
+    text: String,
+    day: String,
+    max: usize,
+}
+
+async fn note_modal(_: Owner, State(st): State<AppState>, Path(id): Path<i64>) -> Response {
+    let row = st.db.with(|conn| {
+        conn.query_row(
+            "SELECT version, body, first_draft_day FROM scripts
+             WHERE id = ?1 AND col = 'ideas' AND archived_at IS NULL",
+            [id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get::<_, String>(2)?)),
+        )
+    });
+    let (version, text, day) = match row {
+        Ok(r) => r,
+        Err(e) => return ApiError::from(e).into_response(),
+    };
+    let tpl = NoteTpl {
+        id,
+        version,
+        text,
+        day: time::fmt_day(&day),
+        max: limits::NOTE,
+    };
+    match tpl.render() {
+        Ok(html) => Html(html).into_response(),
+        Err(e) => ApiError::internal(e).into_response(),
+    }
+}
+
+#[derive(Deserialize)]
+struct SaveNote {
+    text: String,
+    base_version: i64,
+}
+
+/// Saves a note's text verbatim (it may be empty while editing; moving it to Legs needs a
+/// first line). Bumps `version`, so comments made on an older version show it changed.
+async fn save_note(
+    _: Owner,
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+    Json(req): Json<SaveNote>,
+) -> ApiResult<Json<serde_json::Value>> {
+    limits::max_len("The note", &req.text, limits::NOTE)?;
+    let version = st.db.with(|conn| -> ApiResult<i64> {
+        let tx = conn.transaction()?;
+        let (version, col, body): (i64, String, String) = tx.query_row(
+            "SELECT version, col, body FROM scripts WHERE id = ?1 AND archived_at IS NULL",
+            [id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )?;
+        if col != "ideas" {
+            return Err(ApiError::conflict(
+                "This card is a script now. Open it from the board.",
+            ));
+        }
+        if version != req.base_version {
+            return Err(ApiError::conflict(STALE_NOTE));
+        }
+        if body == req.text {
+            return Ok(version);
+        }
+        tx.execute(
+            "UPDATE scripts SET body = ?1, version = version + 1, updated_at = ?2 WHERE id = ?3",
+            (&req.text, time::now_utc(), id),
+        )?;
+        tx.commit()?;
+        Ok(version + 1)
+    })?;
+    Ok(Json(json!({ "id": id, "version": version })))
+}
+
+// ------------------------------------------------------------------ moving
 
 #[derive(Deserialize)]
 struct MoveReq {
-    stage: String,
+    col: String,
     #[serde(default)]
     before_id: Option<i64>,
 }
 
-async fn move_script(
+fn col_index(col: &str) -> Option<usize> {
+    COLS.iter().position(|c| *c == col)
+}
+
+/// The only code path that changes a card's column. One column at a time, either way;
+/// the card's form follows the column it lands in.
+async fn move_card(
     _: Owner,
     State(st): State<AppState>,
     Path(id): Path<i64>,
     Json(req): Json<MoveReq>,
 ) -> ApiResult<Json<serde_json::Value>> {
-    if !STAGES.contains(&req.stage.as_str()) {
-        return Err(ApiError::invalid("Unknown stage."));
-    }
-    let finalized = st.db.with(|conn| -> ApiResult<Option<String>> {
+    let Some(to) = col_index(&req.col) else {
+        return Err(ApiError::invalid(
+            "Column must be ideas, legs, drafts or ready.",
+        ));
+    };
+    st.db.with(|conn| -> ApiResult<()> {
         let tx = conn.transaction()?;
-        let (old_stage, old_final): (String, Option<String>) = tx.query_row(
-            "SELECT stage, finalized_day FROM scripts WHERE id = ?1 AND archived_at IS NULL",
+        let (old, title, body): (String, String, String) = tx.query_row(
+            "SELECT col, title, body FROM scripts WHERE id = ?1 AND archived_at IS NULL",
             [id],
-            |r| Ok((r.get(0)?, r.get(1)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )?;
-        // Positions of the target column without the moved sticky.
-        let mut stmt = tx.prepare(
-            "SELECT id, position FROM scripts
-             WHERE stage = ?1 AND archived_at IS NULL AND id != ?2 ORDER BY position, id",
-        )?;
-        let others = stmt
-            .query_map((&req.stage, id), |r| {
-                Ok((r.get::<_, i64>(0)?, r.get::<_, f64>(1)?))
-            })?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-        drop(stmt);
-        let before = req
-            .before_id
-            .and_then(|b| others.iter().position(|(i, _)| *i == b));
-        let position = match before {
-            Some(0) => others[0].1 - 1.0,
-            Some(i) => (others[i - 1].1 + others[i].1) / 2.0,
-            None => others.last().map_or(1.0, |o| o.1 + 1.0),
-        };
-        let was_final = old_stage == "final";
-        let now_final = req.stage == "final";
-        let finalized_day = match (was_final, now_final) {
-            (false, true) => Some(time::today()),
-            (true, true) => old_final,
-            _ => None,
-        };
-        tx.execute(
-            "UPDATE scripts SET stage = ?1, position = ?2, finalized_day = ?3,
-               in_portfolio = CASE WHEN ?4 THEN in_portfolio ELSE 0 END, updated_at = ?5
-             WHERE id = ?6",
-            (
-                &req.stage,
-                position,
-                &finalized_day,
-                now_final,
-                time::now_utc(),
-                id,
-            ),
-        )?;
-        if !was_final && now_final {
-            activity::log(&tx, Kind::ScriptFinalized, Some(id))?;
+        let from = col_index(&old).unwrap_or(to);
+        if from.abs_diff(to) > 1 {
+            return Err(ApiError::invalid(format!(
+                "Move one column at a time: from {} the card can go to {}.",
+                col_label(&old),
+                neighbours(from)
+            )));
+        }
+        let position = place(&tx, id, &req.col, req.before_id)?;
+        let now = time::now_utc();
+        match (old.as_str(), req.col.as_str()) {
+            ("ideas", "legs") => {
+                let (title, rest) = split_note(&body);
+                if title.is_empty() {
+                    return Err(ApiError::invalid(
+                        "The note's first line becomes the script's title. Write one first.",
+                    ));
+                }
+                if title.chars().count() > limits::TITLE {
+                    return Err(ApiError::invalid(format!(
+                        "The note's first line becomes the script's title, which can be at most {} characters. Break the line first.",
+                        limits::TITLE
+                    )));
+                }
+                tx.execute(
+                    "UPDATE scripts SET is_note = 0, stage = 'first', title = ?1, body = ?2,
+                       position = ?3, updated_at = ?4 WHERE id = ?5",
+                    (title, rest, position, &now, id),
+                )?;
+                activity::log(&tx, Kind::ScriptStarted, Some(id))?;
+            }
+            ("legs", "ideas") => {
+                let text = join_note(&title, &body);
+                if text.chars().count() > limits::NOTE {
+                    return Err(ApiError::invalid(
+                        "Title and script together are longer than a note can be (100,000 characters).",
+                    ));
+                }
+                tx.execute(
+                    "UPDATE scripts SET is_note = 1, stage = 'first', title = '', body = ?1,
+                       position = ?2, updated_at = ?3 WHERE id = ?4",
+                    (&text, position, &now, id),
+                )?;
+            }
+            ("drafts", "ready") => {
+                tx.execute(
+                    "UPDATE scripts SET stage = 'final', finalized_day = ?1, ready_snapshot_id = NULL,
+                       position = ?2, updated_at = ?3 WHERE id = ?4",
+                    (time::today(), position, &now, id),
+                )?;
+                activity::log(&tx, Kind::ScriptFinalized, Some(id))?;
+                drop_orphan_snapshots(&tx)?;
+            }
+            ("ready", "drafts") => {
+                // Guests keep the text as it was when it left Ready.
+                let snap = snapshot_script(&tx, id)?;
+                tx.execute(
+                    "UPDATE scripts SET stage = 'middle', finalized_day = NULL, in_portfolio = 0,
+                       ready_snapshot_id = ?1, position = ?2, updated_at = ?3 WHERE id = ?4",
+                    (snap, position, &now, id),
+                )?;
+            }
+            (_, to) => {
+                let stage = match to {
+                    "drafts" => "middle",
+                    "ready" => "final",
+                    _ => "first",
+                };
+                tx.execute(
+                    "UPDATE scripts SET stage = ?1, position = ?2, updated_at = ?3 WHERE id = ?4",
+                    (stage, position, &now, id),
+                )?;
+            }
         }
         tx.commit()?;
-        Ok(finalized_day)
+        Ok(())
     })?;
-    Ok(Json(
-        json!({ "id": id, "stage": req.stage, "finalized_day": finalized }),
-    ))
+    Ok(Json(json!({ "id": id, "col": req.col })))
 }
+
+fn neighbours(i: usize) -> String {
+    let mut v = Vec::new();
+    if i > 0 {
+        v.push(col_label(COLS[i - 1]));
+    }
+    if i + 1 < COLS.len() {
+        v.push(col_label(COLS[i + 1]));
+    }
+    v.join(" or ")
+}
+
+/// Position in `col` just before `before_id` (or at the end), leaving out the moved card.
+fn place(conn: &Connection, id: i64, col: &str, before_id: Option<i64>) -> rusqlite::Result<f64> {
+    let mut stmt = conn.prepare(
+        "SELECT id, position FROM scripts
+         WHERE col = ?1 AND archived_at IS NULL AND id != ?2 ORDER BY position, id",
+    )?;
+    let others = stmt
+        .query_map((col, id), |r| {
+            Ok((r.get::<_, i64>(0)?, r.get::<_, f64>(1)?))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let before = before_id.and_then(|b| others.iter().position(|(i, _)| *i == b));
+    Ok(match before {
+        Some(0) => others[0].1 - 1.0,
+        Some(i) => (others[i - 1].1 + others[i].1) / 2.0,
+        None => others.last().map_or(1.0, |o| o.1 + 1.0),
+    })
+}
+
+// ------------------------------------------------------------------ portfolio, archive
 
 #[derive(Deserialize)]
 struct PortfolioReq {
@@ -277,19 +520,19 @@ async fn portfolio(
     Json(req): Json<PortfolioReq>,
 ) -> ApiResult<Json<serde_json::Value>> {
     st.db.with(|conn| -> ApiResult<()> {
-        let stage: Option<String> = conn
+        let col: Option<String> = conn
             .query_row(
-                "SELECT stage FROM scripts WHERE id = ?1 AND archived_at IS NULL",
+                "SELECT col FROM scripts WHERE id = ?1 AND archived_at IS NULL",
                 [id],
                 |r| r.get(0),
             )
             .optional()?;
-        match stage.as_deref() {
+        match col.as_deref() {
             None => return Err(ApiError::not_found()),
-            Some("final") => {}
+            Some("ready") => {}
             Some(_) => {
                 return Err(ApiError::conflict(
-                    "Only finalized scripts go in the portfolio.",
+                    "Only Ready scripts go in the portfolio.",
                 ))
             }
         }
@@ -302,6 +545,7 @@ async fn portfolio(
     Ok(Json(json!({ "id": id, "in_portfolio": req.on })))
 }
 
+/// Archives a card from any column; it keeps its column and returns there on restore.
 async fn archive(
     _: Owner,
     State(st): State<AppState>,
@@ -318,4 +562,36 @@ async fn archive(
         return Err(ApiError::not_found());
     }
     Ok(Json(json!({ "id": id })))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn note_round_trip() {
+        let (t, b) = split_note("Gym for ghosts\nINT. GYM\n\nA ghost lifts.");
+        assert_eq!((t, b), ("Gym for ghosts", "INT. GYM\n\nA ghost lifts."));
+        assert_eq!(
+            join_note(t, b),
+            "Gym for ghosts\nINT. GYM\n\nA ghost lifts."
+        );
+        assert_eq!(split_note("One line"), ("One line", ""));
+        let back = join_note("One line", "");
+        assert_eq!(split_note(&back), ("One line", ""));
+    }
+
+    #[test]
+    fn excerpts_are_short_and_flat() {
+        assert_eq!(excerpt("Title only"), "");
+        assert_eq!(excerpt("T\n a\n\n b "), "a b");
+        assert!(excerpt(&format!("T\n{}", "x ".repeat(200))).ends_with('…'));
+    }
+
+    #[test]
+    fn only_neighbours() {
+        assert_eq!(neighbours(0), "Legs");
+        assert_eq!(neighbours(1), "Ideas or Drafts hell");
+        assert_eq!(neighbours(3), "Drafts hell");
+    }
 }

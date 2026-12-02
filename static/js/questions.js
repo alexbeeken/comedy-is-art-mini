@@ -8,7 +8,7 @@
   var TAGS = { observation: ['obs', 'Observation'], idea: ['idea', 'Sketch idea'], log: ['log', 'Logged'] };
   var NOTE = {
     observation: 'Saved to the log and added to the stand-up board as an observation.',
-    idea: 'Saved to the log and added to the pitches board as an idea.',
+    idea: 'Saved to the log and added to the sketch board as an idea.',
     log: 'Saved to the log.'
   };
 

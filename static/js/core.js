@@ -9,8 +9,9 @@
  * CIA.api(method, path, body?)     -> Promise<parsed JSON | null>; throws Error(message) on non-2xx
  * CIA.openModal(path)              -> Promise<HTMLDialogElement>; HTML fragment into <dialog id="modal">
  * CIA.closeModal()                 -> closes it; 'cia:modal-closed' fires on document
- * CIA.board(root, { onMove, actions }) -> (actions: [{label, run(sticky)}] extra menu entries) drag and drop of .sticky[data-id] between .col[data-col],
- *                                     plus a "Move to" menu on each sticky
+ * CIA.board(root, { onMove, actions, adjacent }) -> (actions: [{label, run(sticky)}] extra menu entries) drag and drop of .sticky[data-id] between .col[data-col],
+ *                                     plus a "Move to" menu on each sticky; adjacent: true allows only the
+ *                                     neighbouring column(s) as targets (the menu lists only those)
  * CIA.autosave(fn, ms = 3000)      -> debounced saver; call it after each change; .flush() saves now
  * CIA.counter(input, max)          -> "n / max" near the limit, enforces maxlength
  * CIA.fmtDay('2026-12-01')         -> '12-01-26'
@@ -206,6 +207,13 @@
       });
     }
 
+    /* With opts.adjacent a sticky may only land in its own column or a neighbouring one. */
+    function allowed(from, to) {
+      if (!opts.adjacent || from === to) { return true; }
+      var list = cols();
+      return Math.abs(list.indexOf(from) - list.indexOf(to)) === 1;
+    }
+
     function commit(sticky, fromCol, fromNext) {
       var col = sticky.closest('.col[data-col]');
       var next = sticky.nextElementSibling;
@@ -247,7 +255,7 @@
         menu.replaceChildren();
         var here = sticky.closest('.col[data-col]');
         cols().forEach(function (c) {
-          if (c === here) { return; }
+          if (c === here || !allowed(here, c)) { return; }
           var b = ui(document.createElement('button'), 'move-menu-item', 'shared');
           b.type = 'button';
           b.textContent = colLabel(c);
@@ -314,6 +322,11 @@
       s.style.top = (e.clientY - drag.dy) + 'px';
       var under = document.elementFromPoint(e.clientX, e.clientY);
       var col = under && under.closest('.col[data-col]');
+      if (col && !allowed(drag.fromCol, col)) {
+        /* not a target: the gap goes back where the sticky came from, so a drop here moves nothing */
+        col = null;
+        s.parentNode.insertBefore(drag.ph, s);
+      }
       cols().forEach(function (c) { c.classList.toggle('over', c === col); state(c, 'over', c === col); });
       if (!col || !root.contains(col)) { return; }
       var before = null;

@@ -450,6 +450,7 @@ async fn guests_are_kept_off_owner_routes() {
         "/sketch/scripts".into(),
         "/sketch/shows".into(),
         "/sketch/pitches".into(),
+        "/sketch/board".into(),
         "/settings".into(),
     ];
     for guest in [
@@ -462,7 +463,7 @@ async fn guests_are_kept_off_owner_routes() {
             assert!(r.is_denied(), "{p} gave {:?}", r.status);
             assert!(!r.body.contains("Guest codes</h1>"));
         }
-        for p in ["/api/pitches", "/api/guests"] {
+        for p in ["/api/sketch/notes", "/api/guests"] {
             let r = guest.api(Method::POST, p, Some(json!({}))).await;
             assert_eq!(r.status, StatusCode::FORBIDDEN, "{p}");
         }

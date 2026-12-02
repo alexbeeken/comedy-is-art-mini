@@ -50,7 +50,7 @@
     if (!form) { return; }
     var input = $('idea-text'), err = $('idea-error'), wall = $('wall');
     var buttons = Array.prototype.slice.call(form.querySelectorAll('[data-kind]'));
-    var MAX = { observation: 1000, joke: 1000, pitch: 255 };
+    var MAX = { observation: 1000, joke: 1000, pitch: 100000 };
     var kind = 'observation';
     try {
       var saved = localStorage.getItem('cia_standup_kind');
@@ -69,7 +69,7 @@
       var pitch = item.kind === 'pitch';
       var b = ui(el(pitch ? 'a' : 'button', 'sticky'), 'sticky', 'shared', item.kind);
       if (pitch) {
-        b.href = CIA.url('/sketch/pitches');
+        b.href = CIA.url('/sketch/board');
         b.dataset.id = 'p' + item.id;
       } else {
         b.type = 'button';
@@ -92,9 +92,9 @@
       var text = input.value.trim();
       if (!text) { return; }
       err.textContent = '';
-      /* A pitch goes through the pitches API, so it lands in the Pitches board's Ideas column. */
+      /* A pitch is a note on the sketch board, at the top of its Ideas column. */
       var req = kind === 'pitch'
-        ? CIA.api('POST', '/api/pitches', { text: text }).then(function (p) { return { kind: 'pitch', id: p.id, text: p.text, time: clock() }; })
+        ? CIA.api('POST', '/api/sketch/notes', { text: text }).then(function (p) { return { kind: 'pitch', id: p.id, text: p.text, time: clock() }; })
         : CIA.api('POST', '/api/standup/stickies', { kind: kind, text: text });
       req.then(addToWall).then(function () {
         input.value = '';

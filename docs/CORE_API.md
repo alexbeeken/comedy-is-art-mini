@@ -31,7 +31,7 @@ async fn page(_: Owner, page: Page) -> PageResult {
 ## Tests (`core::testing`)
 
 - `TestApp::new()` (has an owner) / `TestApp::empty()` (no owner); `TestApp::with_base("/writing")` / `empty_with_base` serve under a base path (requests use app paths, responses carry the base; `.base()`); `TestApp::with_public_url("https://example.org/writing")` / `empty_with_url` take any public URL (clients send its origin as `Origin`). Clients: `.anon()`, `.owner()`, `.guest(kind, Option<show_id>, &[script_ids])`.
-- Fixtures: `.add_script(title, stage, body)`, `.add_show(name, &[ids])`, `.guest_code(kind, show, scripts, expires_at)`, `.db()`.
+- Fixtures: `.add_script(title, stage, body)`, `.add_note(text)` (a sketch idea in Ideas), `.add_show(name, &[ids])`, `.guest_code(kind, show, scripts, expires_at)`, `.db()`.
 - `Client`: `.get(path)`, `.post_form(path, &[(k, v)])`, `.api(Method, path, Option<Value>)` (sends `Origin` and `X-CIA` like `CIA.api`). Responses: `status`, `.json()`, `.location()`, `.header()`, `.redirects_to()`, `.is_denied()`.
 - `TestApp` runs startup hooks, so a hook must not spawn tasks unless a tokio runtime is present.
 

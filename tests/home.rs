@@ -66,7 +66,7 @@ async fn empty_database_renders_zeros() {
     assert!(b.contains("<dd data-ui=\"stat-value\" data-ui-kind=\"unique\">0 days</dd>"));
     assert!(b.contains("<dd data-ui=\"stat-value\" data-ui-kind=\"unique\">0 h 0 min</dd>"));
     assert!(b.contains("0 observations, 0 jokes, 0 tightened"));
-    assert!(b.contains("0 pitches, 0 scripts in draft, 0 finalized"));
+    assert!(b.contains("0 ideas, 0 scripts in draft, 0 ready"));
     assert!(b.contains(&time::fmt_day(&day(0))));
 }
 
@@ -169,11 +169,11 @@ async fn in_progress_counts_exclude_archived() {
             )
             .unwrap();
         }
-        for (col, archived) in [("ideas", false), ("legs", false), ("ready", true)] {
+        for archived in [false, false, true] {
             c.execute(
-                "INSERT INTO pitches (text, col, position, day, created_at, updated_at, archived_at)
-                 VALUES ('p', ?1, 1, ?2, ?3, ?3, ?4)",
-                (col, &d, now, archived.then_some(now)),
+                "INSERT INTO scripts (title, body, stage, is_note, first_draft_day, created_at, updated_at, archived_at)
+                 VALUES ('', 'p', 'first', 1, ?1, ?2, ?2, ?3)",
+                (&d, now, archived.then_some(now)),
             )
             .unwrap();
         }
@@ -191,10 +191,7 @@ async fn in_progress_counts_exclude_archived() {
     });
     let b = body(&app).await;
     assert!(b.contains("2 observations, 1 joke, 1 tightened"), "{b}");
-    assert!(
-        b.contains("2 pitches, 2 scripts in draft, 1 finalized"),
-        "{b}"
-    );
+    assert!(b.contains("2 ideas, 2 scripts in draft, 1 ready"), "{b}");
 }
 
 #[tokio::test]

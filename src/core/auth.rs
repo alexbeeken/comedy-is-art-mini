@@ -353,8 +353,10 @@ impl<S: Send + Sync> FromRequestParts<S> for Public {
 
 /// Guest access rules (SPEC section 7, guests). Every guest check goes through here.
 ///
-/// - Tech and cast: finalized, unarchived scripts in the code's show.
-/// - Cowriter: the scripts picked for the code, any stage, unarchived.
+/// - Tech and cast: unarchived scripts in the code's show that are Ready, or that were Ready
+///   and moved back (they then see the last Ready text, `ready_text`).
+/// - Cowriter: the scripts picked for the code, any column but Ideas, unarchived. While a
+///   script is a note again (Ideas) it is unavailable to everyone.
 /// - Expired or revoked codes: nothing.
 /// - The owner can read everything (handlers still 404 on missing rows).
 pub mod access {
@@ -387,7 +389,8 @@ pub mod access {
                 };
                 let mut st = conn.prepare(
                     "SELECT s.id FROM show_scripts ss JOIN scripts s ON s.id = ss.script_id
-                     WHERE ss.show_id = ?1 AND s.stage = 'final' AND s.archived_at IS NULL
+                     WHERE ss.show_id = ?1 AND s.archived_at IS NULL
+                       AND (s.col = 'ready' OR (s.col <> 'ideas' AND s.ready_snapshot_id IS NOT NULL))
                      ORDER BY ss.position, s.id",
                 )?;
                 for id in st.query_map([show_id], |r| r.get(0))? {
@@ -397,7 +400,8 @@ pub mod access {
             GuestKind::Cowriter => {
                 let mut st = conn.prepare(
                     "SELECT s.id FROM guest_code_scripts gs JOIN scripts s ON s.id = gs.script_id
-                     WHERE gs.guest_code_id = ?1 AND s.archived_at IS NULL ORDER BY s.id",
+                     WHERE gs.guest_code_id = ?1 AND s.archived_at IS NULL AND s.col <> 'ideas'
+                     ORDER BY s.id",
                 )?;
                 for id in st.query_map([g.code_id], |r| r.get(0))? {
                     ids.push(id?);
@@ -405,6 +409,34 @@ pub mod access {
             }
         }
         Ok(ids)
+    }
+
+    /// The text tech and cast guests see: the live script while it is Ready, else the copy
+    /// taken when it last left Ready. `None` when there is neither (never Ready, or a note).
+    pub fn ready_text(conn: &Connection, script_id: i64) -> rusqlite::Result<Option<ReadyText>> {
+        conn.query_row(
+            "SELECT CASE WHEN s.col = 'ready' THEN s.title ELSE n.title END,
+                    CASE WHEN s.col = 'ready' THEN s.body ELSE n.body END,
+                    CASE WHEN s.col = 'ready' THEN s.version ELSE n.version END
+             FROM scripts s LEFT JOIN script_snapshots n ON n.id = s.ready_snapshot_id
+             WHERE s.id = ?1 AND s.archived_at IS NULL
+               AND (s.col = 'ready' OR (s.col <> 'ideas' AND n.id IS NOT NULL))",
+            [script_id],
+            |r| {
+                Ok(ReadyText {
+                    title: r.get(0)?,
+                    body: r.get(1)?,
+                    version: r.get(2)?,
+                })
+            },
+        )
+        .optional()
+    }
+
+    pub struct ReadyText {
+        pub title: String,
+        pub body: String,
+        pub version: i64,
     }
 
     pub fn can_read_script(

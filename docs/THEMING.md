@@ -147,7 +147,7 @@ Keep it light: the app runs on a Raspberry Pi Zero. Prefer SVG and a single WOFF
 
 ### Things that bite
 
-- Two-class structure rules win over one attribute selector. Scope your rules (`[data-theme="<name>"] [data-ui="..."]`) or match the structure's specificity. Board stickies in scripts and pitches get their blue from `.sk .sticky`; `[data-ui="sticky"][data-variant~="pitch"]` alone does not beat it.
+- Two-class structure rules win over one attribute selector. Scope your rules (`[data-theme="<name>"] [data-ui="..."]`) or match the structure's specificity. Cards on the sketch board get their blue from `.sk .sticky`; `[data-ui="sticky"][data-variant~="pitch"]` alone does not beat it.
 - The print page and the stage view use some shared tags too (`site`, `script-page`, `script-line`, `script-cue-label`, `link`). Exclude them, for example `[data-ui="script-page"]:not([data-variant~="print"])`, or your look leaks onto the printed script.
 - `rotate`, `transform`, `filter` or `contain` on the nav, `nav-list` or `timer-slot` make that element the containing block of the timer panel (`position: fixed`), which then opens inside it. Decorate them without those properties.
 - `--sticky-rotate` also applies to the sticky being dragged (`[data-state~="dragging"]`); set it back to `0deg` there if you rotate stickies.
@@ -193,21 +193,21 @@ The owner nav, top to bottom: `nav-list` holds Home and the shared pages (`nav-l
 | `skip-link` | region | "Skip to content" link, shown on keyboard focus. | owner layout |  |  |
 | `timer-slot` | region | Where the writing timer sits in the nav. | owner layout |  | running |
 
-### Shared components (87)
+### Shared components (88)
 
 | Tag | Kind | What it is | Where | Variants | States |
 |---|---|---|---|---|---|
 | `back-link` | shared | The line holding a "Back to ..." link. | routine, owner comments, portfolio reader, ideas, tape view |  |  |
-| `badge` | shared | Round count or day badge on a sticky or set row. | sets, scripts |  |  |
+| `badge` | shared | Round count or day badge on a sticky or set row (on sketch script cards: the number of days the script text was edited). | sets, sketch board |  |  |
 | `banner` | shared | Highlighted notice band. | setup, sign-in, cowriter comments, script editor, tech view | error |  |
-| `board` | shared | A kanban board. | pitches, scripts, board | standup, pitches, scripts |  |
-| `board-column` | shared | A board column. | pitches, scripts, board | the column key: observation, joke, tightened, done, ideas, legs, ready, first, middle, final | over (drag target) |
-| `board-column-count` | shared | Count in a column heading. | pitches, scripts, board |  |  |
-| `board-column-heading` | shared | Ruled heading of a column. | pitches, scripts, board |  |  |
-| `button` | shared | Button or button-styled link. | unbuilt modals, archive, comments, any page (core.js), memorizer, questions, sets, tape view, owner layout (timer.js), sign-in, long code, setup, calendar, routine, cowriter comments, owner comments, script editor, Google settings, guest home, guest codes, guest script, home, games, warm-ups, suggestions, pitches, portfolio, portfolio reader, manage questions, random words, scripts, settings, shows, tech view, sticky modal, tape | primary, small, large, danger (space separated, use `~=`) | disabled via `:disabled` |
+| `board` | shared | A kanban board. | stand-up board, sketch board | standup, sketch |  |
+| `board-column` | shared | A board column. | stand-up board, sketch board | the column key: observation, joke, tightened, done, ideas, legs, drafts, ready | over (drag target) |
+| `board-column-count` | shared | Count in a column heading. | stand-up board, sketch board |  |  |
+| `board-column-heading` | shared | Ruled heading of a column. | stand-up board, sketch board |  |  |
+| `button` | shared | Button or button-styled link. | unbuilt modals, archive, comments, any page (core.js), memorizer, questions, sets, tape view, owner layout (timer.js), sign-in, long code, setup, calendar, routine, cowriter comments, owner comments, script editor, Google settings, guest home, guest codes, guest script, home, games, warm-ups, suggestions, portfolio, portfolio reader, manage questions, random words, sketch board, note modal, settings, shows, tech view, sticky modal, tape | primary, small, large, danger (space separated, use `~=`) | disabled via `:disabled` |
 | `caption` | shared | Small caption next to controls. | games, warm-ups |  |  |
-| `checkbox` | shared | A checkbox. | owner layout (timer.js), calendar, guest codes, memorizer, scripts |  |  |
-| `checkbox-label` | shared | A `<label>` around a checkbox. | owner layout (timer.js), calendar, guest codes, memorizer, scripts |  |  |
+| `checkbox` | shared | A checkbox. | owner layout (timer.js), calendar, guest codes, memorizer, sketch board |  |  |
+| `checkbox-label` | shared | A `<label>` around a checkbox. | owner layout (timer.js), calendar, guest codes, memorizer, sketch board |  |  |
 | `code` | shared | Inline code (commands, URLs). | long code, setup, Google settings |  |  |
 | `code-token` | shared | The code itself. | long code, guest codes |  |  |
 | `counter` | shared | "n / max" character counter under a field. | any page (core.js) |  | full |
@@ -224,29 +224,29 @@ The owner nav, top to bottom: `nav-list` holds Home and the shared pages (`nav-l
 | `dropdown-menu` | shared | The opened list of a dropdown. | script editor, inspiration |  |  |
 | `dropdown-toggle` | shared | The visible box of a dropdown (`summary`). | inspiration |  |  |
 | `empty-state` | shared | "Nothing here yet" text. Gets the `--deco-empty` slot. | sets, owner layout (timer.js), archive, calendar, owner comments, guest home, guest codes, portfolio, questions, settings, tech view, tape, tape view |  |  |
-| `field` | shared | Text input, textarea or select. | comments, any page (core.js), memorizer, pitches, sets, tape view, archive, long code, setup, sign-in, calendar, routine, cowriter comments, Google settings, guest codes, games, warm-ups, questions, manage questions, random words, scripts, settings, shows, ideas, sticky modal, tape | search, date, shorthand, slot |  |
+| `field` | shared | Text input, textarea or select. | comments, any page (core.js), memorizer, sets, tape view, archive, long code, setup, sign-in, calendar, routine, cowriter comments, Google settings, guest codes, games, warm-ups, questions, manage questions, random words, sketch board, note modal, settings, shows, ideas, sticky modal, tape | search, date, shorthand, slot, note |  |
 | `field-label` | shared | A `<label>` that names or wraps a field. | any page (core.js), sets, calendar, routine, guest codes, games, warm-ups |  |  |
 | `focus-bar` | shared | Stacked bar of minutes per focus. | calendar, home |  |  |
 | `focus-bar-segment` | shared | One focus in a focus bar. | calendar, home | standup, sketch, improv, none |  |
 | `focus-dot` | shared | Small square in a focus colour. | owner layout (timer.js), calendar | standup, sketch, improv, none |  |
-| `form` | shared | A form. | long code, setup, sign-in, Google settings, guest home, guest codes, pitches, manage questions, random words, scripts, sets, settings, shows, ideas, tape, tape view |  |  |
-| `form-error` | shared | Error or alert line under a form. | memorizer, scripts, owner layout (timer.js), calendar, routine, owner comments, Google settings, guest codes, pitches, shows, ideas, tape, tape view |  |  |
+| `form` | shared | A form. | long code, setup, sign-in, Google settings, guest home, guest codes, manage questions, random words, sketch board, sets, settings, shows, ideas, tape, tape view |  |  |
+| `form-error` | shared | Error or alert line under a form. | memorizer, sketch board, note modal, owner layout (timer.js), calendar, routine, owner comments, Google settings, guest codes, shows, ideas, tape, tape view |  |  |
 | `inline-confirm` | shared | "Are you sure" row that replaces browser dialogs. | any page (core.js) |  |  |
 | `inline-confirm-text` | shared | Question text of an inline confirm. | archive, any page (core.js) |  |  |
 | `inline-prompt` | shared | One-field inline form (rename and similar). | any page (core.js) |  |  |
 | `key-hint` | shared | Keyboard shortcut hint inside a button. | random words |  |  |
 | `kicker` | shared | Small line above or under a title. | setup, calendar, routine, Google settings, guest stub, guest home, home, games, suggestions, warm-ups, portfolio, questions, manage questions, shows, ideas, stub, tape |  |  |
 | `label` | shared | Small uppercase caption above a field. | owner layout (timer.js), long code, setup, sign-in, Google settings, suggestions, settings, tape, tape view |  |  |
-| `layout` | shared | Purely structural wrapper (rows, grids, spacers, hidden data holders). Leave it alone. | memorizer, sets, owner layout (timer.js), archive, long code, calendar, routine, cowriter comments, script editor, Google settings, guest home, guest codes, guest script, home, games, suggestions, warm-ups, pitches, portfolio, portfolio reader, inspiration, questions, manage questions, random words, scripts, settings, shows, tech view, board, ideas, sticky modal, tape |  |  |
-| `link` | shared | Plain text link. | error pages, calendar, routine, owner comments, print, Google settings, guest home, pitches, portfolio reader, questions, manage questions, random words, settings, ideas, tape, tape view |  |  |
-| `link-button` | shared | Button styled as a small underlined link. | pitches, shows |  |  |
+| `layout` | shared | Purely structural wrapper (rows, grids, spacers, hidden data holders). Leave it alone. | memorizer, sets, owner layout (timer.js), archive, long code, calendar, routine, cowriter comments, script editor, Google settings, guest home, guest codes, guest script, home, games, suggestions, warm-ups, portfolio, portfolio reader, inspiration, questions, manage questions, random words, sketch board, note modal, settings, shows, tech view, board, ideas, sticky modal, tape |  |  |
+| `link` | shared | Plain text link. | error pages, calendar, routine, owner comments, print, Google settings, guest home, portfolio reader, questions, manage questions, random words, settings, ideas, tape, tape view |  |  |
+| `link-button` | shared | Button styled as a small underlined link. | shows |  |  |
 | `log-entry` | shared | One entry in a log (answer, question, comment, archived item). | archive, questions, owner comments, manage questions | answer, question, comment, archive | open, retired, resolved |
 | `log-entry-actions` | shared | Actions and tags of an entry. | archive, questions, owner comments, manage questions |  |  |
 | `log-entry-text` | shared | The entry text; click shows its actions. | archive, questions, owner comments |  |  |
 | `meta` | shared | Secondary text: dates, counts, hints, status lines. | unbuilt modals, archive, games, warm-ups, memorizer, questions, sets, owner layout (timer.js), sign-in, long code, cowriter comments, owner comments, script editor, Google settings, guest codes, portfolio, portfolio reader, manage questions, random words, settings, tech view, sticky modal, tape, tape view |  |  |
 | `modal` | shared | The shared dialog (`<dialog id="modal">`). Its backdrop is `--color-scrim`. | owner layout, guest layout |  | `[open]`; fullscreen while the editor is full screen |
-| `modal-head` | shared | Title row of a modal. | unbuilt modals, script editor, sticky modal |  |  |
-| `modal-title` | shared | Title in a modal head. | unbuilt modals, sticky modal |  |  |
+| `modal-head` | shared | Title row of a modal. | unbuilt modals, script editor, sticky modal, note modal |  |  |
+| `modal-title` | shared | Title in a modal head. | unbuilt modals, sticky modal, note modal |  |  |
 | `move-menu` | shared | "Move to" control on a board sticky. | any page (core.js) |  |  |
 | `move-menu-item` | shared | A column or extra action in the list. | any page (core.js) | extra |  |
 | `move-menu-list` | shared | The opened list of columns. | any page (core.js) |  |  |
@@ -258,12 +258,12 @@ The owner nav, top to bottom: `nav-list` holds Home and the shared pages (`nav-l
 | `paragraph` | shared | Plain body paragraph. | error pages, long code, Google settings, guest home, home, memorizer, questions, settings, tape view |  |  |
 | `progress-fill` | shared | The filled part of a progress bar. | memorizer, owner layout (timer.js), home, ideas |  |  |
 | `progress-track` | shared | Thin progress bar. | memorizer, owner layout (timer.js), home, ideas | countdown |  |
-| `record-detail` | shared | Small detail line under a record title. | guest codes |  |  |
+| `record-detail` | shared | Small detail line under a record title. | guest codes, guest home |  |  |
 | `record-label` | shared | Bold kind in a record title. | guest codes |  |  |
-| `record-list` | shared | Ruled list of records (guest codes, guest scripts, parts). | guest home, guest codes | cast-parts, pick |  |
-| `record-row` | shared | A row in a record list. | guest home, guest codes |  | ended |
+| `record-list` | shared | Ruled list of records (guest codes, guest scripts, parts). | guest home, guest codes | cast-parts, pick, unavailable (cowriter scripts that are ideas again) |  |
+| `record-row` | shared | A row in a record list. | guest home, guest codes |  | ended, unavailable |
 | `record-title` | shared | Main text of a record row. | guest home, guest codes |  |  |
-| `save-status` | shared | "Saved HH:MM" / "Editing..." status. | script editor, sticky modal |  |  |
+| `save-status` | shared | "Saved HH:MM" / "Editing..." status. | script editor, sticky modal, note modal |  |  |
 | `script-cue-label` | shared | The "Cue n" label of a cue line. | script pages, script editor |  |  |
 | `script-desk` | shared | Grey desk behind script pages. | cowriter comments, owner comments, script editor, guest script, tech view | editor, tech |  |
 | `script-line` | shared | One line of a script. | script pages, script editor | scene, action, character, dialogue, parenthetical, transition, cue | dragging (cue) |
@@ -278,14 +278,15 @@ The owner nav, top to bottom: `nav-list` holds Home and the shared pages (`nav-l
 | `session-list` | shared | List of timer sessions. | owner layout (timer.js), calendar |  |  |
 | `session-row` | shared | One timer session. | owner layout (timer.js), calendar |  | running |
 | `session-time` | shared | Start and end time of a session. | owner layout (timer.js), calendar |  |  |
-| `sticky` | shared | A sticky note (idea, joke, pitch, script card). | scripts, ideas, board, pitches | observation, joke, pitch, script | dragging; scripts also first, middle, final |
-| `sticky-actions` | shared | Row of actions on a sticky. | pitches, scripts |  |  |
-| `sticky-meta` | shared | Date and counts at the bottom of a sticky. | ideas, board, pitches, scripts |  |  |
-| `sticky-text` | shared | Main text of a sticky. | ideas, board, pitches, scripts |  |  |
+| `sticky` | shared | A sticky note (idea, joke, pitch, script card). | sketch board, ideas, stand-up board | observation, joke, pitch (a sketch idea), script | dragging; sketch board cards also their column: ideas, legs, drafts, ready |
+| `sticky-actions` | shared | Row of actions on a sticky. | sketch board |  |  |
+| `sticky-meta` | shared | Date and counts at the bottom of a sticky. | ideas, stand-up board, sketch board |  |  |
+| `sticky-excerpt` | shared | A short excerpt of a sketch idea under its first line. | sketch board |  |  |
+| `sticky-text` | shared | Main text of a sticky. | ideas, stand-up board, sketch board |  |  |
 | `strong` | shared | Emphasised words in prose. | long code, Google settings |  |  |
-| `tag` | shared | Small label chip. | memorizer, questions, manage questions | observation, idea, log, builtin, yours, new |  |
+| `tag` | shared | Small label chip. | memorizer, questions, manage questions, shows | observation, idea, log, builtin, yours, new, not-ready (a show script moved back out of Ready) |  |
 
-### Unique elements (153)
+### Unique elements (154)
 
 | Tag | Kind | What it is | Where | Variants | States |
 |---|---|---|---|---|---|
@@ -343,6 +344,7 @@ The owner nav, top to bottom: `nav-list` holds Home and the shared pages (`nav-l
 | `memorizer-step` | unique | One square of the pyramid. | memorizer |  | learned, current, chunk |
 | `memorizer-typed` | unique | What you typed. | memorizer |  |  |
 | `month-nav` | unique | Previous and next month links. | calendar |  |  |
+| `note-editor` | unique | The note modal of a sketch idea: one large text box. | note modal |  |  |
 | `passkey` | unique | A passkey row. | settings |  |  |
 | `passkey-label` | unique | Its name. | settings |  |  |
 | `passkey-list` | unique | List of passkeys. | settings |  |  |

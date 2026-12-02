@@ -8,9 +8,9 @@
   var showSel = document.getElementById('g-show');
   var kind = 'tech';
   var HINTS = {
-    tech: 'Reads the finalized scripts of one show and uses tech view. Lasts 30 days.',
+    tech: 'Reads the Ready scripts of one show and uses tech view. Lasts 30 days.',
     cowriter: 'Reads and comments on the scripts you tick. Lasts 1 day.',
-    cast: 'Reads the finalized scripts of one show and memorizes a part. Lasts 30 days.'
+    cast: 'Reads the Ready scripts of one show and memorizes a part. Lasts 30 days.'
   };
 
   function fail(e) {

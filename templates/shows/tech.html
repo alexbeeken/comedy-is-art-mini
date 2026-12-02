@@ -4,7 +4,7 @@
 {% block bar %}<b data-ui="guest-bar-title" data-ui-kind="region">{{ show_name }}</b><span data-ui="guest-bar-item" data-ui-kind="region">Tech view</span>{% if owner %}<a href="/sketch/shows" data-ui="guest-bar-link" data-ui-kind="region">Back to shows</a>{% endif %}<span id="tech-sketch" data-ui="guest-bar-item" data-ui-kind="region"></span>{% endblock %}
 {% block content %}
 {% if sketches.is_empty() %}
-<p class="kicker" data-ui="empty-state" data-ui-kind="shared">No finalized scripts in this show yet.</p>
+<p class="kicker" data-ui="empty-state" data-ui-kind="shared">No Ready scripts in this show yet.</p>
 {% else %}
 <div class="tech" id="tech" data-show="{{ show_id }}" data-ui="tech-view" data-ui-kind="unique">
   <div class="banner" id="tech-stale" hidden data-ui="banner" data-ui-kind="shared"><span id="tech-stale-msg" data-ui="layout" data-ui-kind="shared"></span><button type="button" class="btn" id="tech-refresh" data-ui="button" data-ui-kind="shared">Refresh to see the latest</button></div>
@@ -16,7 +16,7 @@
   <p class="meta" id="tech-cues" data-ui="tech-cues" data-ui-kind="unique"></p>
   <div class="desk" data-ui="script-desk" data-ui-kind="shared" data-variant="tech">
   {% for s in sketches %}{% let si = loop.index %}{% for p in s.pages %}
-    <div class="page" data-sketch="{{ si }}" data-title="{{ s.title }}" data-script="{{ s.id }}" data-version="{{ s.version }}" data-page="{{ loop.index }}" data-pages="{{ s.pages.len() }}" data-cues="{{ p.cues }}" hidden data-ui="script-page" data-ui-kind="shared" data-variant="tech">
+    <div class="page" data-sketch="{{ si }}" data-title="{{ s.title }}{% if owner && s.not_ready %} · not ready{% endif %}" data-script="{{ s.id }}" data-version="{{ s.version }}" data-page="{{ loop.index }}" data-pages="{{ s.pages.len() }}" data-cues="{{ p.cues }}" hidden data-ui="script-page" data-ui-kind="shared" data-variant="tech">
 {{ p.html|safe }}
     </div>
   {% endfor %}{% endfor %}

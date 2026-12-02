@@ -37,9 +37,11 @@ pub fn router() -> Router<AppState> {
 
 /// A script's title and body, or 404.
 fn script_row(conn: &Connection, id: i64) -> rusqlite::Result<(String, String)> {
-    conn.query_row("SELECT title, body FROM scripts WHERE id = ?1", [id], |r| {
-        Ok((r.get(0)?, r.get(1)?))
-    })
+    conn.query_row(
+        "SELECT title, body FROM scripts WHERE id = ?1 AND col <> 'ideas'",
+        [id],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )
 }
 
 /// The text content the cowriter's page has once rendered: every block's text followed
@@ -357,7 +359,7 @@ async fn sketch_scripts_id_comments(
             g.comments.push(c);
         }
         Ok(OwnerTpl {
-            page: page.at("/sketch/scripts", "Comments"),
+            page: page.at("/sketch/board", "Comments"),
             script_id: id,
             title,
             groups,

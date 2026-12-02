@@ -237,7 +237,7 @@
     scene: 'Scene', action: 'Action', character: 'Character', dialogue: 'Dialogue',
     parenthetical: 'Parenthetical', transition: 'Transition', cue: 'Cue'
   };
-  var STAGE = { first: 'First draft', middle: 'Middle draft', final: 'Finalized' };
+  var COLS = { legs: 'Legs', drafts: 'Drafts hell', ready: 'Ready' };
 
   /* Theme tags (docs/THEMING.md). Local because the print page loads this file without core.js. */
   function ui(e, name, kind, variant) {
@@ -269,7 +269,7 @@
   function init(root, dialog) {
     var id = root.dataset.id;
     var version = Number(root.dataset.version);
-    var stage = root.dataset.stage;
+    var col = root.dataset.col;
     var cueMax = Number(root.dataset.cueMax) || 255;
     var page = root.querySelector('[data-ed-page]');
     var titleEl = root.querySelector('#ed-title');
@@ -535,7 +535,7 @@
       }
       version = data.version;
       root.dataset.version = String(version);
-      meta.textContent = (STAGE[stage] || 'Draft') + ' · day ' + data.days + ' · ' + data.pages + (data.pages === 1 ? ' page' : ' pages');
+      meta.textContent = (COLS[col] || 'Script') + ' · edited on ' + data.days + (data.days === 1 ? ' day' : ' days') + ' · ' + data.pages + (data.pages === 1 ? ' page' : ' pages');
       if (!conflict) { banner.hidden = true; }
       if (latest === sending) { unstash(); } else { stash(); }
     }

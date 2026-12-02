@@ -98,8 +98,7 @@ pub const STANDUP_NAV: &[NavItem] = &[
     item("/standup/archive", "Archive"),
 ];
 pub const SKETCH_NAV: &[NavItem] = &[
-    item("/sketch/pitches", "Pitches"),
-    item("/sketch/scripts", "Scripts"),
+    item("/sketch/board", "Board"),
     item("/sketch/shows", "Shows"),
     item("/sketch/portfolio", "Portfolio"),
     item("/sketch/guests", "Guest codes"),
