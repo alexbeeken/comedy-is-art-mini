@@ -4,7 +4,9 @@
    Owned by the scaffold. Features put their own rules in static/css/<feature>.css. */
 
 *, *::before, *::after { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; }
+/* The scrollbar's space is kept on short pages too, so going from a long page to a short
+   one does not shift everything sideways. */
+html { -webkit-text-size-adjust: 100%; scrollbar-gutter: stable; }
 body { margin: 0; background-color: var(--color-page); background-image: var(--page-image); color: var(--color-ink); font-family: var(--font-body); font-size: 16px; line-height: 1.55; }
 p { margin: 0; max-width: 66ch; }
 h1, h2, h3, h4, h5 { margin: 0; line-height: 1.12; font-weight: var(--heading-weight); font-family: var(--font-heading); }

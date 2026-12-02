@@ -778,3 +778,49 @@
   [data-theme="notebook"] [data-ui="sticky"] { transition: rotate 0.15s ease-out, box-shadow 0.15s ease-out; }
   [data-theme="notebook"] [data-ui="nav-link"] { transition: margin-left 0.12s ease-out; }
 }
+
+/* ------------------------------------------------------------------ moving between pages
+
+   "Pull the tab": the paper stays where it is. The tab you leave tucks back between the
+   pages, the one you pick slides out with a small overshoot, and the page's contents
+   drift in from the tab side.
+
+   Browsers with page-to-page view transitions (Chrome, Edge, Safari) carry each index tab
+   from the old page to the new one, because a tab has the same view-transition-name on
+   both. Others skip that part and still get the drift, which is a plain animation that
+   runs when a page loads. Nothing here runs for people who ask for reduced motion. */
+
+@keyframes nb-drift-in { from { opacity: 0; translate: 12px 0; } }
+
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+
+  /* everything that is not a tab (cover, paper, contents) cross-fades in place */
+  ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.18s; }
+
+  [data-theme="notebook"] [data-ui="app"] > [data-ui="main"] > * { animation: nb-drift-in 0.2s cubic-bezier(0.2, 0.7, 0.3, 1) backwards; }
+}
+
+/* The tabs only show as tabs beside the page; in the phone drawer they stay put. One name
+   per nav link (a name must be unique on a page), matched by where the link goes. */
+@media (prefers-reduced-motion: no-preference) and (min-width: 701px) {
+  [data-theme="notebook"] [data-ui="nav-link"] { view-transition-class: nb-tab; }
+  [data-theme="notebook"] [data-ui="nav-link"][data-variant~="home"] { view-transition-name: nb-tab-home; }
+  [data-theme="notebook"] [data-ui="nav-link"][data-variant~="settings"] { view-transition-name: nb-tab-settings; }
+  [data-theme="notebook"] [data-ui="nav-link"][href$="/ideas"] { view-transition-name: nb-tab-ideas; }
+  [data-theme="notebook"] [data-ui="nav-link"][href$="/inspiration"] { view-transition-name: nb-tab-inspiration; }
+  [data-theme="notebook"] [data-ui="nav-link"][href$="/calendar"] { view-transition-name: nb-tab-calendar; }
+  [data-theme="notebook"] [data-ui="nav-link"][href$="/tape"] { view-transition-name: nb-tab-tape; }
+  [data-theme="notebook"] [data-ui="nav-link"][href$="/standup/board"] { view-transition-name: nb-tab-standup-board; }
+  [data-theme="notebook"] [data-ui="nav-link"][href$="/standup/sets"] { view-transition-name: nb-tab-standup-sets; }
+  [data-theme="notebook"] [data-ui="nav-link"][href$="/standup/archive"] { view-transition-name: nb-tab-standup-archive; }
+  [data-theme="notebook"] [data-ui="nav-link"][href$="/sketch/board"] { view-transition-name: nb-tab-sketch-board; }
+  [data-theme="notebook"] [data-ui="nav-link"][href$="/sketch/shows"] { view-transition-name: nb-tab-sketch-shows; }
+  [data-theme="notebook"] [data-ui="nav-link"][href$="/sketch/portfolio"] { view-transition-name: nb-tab-sketch-portfolio; }
+  [data-theme="notebook"] [data-ui="nav-link"][href$="/sketch/guests"] { view-transition-name: nb-tab-sketch-guests; }
+  [data-theme="notebook"] [data-ui="nav-link"][href$="/sketch/archive"] { view-transition-name: nb-tab-sketch-archive; }
+  [data-theme="notebook"] [data-ui="nav-link"][href$="/improv/games"] { view-transition-name: nb-tab-improv-games; }
+  [data-theme="notebook"] [data-ui="nav-link"][href$="/improv/warmups"] { view-transition-name: nb-tab-improv-warmups; }
+  [data-theme="notebook"] [data-ui="nav-link"][href$="/improv/suggestions"] { view-transition-name: nb-tab-improv-suggestions; }
+  ::view-transition-group(.nb-tab) { animation-duration: 0.26s; animation-timing-function: cubic-bezier(0.3, 1.5, 0.5, 1); }
+}

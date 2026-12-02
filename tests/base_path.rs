@@ -44,19 +44,23 @@ async fn without_a_base_responses_are_unchanged() {
     assert_eq!(res.location(), Some("/signin"));
     assert!(res.header("set-cookie").unwrap().contains("Path=/;"));
 
-    // Stylesheets go out byte for byte, with the plain ETag.
+    // Theme stylesheets go out unchanged apart from the version stamped on their own
+    // asset URLs (so fonts and images cache for good).
     for theme in ["notebook", "minimal"] {
-        app.state
-            .theme
-            .set(comedy_is_art::core::theme::ActiveTheme::resolve(theme));
+        let active = comedy_is_art::core::theme::ActiveTheme::resolve(theme);
+        let stamp = format!("?v={}", active.version);
+        app.state.theme.set(active);
         let res = anon.get("/theme/theme.css").await;
         let file = std::fs::read_to_string(
             std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
                 .join(format!("themes/{theme}/theme.css")),
         )
         .unwrap();
-        assert_eq!(res.body, file, "{theme}");
-        assert_eq!(res.header("etag").unwrap().len(), 18);
+        assert_eq!(res.body.replace(&stamp, ""), file, "{theme}");
+        if theme == "notebook" {
+            assert!(res.body.contains(&format!("patrick-hand.woff2{stamp})")));
+        }
+        assert_eq!(res.header("etag").unwrap().len(), 27);
     }
     let res = anon.get("/static/css/base.css").await;
     let file = std::fs::read_to_string(
