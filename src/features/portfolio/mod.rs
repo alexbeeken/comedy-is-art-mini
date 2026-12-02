@@ -3,21 +3,24 @@
 //! open, print and export links point at routes owned by `scripts` and `editor`.
 
 use askama::Template;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
+use axum::response::{Html, IntoResponse, Response};
 use axum::routing::get;
 use axum::Router;
 use rusqlite::Connection;
 
 use crate::app::AppState;
 use crate::core::auth::Owner;
-use crate::core::error::PageResult;
+use crate::core::error::{ApiResult, PageResult};
 use crate::core::fountain;
 use crate::core::page::{render, Page};
+use crate::core::paging::{self, Cursor, PageQuery};
 use crate::core::time;
 
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/sketch/portfolio", get(sketch_portfolio))
+        .route("/sketch/portfolio/more", get(portfolio_more))
         .route("/sketch/portfolio/{id}", get(sketch_portfolio_id))
 }
 
@@ -41,29 +44,76 @@ fn plural(n: usize, word: &str) -> String {
     }
 }
 
-fn load_list(conn: &Connection) -> rusqlite::Result<Vec<Entry>> {
-    let mut stmt = conn.prepare(&format!(
+/// Portfolio entries per page (issue #85), and the most a client may ask for.
+const PAGE: i64 = 30;
+const MAX: i64 = 100;
+
+/// One page of the portfolio, newest finalized first (undated last), keyset on
+/// `(ifnull(finalized_day, ''), id)`.
+fn load_list(
+    conn: &Connection,
+    after: Option<&Cursor>,
+    limit: i64,
+) -> rusqlite::Result<(Vec<Entry>, Option<String>)> {
+    let (day, id) = after.map_or(("~".to_string(), i64::MAX), |c| {
+        (c.key(0).to_string(), c.id)
+    });
+    let mut stmt = conn.prepare_cached(&format!(
         "SELECT s.id, s.title, s.finalized_day, s.body,
             (SELECT count(*) FROM script_days d WHERE d.script_id = s.id)
-         FROM scripts s WHERE {WHERE}
-         ORDER BY s.finalized_day DESC, s.id DESC"
+         FROM scripts s WHERE {WHERE} AND (ifnull(s.finalized_day, ''), s.id) < (?1, ?2)
+         ORDER BY s.finalized_day DESC, s.id DESC LIMIT ?3"
     ))?;
-    let rows = stmt.query_map([], |r| {
-        let finalized: Option<String> = r.get(2)?;
-        let body: String = r.get(3)?;
-        let pages = fountain::page_count(&fountain::parse(&body));
-        let days: i64 = r.get(4)?;
-        Ok(Entry {
-            id: r.get(0)?,
-            title: r.get(1)?,
-            finalized: finalized
-                .map(|d| format!("finalized {}", time::fmt_day(&d)))
-                .unwrap_or_default(),
-            pages_label: format!("{pages} {}", plural(pages, "page")),
-            days_label: format!("{days} {}", plural(days as usize, "day")),
-        })
-    })?;
-    rows.collect()
+    let mut rows: Vec<(String, Entry)> = stmt
+        .query_map(rusqlite::params![day, id, limit + 1], |r| {
+            let finalized: Option<String> = r.get(2)?;
+            let body: String = r.get(3)?;
+            let pages = fountain::page_count(&fountain::parse(&body));
+            let days: i64 = r.get(4)?;
+            Ok((
+                finalized.clone().unwrap_or_default(),
+                Entry {
+                    id: r.get(0)?,
+                    title: r.get(1)?,
+                    finalized: finalized
+                        .map(|d| format!("finalized {}", time::fmt_day(&d)))
+                        .unwrap_or_default(),
+                    pages_label: format!("{pages} {}", plural(pages, "page")),
+                    days_label: format!("{days} {}", plural(days as usize, "day")),
+                },
+            ))
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+    let more = paging::trim(&mut rows, limit);
+    let next = match rows.last() {
+        Some((d, e)) if more => Some(paging::more_url(
+            "/sketch/portfolio/more",
+            &[],
+            &Cursor::of(&[d], e.id),
+        )),
+        _ => None,
+    };
+    Ok((rows.into_iter().map(|(_, e)| e).collect(), next))
+}
+
+#[derive(Template)]
+#[template(path = "portfolio/more.html")]
+struct MoreTpl {
+    entries: Vec<Entry>,
+    more: Option<String>,
+}
+
+/// `GET /sketch/portfolio/more?after=…`: the next portfolio entries (HTML).
+async fn portfolio_more(
+    _: Owner,
+    State(st): State<AppState>,
+    Query(p): Query<PageQuery>,
+) -> ApiResult<Response> {
+    let limit = p.limit(PAGE, MAX);
+    let (entries, more) = st
+        .db
+        .with(|conn| load_list(conn, p.cursor().as_ref(), limit))?;
+    Ok(Html(MoreTpl { entries, more }.render()?).into_response())
 }
 
 /// `(entry, body)` for one portfolio script, or `QueryReturnedNoRows` (404).
@@ -94,6 +144,7 @@ fn load_one(conn: &Connection, id: i64) -> rusqlite::Result<(Entry, String)> {
 struct IndexTpl {
     page: Page,
     entries: Vec<Entry>,
+    more: Option<String>,
 }
 
 #[derive(Template)]
@@ -105,10 +156,11 @@ struct ReadTpl {
 }
 
 async fn sketch_portfolio(_: Owner, page: Page, State(st): State<AppState>) -> PageResult {
-    let entries = st.db.with(|conn| load_list(conn))?;
+    let (entries, more) = st.db.with(|conn| load_list(conn, None, PAGE))?;
     render(&IndexTpl {
         page: page.at("/sketch/portfolio", "Portfolio"),
         entries,
+        more,
     })
 }
 

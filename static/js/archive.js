@@ -23,55 +23,40 @@
 
   function checkEmpty() { $('a-empty').hidden = !!list.querySelector('.ar'); }
 
+  /* The count in a group's summary is the day's true total (more of the day may follow
+     behind Show more), so it goes down by one rather than being recounted. */
   function removeRow(row) {
     var g = row.closest('details');
     row.remove();
-    var n = g.querySelectorAll('.ar').length;
-    if (!n) { g.remove(); } else {
-      g.querySelector('summary .meta').textContent = n + (n === 1 ? ' item' : ' items');
+    var count = g.querySelector('summary .meta');
+    var n = Math.max(0, (parseInt(count.textContent, 10) || 1) - 1);
+    if (!n || (!g.querySelector('.ar') && !list.querySelector(':scope > [data-more]'))) { g.remove(); } else {
+      count.textContent = n + (n === 1 ? ' item' : ' items');
     }
     checkEmpty();
   }
 
-  function paint(groups) {
-    var open = {};
-    list.querySelectorAll('details[open]').forEach(function (d) { open[d.dataset.day] = true; });
-    var searching = search.value.trim() !== '';
-    list.replaceChildren();
-    groups.forEach(function (g) {
-      var d = ui(el('details', 'day'), 'day-group', 'shared');
-      d.dataset.day = g.day;
-      if (open[g.day] || searching) { d.open = true; }
-      var s = ui(el('summary'), 'day-group-summary', 'shared');
-      s.append(ui(el('span', '', g.label), 'day-group-label', 'shared'), ui(el('span', 'meta', g.count + (g.count === 1 ? ' item' : ' items')), 'day-group-count', 'shared'));
-      var body = ui(el('div'), 'day-group-body', 'shared');
-      g.entries.forEach(function (e) {
-        var row = ui(el('div', 'ar'), 'log-entry', 'shared', 'archive');
-        row.dataset.row = '';
-        row.dataset.id = e.id;
-        row.dataset.kind = e.kind;
-        var a = ui(el('button', 'ans', e.text), 'log-entry-text', 'shared');
-        a.type = 'button';
-        a.dataset.reveal = '';
-        a.setAttribute('aria-expanded', 'false');
-        var ra = ui(el('div', 'ra'), 'log-entry-actions', 'shared');
-        ra.append.apply(ra, actions());
-        row.append(a, ui(el('span', 'meta', e.place), 'meta', 'shared'), ra);
-        body.append(row);
-      });
-      d.append(s, body);
-      list.append(d);
-    });
-    checkEmpty();
-  }
-
+  /* Search runs on the server across everything archived; the results come back as the
+     same day groups (open), 50 rows at a time with Show more. */
   var timer = null, seq = 0;
   search.addEventListener('input', function () {
     clearTimeout(timer);
     timer = setTimeout(function () {
       var n = ++seq;
-      CIA.api('GET', '/api/archive?kind=' + search.dataset.kind + '&q=' + encodeURIComponent(search.value.trim()))
-        .then(function (r) { if (n === seq) { paint(r.groups); msg(''); } })
+      var q = encodeURIComponent(search.value.trim());
+      fetch(CIA.url('/' + search.dataset.kind + '/archive/list?q=' + q), { credentials: 'same-origin', headers: { 'X-CIA': '1', 'Accept': 'text/html' } })
+        .then(function (res) {
+          if (!res.ok) { throw new Error('Could not search (' + res.status + ')'); }
+          return res.text();
+        })
+        .then(function (html) {
+          if (n !== seq) { return; }
+          var t = document.createElement('template');
+          t.innerHTML = html;
+          list.replaceChildren(t.content);
+          checkEmpty();
+          msg('');
+        })
         .catch(function (e) { msg(e.message); });
     }, 200);
   });

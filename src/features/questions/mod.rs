@@ -4,7 +4,7 @@
 use askama::Template;
 use axum::extract::{Path, Query, State};
 use axum::http::header;
-use axum::response::{IntoResponse, Redirect, Response};
+use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use axum_extra::extract::cookie::CookieJar;
@@ -20,6 +20,7 @@ use crate::core::auth::Owner;
 use crate::core::error::{ApiError, ApiResult, PageResult};
 use crate::core::limits;
 use crate::core::page::{render, Page};
+use crate::core::paging::{self, Cursor, DayGroup, DayLog, PageQuery};
 use crate::core::time;
 
 const SEED: &str = include_str!("../../../seeds/questions.txt");
@@ -57,6 +58,9 @@ pub fn router() -> Router<AppState> {
         .route("/inspiration", get(inspiration_index))
         .route("/inspiration/questions", get(questions_page))
         .route("/inspiration/questions/manage", get(manage_page))
+        .route("/inspiration/questions/manage/more", get(manage_more))
+        .route("/inspiration/questions/groups", get(log_groups))
+        .route("/inspiration/questions/day", get(log_day))
         .route("/inspiration/words", get(words_page))
         .route("/api/inspiration/words", get(words_api))
         .route(
@@ -376,12 +380,7 @@ struct Entry {
     tag: &'static str,
 }
 
-struct Group {
-    day: String,
-    label: String,
-    count: usize,
-    entries: Vec<Entry>,
-}
+type Group = DayGroup<Entry>;
 
 #[derive(Template)]
 #[template(path = "questions/index.html")]
@@ -392,6 +391,7 @@ struct IndexTpl {
     answered: i64,
     target: i64,
     groups: Vec<Group>,
+    more: Option<String>,
 }
 
 fn local_time(utc: &str) -> String {
@@ -400,48 +400,102 @@ fn local_time(utc: &str) -> String {
         .unwrap_or_default()
 }
 
-fn load_groups(conn: &Connection) -> rusqlite::Result<Vec<Group>> {
-    let mut stmt = conn.prepare(
-        "SELECT id, day, created_at, question_text, text, promoted_to FROM answers
-         ORDER BY day DESC, id DESC",
-    )?;
-    let rows = stmt.query_map([], |r| {
-        let promoted: Option<String> = r.get(5)?;
-        let (kind, tag) = match promoted.as_deref() {
-            Some("observation") => ("obs", "Observation"),
-            Some("idea") => ("idea", "Sketch idea"),
-            _ => ("log", "Logged"),
-        };
-        let created: String = r.get(2)?;
-        Ok((
-            r.get::<_, String>(1)?,
-            Entry {
-                id: r.get(0)?,
-                time: local_time(&created),
-                question: r.get(3)?,
-                text: r.get(4)?,
-                kind,
-                tag,
-            },
-        ))
-    })?;
-    let mut groups: Vec<Group> = Vec::new();
-    for row in rows {
-        let (day, entry) = row?;
-        match groups.last_mut() {
-            Some(g) if g.day == day => {
-                g.entries.push(entry);
-                g.count += 1;
-            }
-            _ => groups.push(Group {
-                label: time::fmt_day(&day),
-                day,
-                count: 1,
-                entries: vec![entry],
-            }),
-        }
+/// The answer log: day groups, newest first (issue #85: 30 days a page, 30 answers per
+/// day before the day's own Show more).
+const LOG: DayLog = DayLog {
+    days_sql: "SELECT day, count(*) FROM answers WHERE day < ?1
+               GROUP BY day ORDER BY day DESC LIMIT ?2",
+    rows_sql: "SELECT day, id, created_at, question_text, text, promoted_to FROM (
+                   SELECT *, row_number() OVER (PARTITION BY day ORDER BY id DESC) AS rn
+                     FROM answers WHERE day BETWEEN ?1 AND ?2)
+               WHERE rn <= ?3 ORDER BY day DESC, id DESC",
+    body_url: "/inspiration/questions/day",
+    groups_url: "/inspiration/questions/groups",
+};
+
+/// Columns from `from` on: id, created_at, question_text, text, promoted_to.
+fn entry(r: &rusqlite::Row, from: usize) -> rusqlite::Result<Entry> {
+    let promoted: Option<String> = r.get(from + 4)?;
+    let (kind, tag) = match promoted.as_deref() {
+        Some("observation") => ("obs", "Observation"),
+        Some("idea") => ("idea", "Sketch idea"),
+        _ => ("log", "Logged"),
+    };
+    let created: String = r.get(from + 1)?;
+    Ok(Entry {
+        id: r.get(from)?,
+        time: local_time(&created),
+        question: r.get(from + 2)?,
+        text: r.get(from + 3)?,
+        kind,
+        tag,
+    })
+}
+
+fn load_groups(
+    conn: &Connection,
+    before: Option<&Cursor>,
+    limit: i64,
+) -> rusqlite::Result<(Vec<Group>, Option<String>)> {
+    LOG.groups(conn, before, limit, paging::GROUP_BODY, |r| entry(r, 1))
+}
+
+#[derive(Template)]
+#[template(path = "questions/groups_more.html")]
+struct GroupsMoreTpl {
+    groups: Vec<Group>,
+    more: Option<String>,
+}
+
+#[derive(Template)]
+#[template(path = "questions/day_more.html")]
+struct DayMoreTpl {
+    entries: Vec<Entry>,
+    more: Option<String>,
+}
+
+/// `GET /inspiration/questions/groups?after=…`: older day groups of the log (HTML).
+async fn log_groups(
+    _: Owner,
+    State(state): State<AppState>,
+    Query(p): Query<PageQuery>,
+) -> ApiResult<Response> {
+    let limit = p.limit(paging::GROUPS_PAGE, paging::GROUPS_MAX);
+    let (groups, more) = state
+        .db
+        .with(|conn| load_groups(conn, p.cursor().as_ref(), limit))?;
+    Ok(Html(GroupsMoreTpl { groups, more }.render()?).into_response())
+}
+
+#[derive(Deserialize)]
+struct DayParam {
+    day: String,
+}
+
+/// `GET /inspiration/questions/day?day=…&after=…`: the rest of one day's answers (HTML).
+async fn log_day(
+    _: Owner,
+    State(state): State<AppState>,
+    Query(d): Query<DayParam>,
+    Query(p): Query<PageQuery>,
+) -> ApiResult<Response> {
+    if time::parse_day(&d.day).is_none() {
+        return Err(ApiError::invalid("Day must be YYYY-MM-DD."));
     }
-    Ok(groups)
+    let limit = p.limit(paging::GROUP_BODY, paging::GROUP_BODY_MAX);
+    let (entries, more) = state.db.with(|conn| {
+        paging::day_entries(
+            conn,
+            "SELECT id, created_at, question_text, text, promoted_to FROM answers
+              WHERE day = ?1 AND id < ?2 ORDER BY id DESC LIMIT ?3",
+            LOG.body_url,
+            &d.day,
+            p.cursor().as_ref(),
+            limit,
+            |r| entry(r, 0),
+        )
+    })?;
+    Ok(Html(DayMoreTpl { entries, more }.render()?).into_response())
 }
 
 /// Sets the mode cookie on a page response.
@@ -528,8 +582,12 @@ async fn questions_page(_: Owner, page: Page, State(state): State<AppState>) -> 
 }
 
 fn questions_render(page: Page, state: AppState) -> PageResult {
-    let (question, answered, groups) = state.db.with(|conn| -> rusqlite::Result<_> {
-        Ok((pick(conn, None)?, answered_today(conn)?, load_groups(conn)?))
+    let (question, answered, (groups, more)) = state.db.with(|conn| -> rusqlite::Result<_> {
+        Ok((
+            pick(conn, None)?,
+            answered_today(conn)?,
+            load_groups(conn, None, paging::GROUPS_PAGE)?,
+        ))
     })?;
     render(&IndexTpl {
         page: page.at("/inspiration", "Questions"),
@@ -538,6 +596,7 @@ fn questions_render(page: Page, state: AppState) -> PageResult {
         answered,
         target: DAILY_TARGET,
         groups,
+        more,
     })
 }
 
@@ -554,30 +613,85 @@ struct ManageTpl {
     page: Page,
     mode: &'static str,
     rows: Vec<ManageRow>,
-    active: usize,
+    active: i64,
+    total: i64,
+    more: Option<String>,
 }
 
-async fn manage_page(_: Owner, page: Page, State(state): State<AppState>) -> PageResult {
-    let rows = state.db.with(|conn| -> rusqlite::Result<Vec<ManageRow>> {
-        let mut stmt = conn.prepare(
-            "SELECT id, text, builtin, retired_at IS NOT NULL FROM questions
-             ORDER BY builtin ASC, id DESC",
-        )?;
-        let rows = stmt.query_map([], |r| {
+#[derive(Template)]
+#[template(path = "questions/manage_more.html")]
+struct ManageMoreTpl {
+    rows: Vec<ManageRow>,
+    more: Option<String>,
+}
+
+/// The question list: own questions first, newest first. The seed alone is about 300,
+/// so a page holds 400 (the whole list for most installs).
+const MANAGE_PAGE: i64 = 400;
+const MANAGE_MAX: i64 = 500;
+
+fn manage_rows(
+    conn: &Connection,
+    after: Option<&Cursor>,
+    limit: i64,
+) -> rusqlite::Result<(Vec<ManageRow>, Option<String>)> {
+    let (builtin, id) = after.map_or((-1, i64::MAX), |c| (c.key(0).parse().unwrap_or(-1), c.id));
+    let mut stmt = conn.prepare_cached(
+        "SELECT id, text, builtin, retired_at IS NOT NULL FROM questions
+          WHERE builtin > ?1 OR (builtin = ?1 AND id < ?2)
+          ORDER BY builtin ASC, id DESC LIMIT ?3",
+    )?;
+    let mut rows = stmt
+        .query_map(rusqlite::params![builtin, id, limit + 1], |r| {
             Ok(ManageRow {
                 id: r.get(0)?,
                 text: r.get(1)?,
                 builtin: r.get(2)?,
                 retired: r.get(3)?,
             })
-        })?;
-        rows.collect()
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let more = paging::trim(&mut rows, limit);
+    let next = match rows.last() {
+        Some(r) if more => Some(paging::more_url(
+            "/inspiration/questions/manage/more",
+            &[],
+            &Cursor::of(&[if r.builtin { "1" } else { "0" }], r.id),
+        )),
+        _ => None,
+    };
+    Ok((rows, next))
+}
+
+async fn manage_page(_: Owner, page: Page, State(state): State<AppState>) -> PageResult {
+    let (rows, more, active, total) = state.db.with(|conn| -> rusqlite::Result<_> {
+        let (rows, more) = manage_rows(conn, None, MANAGE_PAGE)?;
+        let (active, total) = conn.query_row(
+            "SELECT count(*) FILTER (WHERE retired_at IS NULL), count(*) FROM questions",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        Ok((rows, more, active, total))
     })?;
-    let active = rows.iter().filter(|r| !r.retired).count();
     render(&ManageTpl {
         page: page.at("/inspiration", "Manage questions"),
         mode: "questions",
         rows,
         active,
+        total,
+        more,
     })
+}
+
+/// `GET /inspiration/questions/manage/more?after=…`: the next questions (HTML).
+async fn manage_more(
+    _: Owner,
+    State(state): State<AppState>,
+    Query(p): Query<PageQuery>,
+) -> ApiResult<Response> {
+    let limit = p.limit(MANAGE_PAGE, MANAGE_MAX);
+    let (rows, more) = state
+        .db
+        .with(|conn| manage_rows(conn, p.cursor().as_ref(), limit))?;
+    Ok(Html(ManageMoreTpl { rows, more }.render()?).into_response())
 }

@@ -1,0 +1,5 @@
+{% if s.pitch %}
+    <a class="sticky" href="/sketch/board" data-id="p{{ s.id }}" data-ui="sticky" data-ui-kind="shared" data-variant="pitch"><span class="st" data-ui="sticky-text" data-ui-kind="shared">{{ s.text }}</span><small data-ui="sticky-meta" data-ui-kind="shared">{{ s.label }} · {{ s.time }}</small></a>
+    {% else %}
+    <button type="button" class="sticky" data-id="{{ s.id }}" data-modal="/standup/stickies/{{ s.id }}/modal" data-ui="sticky" data-ui-kind="shared" data-variant="{{ s.variant }}"><span class="st" data-ui="sticky-text" data-ui-kind="shared">{{ s.text }}</span><small data-ui="sticky-meta" data-ui-kind="shared">{{ s.label }} · {{ s.time }}</small></button>
+    {% endif %}

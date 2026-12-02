@@ -1,0 +1,9 @@
+<details class="day" data-ui="day-group" data-ui-kind="shared">
+  <summary data-ui="day-group-summary" data-ui-kind="shared"><span data-ui="day-group-label" data-ui-kind="shared">{{ g.label }}</span><span class="meta" data-ui="day-group-count" data-ui-kind="shared">{{ g.count }}</span></summary>
+  <div data-ui="day-group-body" data-ui-kind="shared">
+  {% for t in g.entries %}
+    {% include "tape/_item.html" %}
+  {% endfor %}
+  {%- let more = g.more.clone() %}{% include "_more.html" %}
+  </div>
+</details>

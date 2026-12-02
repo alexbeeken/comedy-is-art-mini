@@ -1,0 +1,12 @@
+<div class="qa" data-id="{{ e.id }}" data-ui="log-entry" data-ui-kind="shared" data-variant="answer">
+        <span class="meta" data-ui="meta" data-ui-kind="shared">{{ e.time }}</span>
+        <p class="qq" data-ui="question-text" data-ui-kind="unique">{{ e.question }}</p>
+        <button type="button" class="ans" aria-expanded="false" data-ui="log-entry-text" data-ui-kind="shared">{{ e.text }}</button>
+        <div class="qs" data-ui="log-entry-actions" data-ui-kind="shared">
+          <span class="tag {{ e.kind }}" data-ui="tag" data-ui-kind="shared" data-variant="{{ e.kind }}">{{ e.tag }}</span>
+          {% if e.kind == "log" %}
+          <button type="button" class="btn sm" data-promote="observation" data-ui="button" data-ui-kind="shared" data-variant="small">Make it an observation</button>
+          <button type="button" class="btn sm" data-promote="idea" data-ui="button" data-ui-kind="shared" data-variant="small">Make it a sketch idea</button>
+          {% endif %}
+        </div>
+      </div>

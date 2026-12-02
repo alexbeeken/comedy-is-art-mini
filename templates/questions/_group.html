@@ -1,0 +1,9 @@
+<details class="day" data-day="{{ g.day }}" data-ui="day-group" data-ui-kind="shared">
+    <summary data-ui="day-group-summary" data-ui-kind="shared"><span data-ui="day-group-label" data-ui-kind="shared">{{ g.label }}</span><span class="meta" data-ui="day-group-count" data-ui-kind="shared">{{ g.count }} {% if g.count == 1 %}answer{% else %}answers{% endif %}</span></summary>
+    <div data-ui="day-group-body" data-ui-kind="shared">
+    {% for e in g.entries %}
+      {% include "questions/_entry.html" %}
+    {% endfor %}
+    {%- let more = g.more.clone() %}{% include "_more.html" %}
+    </div>
+  </details>

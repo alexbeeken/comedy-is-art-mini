@@ -1,8 +1,8 @@
 //! Cowriter comments: the guest commenting page, the submit API, and the owner's view.
 
 use askama::Template;
-use axum::extract::{Path, State};
-use axum::response::{IntoResponse, Redirect};
+use axum::extract::{Path, Query, State};
+use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use chrono::Local;
@@ -16,6 +16,7 @@ use crate::core::error::{ApiError, ApiResult, PageError, PageResult};
 use crate::core::fountain::{self, ElementKind, RenderOpts};
 use crate::core::limits;
 use crate::core::page::{render, Page};
+use crate::core::paging::{self, Cursor, PageQuery};
 use crate::core::time;
 use crate::features::guests::{code_snapshot, day_of, drop_orphan_snapshots};
 
@@ -28,6 +29,7 @@ pub fn router() -> Router<AppState> {
             "/sketch/scripts/{id}/comments",
             get(sketch_scripts_id_comments),
         )
+        .route("/sketch/scripts/{id}/comments/more", get(owner_more))
         .route("/g/scripts/{id}/comment", get(g_scripts_id_comment))
         .route("/api/g/comments", post(submit))
         .route("/api/scripts/{id}/comments/count", get(count))
@@ -283,7 +285,20 @@ struct OwnerTpl {
     script_id: i64,
     title: String,
     groups: Vec<SessionGroup>,
+    more: Option<String>,
 }
+
+#[derive(Template)]
+#[template(path = "comments/owner_more.html")]
+struct OwnerMoreTpl {
+    groups: Vec<SessionGroup>,
+    more: Option<String>,
+}
+
+/// Comment sessions per page (each may carry a rendered snapshot), and the most a
+/// client may ask for. A session holds at most `MAX_BATCH` comments.
+const SESSIONS_PAGE: i64 = 20;
+const SESSIONS_MAX: i64 = 50;
 
 async fn sketch_scripts_id_comments(
     _: Owner,
@@ -293,53 +308,121 @@ async fn sketch_scripts_id_comments(
 ) -> PageResult {
     let tpl = state.db.with(|conn| -> PageResult<OwnerTpl> {
         let (title, body) = script_row(conn, id)?;
+        let (groups, more) = sessions(conn, id, &body, None, SESSIONS_PAGE)?;
+        Ok(OwnerTpl {
+            page: page.at("/sketch/board", "Comments"),
+            script_id: id,
+            title,
+            groups,
+            more,
+        })
+    })?;
+    render(&tpl)
+}
+
+/// `GET /sketch/scripts/{id}/comments/more?after=…`: older comment sessions (HTML).
+async fn owner_more(
+    _: Owner,
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+    Query(p): Query<PageQuery>,
+) -> ApiResult<Response> {
+    let limit = p.limit(SESSIONS_PAGE, SESSIONS_MAX);
+    let (groups, more) = state.db.with(|conn| -> ApiResult<_> {
+        let (_, body) = script_row(conn, id)?;
+        Ok(sessions(conn, id, &body, p.cursor().as_ref(), limit)?)
+    })?;
+    Ok(Html(OwnerMoreTpl { groups, more }.render()?).into_response())
+}
+
+/// One page of a script's comment sessions, newest first (keyset on
+/// `(submitted_at, id)`), each with all its comments.
+fn sessions(
+    conn: &Connection,
+    id: i64,
+    body: &str,
+    after: Option<&Cursor>,
+    limit: i64,
+) -> rusqlite::Result<(Vec<SessionGroup>, Option<String>)> {
+    {
         let live_version: i64 =
             conn.query_row("SELECT version FROM scripts WHERE id = ?1", [id], |r| {
                 r.get(0)
             })?;
-        let text = visible_text(&body);
-        let mut st = conn.prepare(
+        let text = visible_text(body);
+        let (at, sid) = after.map_or(("~".to_string(), i64::MAX), |c| {
+            (c.key(0).to_string(), c.id)
+        });
+        let mut keys: Vec<(String, i64)> = conn
+            .prepare_cached(
+                "SELECT DISTINCT s.submitted_at, s.id
+                   FROM comment_sessions s JOIN comments c ON c.session_id = s.id
+                  WHERE c.script_id = ?1 AND (s.submitted_at, s.id) < (?2, ?3)
+                  ORDER BY s.submitted_at DESC, s.id DESC LIMIT ?4",
+            )?
+            .query_map(rusqlite::params![id, at, sid, limit + 1], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+        let more = paging::trim(&mut keys, limit);
+        let next = match keys.last() {
+            Some((at, sid)) if more => Some(paging::more_url(
+                &format!("/sketch/scripts/{id}/comments/more"),
+                &[],
+                &Cursor::of(&[at], *sid),
+            )),
+            _ => None,
+        };
+        let (Some(newest), Some(oldest)) = (keys.first(), keys.last()) else {
+            return Ok((Vec::new(), None));
+        };
+        let mut st = conn.prepare_cached(
             "SELECT s.id, s.author, s.submitted_at, c.id, c.quote, c.text, c.resolved_at IS NOT NULL,
                     c.start_offset, c.end_offset, c.snapshot_id, n.version, n.created_at, n.body
              FROM comments c JOIN comment_sessions s ON s.id = c.session_id
              LEFT JOIN script_snapshots n ON n.id = c.snapshot_id
-             WHERE c.script_id = ?1 ORDER BY s.submitted_at DESC, s.id DESC, c.id",
+             WHERE c.script_id = ?1
+               AND (s.submitted_at, s.id) <= (?2, ?3) AND (s.submitted_at, s.id) >= (?4, ?5)
+             ORDER BY s.submitted_at DESC, s.id DESC, c.id",
         )?;
-        let rows = st.query_map([id], |r| {
-            Ok((
-                r.get::<_, i64>(0)?,
-                r.get::<_, Option<String>>(1)?,
-                r.get::<_, String>(2)?,
-                CommentRow {
-                    id: r.get(3)?,
-                    quote: r.get(4)?,
-                    text: r.get(5)?,
-                    changed: false,
-                    resolved: r.get(6)?,
-                    start: r.get(7)?,
-                    end: r.get(8)?,
-                },
-                r.get::<_, Option<i64>>(9)?,
-                r.get::<_, Option<i64>>(10)?,
-                r.get::<_, Option<String>>(11)?,
-                r.get::<_, Option<String>>(12)?,
-            ))
-        })?;
+        let rows = st.query_map(
+            rusqlite::params![id, newest.0, newest.1, oldest.0, oldest.1],
+            |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, Option<String>>(1)?,
+                    r.get::<_, String>(2)?,
+                    CommentRow {
+                        id: r.get(3)?,
+                        quote: r.get(4)?,
+                        text: r.get(5)?,
+                        changed: false,
+                        resolved: r.get(6)?,
+                        start: r.get(7)?,
+                        end: r.get(8)?,
+                    },
+                    r.get::<_, Option<i64>>(9)?,
+                    r.get::<_, Option<i64>>(10)?,
+                    r.get::<_, Option<String>>(11)?,
+                    r.get::<_, Option<String>>(12)?,
+                ))
+            },
+        )?;
         let mut groups: Vec<SessionGroup> = Vec::new();
         let mut last = None;
         for row in rows {
             let (sid, author, at, mut c, snap_id, snap_version, snap_at, snap_body) = row?;
             c.changed = snap_id.is_none() && !text.contains(&c.quote);
             if last != Some(sid) {
-                let (version_note, outdated, snapshot_html) = match (snap_version, snap_at, snap_body)
-                {
-                    (Some(v), Some(at), Some(b)) => (
-                        format!("on version {v} ({})", day_of(&at)),
-                        live_version > v,
-                        fountain::render_html(&fountain::parse(&b), RenderOpts { cues: false }),
-                    ),
-                    _ => (String::new(), false, String::new()),
-                };
+                let (version_note, outdated, snapshot_html) =
+                    match (snap_version, snap_at, snap_body) {
+                        (Some(v), Some(at), Some(b)) => (
+                            format!("on version {v} ({})", day_of(&at)),
+                            live_version > v,
+                            fountain::render_html(&fountain::parse(&b), RenderOpts { cues: false }),
+                        ),
+                        _ => (String::new(), false, String::new()),
+                    };
                 last = Some(sid);
                 groups.push(SessionGroup {
                     label: format!(
@@ -358,14 +441,8 @@ async fn sketch_scripts_id_comments(
             g.count += 1;
             g.comments.push(c);
         }
-        Ok(OwnerTpl {
-            page: page.at("/sketch/board", "Comments"),
-            script_id: id,
-            title,
-            groups,
-        })
-    })?;
-    render(&tpl)
+        Ok((groups, next))
+    }
 }
 
 /// Unresolved comments on a script, for the editor's "Comments (n)" link.

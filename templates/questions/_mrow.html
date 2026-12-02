@@ -1,0 +1,8 @@
+<div class="qa mrow{% if r.retired %} retired{% endif %}" data-id="{{ r.id }}" data-ui="log-entry" data-ui-kind="shared" data-variant="question"{% if r.retired %} data-state="retired"{% endif %}>
+    <p class="qq" data-ui="question-text" data-ui-kind="unique">{{ r.text }}</p>
+    <div class="qs" data-ui="log-entry-actions" data-ui-kind="shared">
+      {% if r.builtin %}<span class="tag" data-ui="tag" data-ui-kind="shared" data-variant="builtin">Built in</span>{% else %}<span class="tag obs" data-ui="tag" data-ui-kind="shared" data-variant="yours">Yours</span>{% endif %}
+      <span class="meta" data-state-label data-ui="meta" data-ui-kind="shared">{% if r.retired %}Retired{% else %}Active{% endif %}</span>
+      <button type="button" class="btn sm" data-toggle="{% if r.retired %}restore{% else %}retire{% endif %}" data-ui="button" data-ui-kind="shared" data-variant="small">{% if r.retired %}Restore{% else %}Retire{% endif %}</button>
+    </div>
+  </div>

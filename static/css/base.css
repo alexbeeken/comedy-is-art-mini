@@ -100,6 +100,9 @@ dialog.modal::backdrop { background: var(--color-scrim); }
 .btn.primary { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-on-accent); font-weight: 700; }
 .btn:disabled { opacity: 0.4; cursor: default; }
 .btn.sm { padding: 2px 10px; font-size: 0.78rem; }
+/* CIA.more: the Show more button under a paged list (issue #85) */
+.btn.more { display: block; width: 100%; margin: 8px 0; color: var(--color-muted); }
+.btn.more[data-state~="loading"] { opacity: 0.6; cursor: progress; }
 .ctl { display: flex; flex-wrap: wrap; gap: 8px; }
 .ctl .sp { flex: 1; }
 .counter { font-size: 0.78rem; color: var(--color-muted); font-variant-numeric: tabular-nums; }

@@ -116,8 +116,13 @@
           CIA.api('POST', '/api/standup/stickies/' + s.dataset.id + '/archive').then(function () { removeSticky(s.dataset.id); }).catch(fail);
         }
       }],
-      onMove: function (id, col, beforeId) {
-        return CIA.api('POST', '/api/standup/stickies/' + id + '/move', { col: col, before_id: beforeId ? Number(beforeId) : null });
+      onMove: function (id, col, beforeId, place) {
+        return CIA.api('POST', '/api/standup/stickies/' + id + '/move', {
+          col: col,
+          before_id: beforeId ? Number(beforeId) : null,
+          after_id: place.after ? Number(place.after) : null,
+          top: place.top
+        });
       }
     });
     function open(s) { CIA.openModal('/standup/stickies/' + s.dataset.id + '/modal').catch(fail); }
@@ -245,9 +250,12 @@
     if (mover) {
       mover.addEventListener('click', function () {
         finish(function () {
-          return CIA.api('POST', '/api/standup/stickies/' + id + '/move', { col: 'tightened', before_id: null }).then(function () {
+          /* to the top of Tightened, like "Move to" (the column may be only partly loaded) */
+          return CIA.api('POST', '/api/standup/stickies/' + id + '/move', { col: 'tightened', before_id: null, top: true }).then(function () {
             var col = document.querySelector('.col[data-col="tightened"]');
-            stickies(id).forEach(function (s) { if (col && s.closest('.col')) { col.appendChild(s); } });
+            stickies(id).forEach(function (s) {
+              if (col && s.closest('.col')) { col.insertBefore(s, col.querySelector(':scope > .sticky[data-id], :scope > [data-more]')); }
+            });
             if (boardCtl) { boardCtl.refresh(); }
           });
         }).catch(fail);

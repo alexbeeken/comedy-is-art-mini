@@ -23,3 +23,5 @@
 /* A pitch on the wall is a link to the Pitches board, dressed like any other sticky. */
 a.sticky { color: var(--sticky-text); text-decoration: none; }
 a.sticky:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring-ink); outline-offset: 2px; }
+/* Show more under a capped wall spans the whole grid (issue #85). */
+.wall > .more { grid-column: 1 / -1; }

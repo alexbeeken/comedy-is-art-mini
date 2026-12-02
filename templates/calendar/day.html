@@ -8,8 +8,9 @@
     {% else %}
     <div class="sess" data-ui="session-list" data-ui-kind="shared">
       {% for s in detail.sessions %}
-      <div data-ui="session-row" data-ui-kind="shared"><span data-ui="session-time" data-ui-kind="shared">{{ s.start }} – {{ s.end }}</span><span class="f" data-ui="session-focus" data-ui-kind="shared"><i class="dot {{ s.focus }}" data-ui="focus-dot" data-ui-kind="shared" data-variant="{{ s.focus }}"></i>{{ s.label }}</span><span data-ui="session-length" data-ui-kind="shared">{{ s.minutes }} min</span></div>
+      {% include "calendar/_session.html" %}
       {% endfor %}
+      {%- let more = detail.more.clone() %}{% include "_more.html" %}
     </div>
     {% endif %}
   </div>

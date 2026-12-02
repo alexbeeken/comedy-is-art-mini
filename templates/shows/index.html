@@ -11,35 +11,8 @@
 </form>
 <p class="meta" id="show-error" role="alert" hidden data-ui="form-error" data-ui-kind="shared"></p>
 {% for s in shows %}
-<div class="show" data-show="{{ s.id }}" data-name="{{ s.name }}" data-day="{{ s.day }}" data-ui="show" data-ui-kind="unique">
-  <p class="kicker" data-ui="kicker" data-ui-kind="shared">Show{% if !s.day_text.is_empty() %} · {{ s.day_text }}{% endif %}</p>
-  <h4 data-ui="show-title" data-ui-kind="unique">{{ s.name }}</h4>
-  <div class="run" data-ui="run-sheet" data-ui-kind="unique">
-  {% for l in s.lines %}
-    <div class="line" draggable="true" data-script="{{ l.id }}" data-ui="run-sheet-row" data-ui-kind="unique"><span class="n" data-ui="run-sheet-number" data-ui-kind="unique">{{ l.n }}</span><span data-ui="run-sheet-title" data-ui-kind="unique">{{ l.title }}<small data-ui="run-sheet-stage" data-ui-kind="unique">{{ l.stage }}</small>{% if l.not_ready %}<span class="tag" data-ui="tag" data-ui-kind="shared" data-variant="not-ready">not ready</span>{% endif %}</span><span class="len" data-ui="run-sheet-length" data-ui-kind="unique">{{ l.pages }} page{% if l.pages != 1 %}s{% endif %}</span><span class="lact" data-ui="run-sheet-actions" data-ui-kind="unique"><button type="button" class="linkbtn" data-up aria-label="Move {{ l.title }} up" data-ui="link-button" data-ui-kind="shared">Up</button><button type="button" class="linkbtn" data-down aria-label="Move {{ l.title }} down" data-ui="link-button" data-ui-kind="shared">Down</button><button type="button" class="linkbtn" data-remove data-ui="link-button" data-ui-kind="shared">Remove</button></span></div>
-  {% endfor %}
-    <div class="tot" data-ui="run-sheet-row" data-ui-kind="unique" data-variant="total"><span data-ui="layout" data-ui-kind="shared"></span><span data-ui="run-sheet-title" data-ui-kind="unique">Running time, about {{ s.total }} minute{% if s.total != 1 %}s{% endif %}</span><span class="len" data-ui="run-sheet-length" data-ui-kind="unique">{{ s.total }} page{% if s.total != 1 %}s{% endif %}</span><span data-ui="layout" data-ui-kind="shared"></span></div>
-  </div>
-  <div class="srow" data-ui="layout" data-ui-kind="shared">
-    {% if !s.options.is_empty() %}
-    <select class="field" data-add-select aria-label="Add a script to {{ s.name }}" data-ui="field" data-ui-kind="shared">
-      <option value="">Add a script…</option>
-      {% for o in s.options %}<option value="{{ o.0 }}">{{ o.1 }}</option>{% endfor %}
-    </select>
-    <button type="button" class="btn sm" data-add data-ui="button" data-ui-kind="shared" data-variant="small">Add</button>
-    {% endif %}
-    <a class="btn sm" href="/sketch/shows/{{ s.id }}/tech" data-ui="button" data-ui-kind="shared" data-variant="small">Tech view</a>
-    <button type="button" class="linkbtn" data-rename data-ui="link-button" data-ui-kind="shared">Rename or change date</button>
-    <button type="button" class="linkbtn" data-delete data-ui="link-button" data-ui-kind="shared">Delete show</button>
-  </div>
-  <form class="srow rename" data-rename-form hidden data-ui="form" data-ui-kind="shared">
-    <input class="field" name="name" value="{{ s.name }}" maxlength="{{ max }}" aria-label="Show name" required data-ui="field" data-ui-kind="shared">
-    <input class="field date" name="day" type="date" value="{{ s.day }}" aria-label="Show date, optional" data-ui="field" data-ui-kind="shared" data-variant="date">
-    <button type="submit" class="btn sm primary" data-ui="button" data-ui-kind="shared" data-variant="small primary">Save</button>
-    <button type="button" class="btn sm" data-rename-cancel data-ui="button" data-ui-kind="shared" data-variant="small">Cancel</button>
-  </form>
-</div>
-{% endfor %}
+{% include "shows/_show.html" %}
+{% endfor %}{% include "_more.html" %}
 <p class="kicker" data-ui="kicker" data-ui-kind="shared">Not in a show yet: {{ unplaced }} script{% if unplaced != 1 %}s{% endif %}</p>
 </div>
 {% endblock %}

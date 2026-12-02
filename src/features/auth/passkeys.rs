@@ -420,11 +420,15 @@ fn local_day(utc: &str) -> String {
     }
 }
 
+/// Passkeys the owner may register (issue #85: the settings list is bounded).
+pub const MAX_PASSKEYS: i64 = 50;
+
 /// Every passkey, oldest first.
 pub fn list(conn: &Connection) -> rusqlite::Result<Vec<PasskeyRow>> {
-    let mut st = conn.prepare(
-        "SELECT id, label, created_at, last_used_at FROM passkeys ORDER BY created_at, id",
-    )?;
+    let mut st = conn.prepare(&format!(
+        "SELECT id, label, created_at, last_used_at FROM passkeys ORDER BY created_at, id
+         LIMIT {MAX_PASSKEYS}"
+    ))?;
     let rows = st
         .query_map([], |r| {
             Ok(PasskeyRow {
@@ -460,7 +464,9 @@ fn no_store(mut res: Response) -> Response {
 /// `POST /api/auth/passkeys/register/start` (owner): creation options.
 async fn register_start(_: Owner, State(state): State<AppState>) -> ApiResult<Response> {
     let existing: Vec<Vec<u8>> = state.db.with(|conn| -> rusqlite::Result<_> {
-        let mut st = conn.prepare("SELECT credential_id FROM passkeys ORDER BY id")?;
+        let mut st = conn.prepare(&format!(
+            "SELECT credential_id FROM passkeys ORDER BY id LIMIT {MAX_PASSKEYS}"
+        ))?;
         let ids = st
             .query_map([], |r| r.get(0))?
             .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -527,6 +533,12 @@ async fn register_finish(
         )?;
         if exists {
             return Err(ApiError::conflict("That passkey is already added."));
+        }
+        let n: i64 = conn.query_row("SELECT count(*) FROM passkeys", [], |r| r.get(0))?;
+        if n >= MAX_PASSKEYS {
+            return Err(ApiError::invalid(format!(
+                "There can be at most {MAX_PASSKEYS} passkeys. Remove one first."
+            )));
         }
         conn.execute(
             "INSERT INTO passkeys (credential_id, public_key, sign_count, label, created_at)

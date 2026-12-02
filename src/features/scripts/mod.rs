@@ -7,7 +7,7 @@
 //! and export live in `editor`.
 
 use askama::Template;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
@@ -22,6 +22,7 @@ use crate::core::error::{ApiError, ApiResult, PageResult};
 use crate::core::fountain;
 use crate::core::limits;
 use crate::core::page::{render, Page};
+use crate::core::paging::{self, Cursor, PageQuery, Place};
 use crate::core::time;
 use crate::features::guests::{drop_orphan_snapshots, snapshot_script};
 
@@ -62,6 +63,7 @@ pub fn join_note(title: &str, body: &str) -> String {
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/sketch/board", get(sketch_board))
+        .route("/sketch/board/more", get(board_more))
         .route("/sketch/pitches", get(old_board))
         .route("/sketch/scripts", get(old_board))
         .route("/sketch/notes/{id}/modal", get(note_modal))
@@ -136,7 +138,16 @@ struct Column {
     key: &'static str,
     label: &'static str,
     cards: Vec<Card>,
+    /// Every live card in the column, loaded or not.
+    total: i64,
+    /// The ones not on this page (`data-unloaded`, so `CIA.board` keeps the count true).
+    unloaded: i64,
+    more: Option<String>,
 }
+
+/// Board columns: first page size and the most a client may ask for.
+const COLUMN_PAGE: i64 = 30;
+const COLUMN_MAX: i64 = 100;
 
 const SELECT: &str = "SELECT s.id, s.col, s.title, s.body, s.first_draft_day, s.finalized_day,
         s.in_portfolio, (SELECT count(*) FROM script_days d WHERE d.script_id = s.id)
@@ -183,27 +194,71 @@ fn load_one(conn: &Connection, id: i64) -> ApiResult<Card> {
     .map_err(ApiError::from)
 }
 
+/// One page of a column (after `after`), plus the next page's URL.
+fn column_page(
+    conn: &Connection,
+    key: &str,
+    after: Option<&Cursor>,
+    limit: i64,
+) -> rusqlite::Result<(Vec<Card>, Option<String>)> {
+    let select = SELECT.replace("\n     FROM scripts s", ", s.position\n     FROM scripts s");
+    let (cards, next) = paging::board_page(conn, &select, key, after, limit, |r| {
+        Ok((r.get(8)?, r.get(0)?, card_from_row(r)?))
+    })?;
+    let more = next.map(|c| paging::more_url("/sketch/board/more", &[("col", key)], &c));
+    Ok((cards, more))
+}
+
 fn load_board(conn: &Connection) -> rusqlite::Result<Vec<Column>> {
-    let mut stmt = conn.prepare(&format!(
-        "{SELECT} WHERE s.archived_at IS NULL ORDER BY s.position, s.id"
-    ))?;
-    let all = stmt
-        .query_map([], card_from_row)?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-    let mut cols: Vec<Column> = COLS
-        .iter()
-        .map(|&key| Column {
+    let mut cols = Vec::new();
+    for key in COLS {
+        let (cards, more) = column_page(conn, key, None, COLUMN_PAGE)?;
+        let total: i64 = conn.query_row(
+            "SELECT count(*) FROM scripts WHERE col = ?1 AND archived_at IS NULL",
+            [key],
+            |r| r.get(0),
+        )?;
+        cols.push(Column {
             key,
             label: col_label(key),
-            cards: vec![],
-        })
-        .collect();
-    for c in all {
-        if let Some(col) = cols.iter_mut().find(|col| col.key == c.col) {
-            col.cards.push(c);
-        }
+            unloaded: total - cards.len() as i64,
+            total,
+            cards,
+            more,
+        });
     }
     Ok(cols)
+}
+
+#[derive(Template)]
+#[template(path = "scripts/board_more.html")]
+struct ColumnMoreTpl {
+    cards: Vec<Card>,
+    more: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct ColumnQuery {
+    col: String,
+}
+
+/// `GET /sketch/board/more?col=legs&after=…`: the next cards of one column (HTML).
+async fn board_more(
+    _: Owner,
+    State(st): State<AppState>,
+    Query(q): Query<ColumnQuery>,
+    Query(p): Query<PageQuery>,
+) -> ApiResult<Response> {
+    let Some(key) = COLS.into_iter().find(|c| *c == q.col) else {
+        return Err(ApiError::invalid(
+            "Column must be ideas, legs, drafts or ready.",
+        ));
+    };
+    let limit = p.limit(COLUMN_PAGE, COLUMN_MAX);
+    let (cards, more) = st
+        .db
+        .with(|conn| column_page(conn, key, p.cursor().as_ref(), limit))?;
+    Ok(Html(ColumnMoreTpl { cards, more }.render()?).into_response())
 }
 
 #[derive(Template)]
@@ -365,11 +420,17 @@ async fn save_note(
 
 // ------------------------------------------------------------------ moving
 
+/// Where the card lands: before `before_id`; else right after `after_id`; else at the
+/// top with `top`; else at the end (see `paging::Place`).
 #[derive(Deserialize)]
 struct MoveReq {
     col: String,
     #[serde(default)]
     before_id: Option<i64>,
+    #[serde(default)]
+    after_id: Option<i64>,
+    #[serde(default)]
+    top: bool,
 }
 
 fn col_index(col: &str) -> Option<usize> {
@@ -404,7 +465,12 @@ async fn move_card(
                 neighbours(from)
             )));
         }
-        let position = place(&tx, id, &req.col, req.before_id)?;
+        let position = place(
+            &tx,
+            id,
+            &req.col,
+            Place::from_request(req.before_id, req.after_id, req.top),
+        )?;
         let now = time::now_utc();
         match (old.as_str(), req.col.as_str()) {
             ("ideas", "legs") => {
@@ -487,23 +553,13 @@ fn neighbours(i: usize) -> String {
     v.join(" or ")
 }
 
-/// Position in `col` just before `before_id` (or at the end), leaving out the moved card.
-fn place(conn: &Connection, id: i64, col: &str, before_id: Option<i64>) -> rusqlite::Result<f64> {
-    let mut stmt = conn.prepare(
-        "SELECT id, position FROM scripts
-         WHERE col = ?1 AND archived_at IS NULL AND id != ?2 ORDER BY position, id",
-    )?;
-    let others = stmt
-        .query_map((col, id), |r| {
-            Ok((r.get::<_, i64>(0)?, r.get::<_, f64>(1)?))
-        })?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-    let before = before_id.and_then(|b| others.iter().position(|(i, _)| *i == b));
-    Ok(match before {
-        Some(0) => others[0].1 - 1.0,
-        Some(i) => (others[i - 1].1 + others[i].1) / 2.0,
-        None => others.last().map_or(1.0, |o| o.1 + 1.0),
-    })
+/// Position in `col` at `at`, leaving out the moved card. A neighbour that is not in the
+/// column (moved or archived meanwhile) puts the card at the end, as before paging.
+fn place(conn: &Connection, id: i64, col: &str, at: Place) -> rusqlite::Result<f64> {
+    match paging::board_position(conn, "scripts", col, id, at)? {
+        Some(p) => Ok(p),
+        None => Ok(paging::board_position(conn, "scripts", col, id, Place::End)?.unwrap_or(1.0)),
+    }
 }
 
 // ------------------------------------------------------------------ portfolio, archive

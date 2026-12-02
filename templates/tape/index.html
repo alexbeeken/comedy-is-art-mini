@@ -15,15 +15,8 @@
 </form>
 <section aria-label="Past tapes" data-ui="layout" data-ui-kind="shared">
 {% for g in groups %}
-<details class="day" data-ui="day-group" data-ui-kind="shared">
-  <summary data-ui="day-group-summary" data-ui-kind="shared"><span data-ui="day-group-label" data-ui-kind="shared">{{ g.label }}</span><span class="meta" data-ui="day-group-count" data-ui-kind="shared">{{ g.tapes.len() }}</span></summary>
-  <div data-ui="day-group-body" data-ui-kind="shared">
-  {% for t in g.tapes %}
-    <p class="tape-item" data-ui="tape-item" data-ui-kind="unique"><a href="/tape/{{ t.id }}" data-ui="link" data-ui-kind="shared">{{ t.title }}</a> <span class="meta" data-ui="meta" data-ui-kind="shared">{{ t.notes }} note{% if t.notes != 1 %}s{% endif %}</span></p>
-  {% endfor %}
-  </div>
-</details>
-{% endfor %}
+{% include "tape/_group.html" %}
+{% endfor %}{% include "_more.html" %}
 {% if groups.is_empty() %}<p class="meta" data-ui="empty-state" data-ui-kind="shared">No tapes yet.</p>{% endif %}
 </section>
 {% endblock %}

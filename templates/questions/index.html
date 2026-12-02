@@ -23,26 +23,8 @@
 <h2 class="sec" data-ui="section-heading" data-ui-kind="shared">Previous answers</h2>
 <div id="q-list" data-ui="layout" data-ui-kind="shared">
 {% for g in groups %}
-  <details class="day" data-day="{{ g.day }}" data-ui="day-group" data-ui-kind="shared">
-    <summary data-ui="day-group-summary" data-ui-kind="shared"><span data-ui="day-group-label" data-ui-kind="shared">{{ g.label }}</span><span class="meta" data-ui="day-group-count" data-ui-kind="shared">{{ g.count }} {% if g.count == 1 %}answer{% else %}answers{% endif %}</span></summary>
-    <div data-ui="day-group-body" data-ui-kind="shared">
-    {% for e in g.entries %}
-      <div class="qa" data-id="{{ e.id }}" data-ui="log-entry" data-ui-kind="shared" data-variant="answer">
-        <span class="meta" data-ui="meta" data-ui-kind="shared">{{ e.time }}</span>
-        <p class="qq" data-ui="question-text" data-ui-kind="unique">{{ e.question }}</p>
-        <button type="button" class="ans" aria-expanded="false" data-ui="log-entry-text" data-ui-kind="shared">{{ e.text }}</button>
-        <div class="qs" data-ui="log-entry-actions" data-ui-kind="shared">
-          <span class="tag {{ e.kind }}" data-ui="tag" data-ui-kind="shared" data-variant="{{ e.kind }}">{{ e.tag }}</span>
-          {% if e.kind == "log" %}
-          <button type="button" class="btn sm" data-promote="observation" data-ui="button" data-ui-kind="shared" data-variant="small">Make it an observation</button>
-          <button type="button" class="btn sm" data-promote="idea" data-ui="button" data-ui-kind="shared" data-variant="small">Make it a sketch idea</button>
-          {% endif %}
-        </div>
-      </div>
-    {% endfor %}
-    </div>
-  </details>
-{% endfor %}
+  {% include "questions/_group.html" %}
+{% endfor %}{% include "_more.html" %}
 </div>
 {% if groups.is_empty() %}<p class="meta" id="q-empty" data-ui="empty-state" data-ui-kind="shared">Nothing yet. Your answers will collect here.</p>{% endif %}
 <p data-ui="paragraph" data-ui-kind="shared"><a href="/inspiration/questions/manage" data-ui="link" data-ui-kind="shared">Manage the question list</a></p>

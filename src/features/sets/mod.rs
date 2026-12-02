@@ -1,7 +1,7 @@
 //! Stand-up sets: ordered tightened jokes with a running time (SPEC section 7, "later").
 
 use askama::Template;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use rusqlite::{params, Connection};
@@ -13,6 +13,7 @@ use crate::core::auth::Owner;
 use crate::core::error::{ApiError, ApiResult, PageResult};
 use crate::core::limits;
 use crate::core::page::{asset, render, Page};
+use crate::core::paging::{self, Cursor, PageQuery};
 use crate::core::theme::ActiveTheme;
 use crate::core::time;
 
@@ -26,6 +27,7 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/standup/sets", get(sets_page))
         .route("/api/sets", get(list).post(create))
+        .route("/api/sets/jokes", get(jokes))
         .route("/api/sets/{id}", put(rename).delete(remove))
         .route("/api/sets/{id}/items", post(add_item))
         .route("/api/sets/{id}/items/{sticky_id}", delete(remove_item))
@@ -87,7 +89,7 @@ fn set_name(conn: &Connection, id: i64) -> ApiResult<String> {
 fn items(conn: &Connection, set_id: i64) -> rusqlite::Result<Vec<Value>> {
     let mut st = conn.prepare(&format!(
         "SELECT s.id, s.text, s.col, s.shorthand FROM set_items i JOIN stickies s ON s.id = i.sticky_id
-         WHERE i.set_id = ?1 AND {ELIGIBLE} ORDER BY i.position, s.id"
+         WHERE i.set_id = ?1 AND {ELIGIBLE} ORDER BY i.position, s.id LIMIT {MAX_SET_ITEMS}"
     ))?;
     let rows = st.query_map([set_id], |r| {
         Ok(joke_json(
@@ -122,25 +124,52 @@ fn exists(conn: &Connection, sql: &str, p: impl rusqlite::Params) -> bool {
 
 // ------------------------------------------------------------------ API
 
-/// Every set with its jokes, every eligible joke (with the sets it is in) and the backlog.
-async fn list(_: Owner, State(state): State<AppState>) -> ApiResult<Json<Value>> {
-    state.db.with(|conn| {
-        let mut st = conn.prepare("SELECT id, name FROM sets ORDER BY created_at, id")?;
-        let rows: Vec<(i64, String)> = st
-            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
-            .collect::<Result<_, _>>()?;
-        let sets = rows
-            .iter()
-            .map(|(id, name)| set_json(conn, *id, name))
-            .collect::<Result<Vec<_>, _>>()?;
+/// Jokes per page in the picker and the backlog (issue #85), and the most a client may
+/// ask for.
+const JOKES_PAGE: i64 = 30;
+const JOKES_MAX: i64 = 100;
+/// Sets, and jokes in one set, are bounded where they are made (adding more is refused).
+const MAX_SETS: i64 = 100;
+const MAX_SET_ITEMS: i64 = 200;
 
-        let mut st = conn.prepare(&format!(
-            "SELECT s.id, s.text, s.col, s.shorthand,
-                    (SELECT group_concat(set_id) FROM set_items WHERE sticky_id = s.id)
-             FROM stickies s WHERE {ELIGIBLE} ORDER BY s.position, s.id"
-        ))?;
-        let jokes: Vec<Value> = st
-            .query_map([], |r| {
+/// Which eligible jokes a page lists.
+struct JokeFilter<'a> {
+    /// Text search (empty: all).
+    q: &'a str,
+    /// Leave out the jokes already in this set (the set's "add a joke" picker).
+    not_in: Option<i64>,
+    /// Only jokes in no set (the backlog).
+    backlog: bool,
+}
+
+/// One page of eligible jokes in board order (keyset on `(position, id)`), each with the
+/// sets it is in, plus the next page's API path and the true total.
+fn jokes_page(
+    conn: &Connection,
+    f: &JokeFilter,
+    after: Option<&Cursor>,
+    limit: i64,
+) -> rusqlite::Result<(Vec<Value>, Option<String>, i64)> {
+    let pat = like(f.q);
+    let filter = format!(
+        "{ELIGIBLE} AND s.text LIKE ?1 ESCAPE '\\'
+           AND (?2 IS NULL OR NOT EXISTS (SELECT 1 FROM set_items i WHERE i.set_id = ?2 AND i.sticky_id = s.id))
+           AND (?3 = 0 OR NOT EXISTS (SELECT 1 FROM set_items i WHERE i.sticky_id = s.id))"
+    );
+    let (pos, id) = after
+        .and_then(|c| c.key_f64(0).map(|p| (p, c.id)))
+        .unwrap_or((f64::NEG_INFINITY, i64::MIN));
+    let mut st = conn.prepare_cached(&format!(
+        "SELECT s.id, s.text, s.col, s.shorthand,
+                (SELECT group_concat(set_id) FROM set_items WHERE sticky_id = s.id), s.position
+         FROM stickies s WHERE {filter}
+           AND (s.position > ?4 OR (s.position = ?4 AND s.id > ?5))
+         ORDER BY s.position, s.id LIMIT ?6"
+    ))?;
+    let mut rows: Vec<(f64, i64, Value)> = st
+        .query_map(
+            rusqlite::params![pat, f.not_in, f.backlog, pos, id, limit + 1],
+            |r| {
                 let mut j = joke_json(
                     r.get(0)?,
                     &r.get::<_, String>(1)?,
@@ -154,17 +183,110 @@ async fn list(_: Owner, State(state): State<AppState>) -> ApiResult<Json<Value>>
                     .filter_map(|s| s.parse().ok())
                     .collect();
                 j["sets"] = json!(ids);
-                Ok(j)
-            })?
+                Ok((r.get(5)?, r.get(0)?, j))
+            },
+        )?
+        .collect::<Result<_, _>>()?;
+    let more = paging::trim(&mut rows, limit);
+    let next = match rows.last() {
+        Some((p, i, _)) if more => {
+            let set = f.not_in.map(|s| s.to_string()).unwrap_or_default();
+            let mut params = vec![("q", f.q)];
+            if f.backlog {
+                params.push(("backlog", "1"));
+            }
+            if !set.is_empty() {
+                params.push(("set", &set));
+            }
+            Some(paging::more_url(
+                "/api/sets/jokes",
+                &params,
+                &Cursor::of(&[&paging::real(*p)], *i),
+            ))
+        }
+        _ => None,
+    };
+    let total: i64 = conn
+        .prepare_cached(&format!("SELECT count(*) FROM stickies s WHERE {filter}"))?
+        .query_row(rusqlite::params![pat, f.not_in, f.backlog], |r| r.get(0))?;
+    Ok((rows.into_iter().map(|(_, _, j)| j).collect(), next, total))
+}
+
+fn like(q: &str) -> String {
+    let mut s = String::from("%");
+    for c in q.trim().chars() {
+        if matches!(c, '%' | '_' | '\\') {
+            s.push('\\');
+        }
+        s.push(c);
+    }
+    s.push('%');
+    s
+}
+
+/// Every set with its jokes, the first page of eligible jokes (with the sets each is in)
+/// and the first page of the backlog, each with `*_next` (more to load) and `*_total`.
+async fn list(_: Owner, State(state): State<AppState>) -> ApiResult<Json<Value>> {
+    state.db.with(|conn| {
+        let mut st = conn.prepare(&format!(
+            "SELECT id, name FROM sets ORDER BY created_at, id LIMIT {MAX_SETS}"
+        ))?;
+        let rows: Vec<(i64, String)> = st
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
             .collect::<Result<_, _>>()?;
-        let backlog: Vec<&Value> = jokes
+        let sets = rows
             .iter()
-            .filter(|j| j["sets"].as_array().is_some_and(|a| a.is_empty()))
-            .collect();
-        Ok(Json(
-            json!({ "sets": sets, "jokes": jokes, "backlog": backlog }),
-        ))
+            .map(|(id, name)| set_json(conn, *id, name))
+            .collect::<Result<Vec<_>, _>>()?;
+        let all = JokeFilter {
+            q: "",
+            not_in: None,
+            backlog: false,
+        };
+        let (jokes, jokes_next, jokes_total) = jokes_page(conn, &all, None, JOKES_PAGE)?;
+        let free = JokeFilter {
+            backlog: true,
+            ..all
+        };
+        let (backlog, backlog_next, backlog_total) = jokes_page(conn, &free, None, JOKES_PAGE)?;
+        Ok(Json(json!({
+            "sets": sets,
+            "jokes": jokes, "jokes_next": jokes_next, "jokes_total": jokes_total,
+            "backlog": backlog, "backlog_next": backlog_next, "backlog_total": backlog_total,
+        })))
     })
+}
+
+#[derive(Deserialize)]
+struct JokesQuery {
+    #[serde(default)]
+    q: String,
+    set: Option<i64>,
+    #[serde(default)]
+    backlog: Option<String>,
+}
+
+/// `GET /api/sets/jokes?q=…&set=…&backlog=1&after=…&limit=…`: a page of eligible jokes
+/// (`set` leaves out the ones already in that set; `backlog=1` keeps only jokes in no
+/// set): `{ items, next, total }`.
+async fn jokes(
+    _: Owner,
+    State(state): State<AppState>,
+    Query(q): Query<JokesQuery>,
+    Query(p): Query<PageQuery>,
+) -> ApiResult<Json<Value>> {
+    let f = JokeFilter {
+        q: &q.q,
+        not_in: q.set,
+        backlog: q.backlog.as_deref() == Some("1"),
+    };
+    let limit = p.limit(JOKES_PAGE, JOKES_MAX);
+    let (items, next, total) = state
+        .db
+        .with(|conn| jokes_page(conn, &f, p.cursor().as_ref(), limit))?;
+    Ok(Json(
+        json!({ "items": items, "next": next, "total": total }),
+    ))
 }
 
 #[derive(Deserialize)]
@@ -179,6 +301,12 @@ async fn create(
 ) -> ApiResult<Json<Value>> {
     let name = name_of(&b.name)?;
     state.db.with(|conn| {
+        let n: i64 = conn.query_row("SELECT count(*) FROM sets", [], |r| r.get(0))?;
+        if n >= MAX_SETS {
+            return Err(ApiError::invalid(format!(
+                "There can be at most {MAX_SETS} sets. Delete one first."
+            )));
+        }
         conn.execute(
             "INSERT INTO sets (name, created_at) VALUES (?1, ?2)",
             params![name, time::now_utc()],
@@ -241,6 +369,16 @@ async fn add_item(
             params![id, b.sticky_id],
         ) {
             return Err(ApiError::conflict("That joke is already in the set."));
+        }
+        let n: i64 = conn.query_row(
+            "SELECT count(*) FROM set_items WHERE set_id = ?1",
+            [id],
+            |r| r.get(0),
+        )?;
+        if n >= MAX_SET_ITEMS {
+            return Err(ApiError::invalid(format!(
+                "A set can hold at most {MAX_SET_ITEMS} jokes."
+            )));
         }
         conn.execute(
             "INSERT INTO set_items (set_id, sticky_id, position)
