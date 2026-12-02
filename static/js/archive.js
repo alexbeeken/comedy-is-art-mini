@@ -56,7 +56,7 @@
         a.setAttribute('aria-expanded', 'false');
         var ra = ui(el('div', 'ra'), 'log-entry-actions', 'shared');
         ra.append.apply(ra, actions());
-        row.append(a, ui(el('span', 'meta', e.place + (e.kind === 'script' ? ' (script)' : '')), 'meta', 'shared'), ra);
+        row.append(a, ui(el('span', 'meta', e.place), 'meta', 'shared'), ra);
         body.append(row);
       });
       d.append(s, body);

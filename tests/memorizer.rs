@@ -76,7 +76,7 @@ async fn owner_page_final_and_nonfinal() {
         .get(&format!("/sketch/scripts/{draft}/memorize"))
         .await;
     assert_eq!(r.status, 200);
-    assert!(r.body.contains("Only finalized scripts"));
+    assert!(r.body.contains("Only Ready scripts"));
     assert_eq!(app.owner().get(&lines_url(draft)).await.status, 409);
     assert_eq!(
         app.owner()

@@ -200,16 +200,19 @@ async fn ideas_page(
                 },
             ));
         }
+        // Sketch cards pitched that day, whatever column they are in now.
         let mut st = conn.prepare(
-            "SELECT id, text, created_at FROM pitches WHERE day = ?1 AND archived_at IS NULL",
+            "SELECT id, CASE WHEN col = 'ideas' THEN body ELSE title END, created_at
+             FROM scripts WHERE pitch_day = ?1 AND archived_at IS NULL",
         )?;
         let pitches = st.query_map([&day], |r| {
             let created: String = r.get(2)?;
+            let text: String = r.get(1)?;
             Ok((
                 created.clone(),
                 WallItem {
                     id: r.get(0)?,
-                    text: r.get(1)?,
+                    text: crate::features::scripts::note_title(&text).to_string(),
                     label: "Pitch",
                     variant: "pitch",
                     time: clock(&created),
@@ -225,7 +228,8 @@ async fn ideas_page(
         let mut st = conn.prepare(
             "SELECT day, count(*) FROM (
                  SELECT day FROM stickies WHERE archived_at IS NULL
-                 UNION ALL SELECT day FROM pitches WHERE archived_at IS NULL
+                 UNION ALL SELECT pitch_day FROM scripts
+                     WHERE pitch_day IS NOT NULL AND archived_at IS NULL
              ) WHERE day <> ?1 GROUP BY day ORDER BY day DESC LIMIT 90",
         )?;
         let earlier: Vec<(String, String, i64)> = st

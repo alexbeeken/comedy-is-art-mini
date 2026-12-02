@@ -35,7 +35,7 @@ async fn without_a_base_responses_are_unchanged() {
 
     assert_eq!(anon.get("/").await.location(), Some("/signin"));
     let res = owner.get("/mode/sketch").await;
-    assert_eq!(res.location(), Some("/sketch/pitches"));
+    assert_eq!(res.location(), Some("/sketch/board"));
     assert_eq!(
         res.header("set-cookie"),
         Some("cia_mode=sketch; Path=/; Max-Age=157680000; SameSite=Lax")

@@ -104,7 +104,7 @@ async fn empty_portfolio_renders_message() {
     let app = TestApp::new();
     let r = app.owner().get("/sketch/portfolio").await;
     assert_eq!(r.status, 200);
-    assert!(r.body.contains("No finalized scripts in the portfolio yet"));
+    assert!(r.body.contains("No Ready scripts in the portfolio yet"));
 }
 
 #[tokio::test]

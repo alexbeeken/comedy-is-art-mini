@@ -391,7 +391,7 @@ async fn mode_follows_the_last_mode_page_visited() {
     // Same mode again: no new cookie. Another mode: switches.
     let res = get_with_cookies(&owner, "/improv/warmups", "cia_mode=improv").await;
     assert!(res.header("set-cookie").is_none());
-    let res = get_with_cookies(&owner, "/sketch/pitches", "cia_mode=improv").await;
+    let res = get_with_cookies(&owner, "/sketch/board", "cia_mode=improv").await;
     assert!(res
         .header("set-cookie")
         .is_some_and(|c| c.starts_with("cia_mode=sketch;")));
@@ -411,7 +411,7 @@ async fn mode_follows_the_last_mode_page_visited() {
         .all(|c| !c.to_str().unwrap().starts_with("cia_mode")));
     // Old bookmarks of the mode picker still work.
     let res = owner.get("/mode/sketch").await;
-    assert!(res.redirects_to("/sketch/pitches"));
+    assert!(res.redirects_to("/sketch/board"));
     assert!(res
         .header("set-cookie")
         .unwrap()

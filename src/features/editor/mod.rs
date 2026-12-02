@@ -22,6 +22,7 @@ use crate::core::limits;
 use crate::core::page::{asset, render};
 use crate::core::theme::ActiveTheme;
 use crate::core::time;
+use crate::features::scripts::col_label;
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -38,7 +39,8 @@ struct Script {
     id: i64,
     title: String,
     body: String,
-    stage: String,
+    /// Board column: legs, drafts or ready (notes never load here).
+    col: String,
     version: i64,
     days: i64,
     comments: i64,
@@ -46,7 +48,7 @@ struct Script {
 
 impl Script {
     fn stage_label(&self) -> &'static str {
-        stage_label(&self.stage)
+        col_label(&self.col)
     }
 
     fn pages(&self) -> usize {
@@ -54,15 +56,7 @@ impl Script {
     }
 
     fn meta(&self) -> String {
-        meta(&self.stage, self.days, self.pages())
-    }
-}
-
-fn stage_label(stage: &str) -> &'static str {
-    match stage {
-        "middle" => "Middle draft",
-        "final" => "Finalized",
-        _ => "First draft",
+        meta(&self.col, self.days, self.pages())
     }
 }
 
@@ -74,29 +68,29 @@ fn plural(n: usize, word: &str) -> String {
     }
 }
 
-/// "Middle draft · day 6 · 3 pages".
-fn meta(stage: &str, days: i64, pages: usize) -> String {
+/// "Drafts hell · edited on 6 days · 3 pages".
+fn meta(col: &str, days: i64, pages: usize) -> String {
     format!(
-        "{} · day {} · {}",
-        stage_label(stage),
-        days,
+        "{} · edited on {} · {}",
+        col_label(col),
+        plural(days as usize, "day"),
         plural(pages, "page")
     )
 }
 
 fn load(conn: &rusqlite::Connection, id: i64) -> rusqlite::Result<Script> {
     conn.query_row(
-        "SELECT s.id, s.title, s.body, s.stage, s.version,
+        "SELECT s.id, s.title, s.body, s.col, s.version,
            (SELECT count(*) FROM script_days d WHERE d.script_id = s.id),
            (SELECT count(*) FROM comments c WHERE c.script_id = s.id AND c.resolved_at IS NULL)
-         FROM scripts s WHERE s.id = ?1 AND s.archived_at IS NULL",
+         FROM scripts s WHERE s.id = ?1 AND s.archived_at IS NULL AND s.col <> 'ideas'",
         [id],
         |r| {
             Ok(Script {
                 id: r.get(0)?,
                 title: r.get(1)?,
                 body: r.get(2)?,
-                stage: r.get(3)?,
+                col: r.get(3)?,
                 version: r.get(4)?,
                 days: r.get(5)?,
                 comments: r.get(6)?,
@@ -169,8 +163,8 @@ async fn save(
     let pages = fountain::page_count(&elements);
     let (version, days) = st.db.with(|conn| -> ApiResult<(i64, i64)> {
         let tx = conn.transaction()?;
-        let (version, stage): (i64, String) = tx.query_row(
-            "SELECT version, stage FROM scripts WHERE id = ?1 AND archived_at IS NULL",
+        let (version, old_body): (i64, String) = tx.query_row(
+            "SELECT version, body FROM scripts WHERE id = ?1 AND archived_at IS NULL AND col <> 'ideas'",
             [id],
             |r| Ok((r.get(0)?, r.get(1)?)),
         )?;
@@ -183,7 +177,8 @@ async fn save(
              WHERE id = ?4",
             (&req.body, &title, time::now_utc(), id),
         )?;
-        if stage != "final" {
+        // The badge counts distinct local days on which the script text changed.
+        if old_body != req.body {
             tx.execute(
                 "INSERT OR IGNORE INTO script_days (script_id, day) VALUES (?1, ?2)",
                 (id, time::today()),
@@ -338,7 +333,10 @@ mod tests {
 
     #[test]
     fn meta_line() {
-        assert_eq!(meta("middle", 6, 3), "Middle draft · day 6 · 3 pages");
-        assert_eq!(meta("first", 1, 1), "First draft · day 1 · 1 page");
+        assert_eq!(
+            meta("drafts", 6, 3),
+            "Drafts hell · edited on 6 days · 3 pages"
+        );
+        assert_eq!(meta("legs", 1, 1), "Legs · edited on 1 day · 1 page");
     }
 }

@@ -269,7 +269,7 @@ async fn ideas_wall_takes_all_three_types() {
     let p = c
         .api(
             Method::POST,
-            "/api/pitches",
+            "/api/sketch/notes",
             Some(json!({"text": "wall pitch"})),
         )
         .await;
@@ -279,20 +279,20 @@ async fn ideas_wall_takes_all_three_types() {
     let gone = c
         .api(
             Method::POST,
-            "/api/pitches",
+            "/api/sketch/notes",
             Some(json!({"text": "gone pitch"})),
         )
         .await
         .json()["id"]
         .as_i64()
         .unwrap();
-    c.api(Method::POST, &format!("/api/pitches/{gone}/archive"), None)
+    c.api(Method::POST, &format!("/api/scripts/{gone}/archive"), None)
         .await;
     // an older pitch shows up under Earlier walls
     app.db().with(|c| {
         c.execute(
-            "INSERT INTO pitches (text, col, day, created_at, updated_at)
-             VALUES ('old pitch', 'ideas', '2020-01-02', '2020-01-02T10:00:00Z', '2020-01-02T10:00:00Z')",
+            "INSERT INTO scripts (title, body, stage, is_note, first_draft_day, pitch_day, created_at, updated_at)
+             VALUES ('', 'old pitch', 'first', 1, '2020-01-02', '2020-01-02', '2020-01-02T10:00:00Z', '2020-01-02T10:00:00Z')",
             [],
         )
         .unwrap()
@@ -310,14 +310,23 @@ async fn ideas_wall_takes_all_three_types() {
     assert!(body.contains("day=2020-01-02"));
     let old = c.get("/ideas?day=2020-01-02").await.body;
     assert!(old.contains("old pitch") && old.contains(">1</span> of 100"));
-    // the pitch is on the Pitches board, in Ideas
-    let board = c.get("/sketch/pitches").await.body;
+    // the pitch is a note on the sketch board, in Ideas, and its sticky links there
+    assert!(body.contains("href=\"/sketch/board\""));
+    let board = c.get("/sketch/board").await.body;
     assert!(board.contains("wall pitch"));
     let col: String = app.db().with(|c| {
-        c.query_row("SELECT col FROM pitches WHERE id = ?1", [pid], |r| r.get(0))
+        c.query_row("SELECT col FROM scripts WHERE id = ?1", [pid], |r| r.get(0))
             .unwrap()
     });
     assert_eq!(col, "ideas");
+    // still on its day's wall once it has moved on to Legs, under its title
+    c.api(
+        Method::POST,
+        &format!("/api/scripts/{pid}/move"),
+        Some(json!({"col": "legs"})),
+    )
+    .await;
+    assert!(c.get("/ideas").await.body.contains("wall pitch"));
     // and the stand-up stickies are on the stand-up board
     let sb = c.get("/standup/board").await.body;
     assert!(sb.contains("wall obs") && sb.contains("wall joke") && !sb.contains("wall pitch"));

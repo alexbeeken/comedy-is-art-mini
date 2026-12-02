@@ -185,7 +185,7 @@ async fn page_totals_and_unplaced() {
     let html = r.body;
     assert!(html.contains("Running time, about 1 minute"), "{html}");
     assert!(html.contains("1 page"));
-    assert!(html.contains("Finalized"));
+    assert!(html.contains(">Ready<"));
     assert!(html.contains("Not in a show yet: 2 scripts"));
     assert!(html.contains("/sketch/shows/"));
 }

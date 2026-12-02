@@ -1,4 +1,5 @@
-//! Archived stickies, pitches and scripts: dated lists, search, restore, delete forever.
+//! Archived stickies and sketch cards (ideas and scripts): dated lists, search, restore,
+//! delete forever. A card returns to the column it was archived from.
 
 use askama::Template;
 use axum::extract::{Path, Query, State};
@@ -14,6 +15,7 @@ use crate::core::auth::Owner;
 use crate::core::error::{ApiError, ApiResult, PageResult};
 use crate::core::page::{render, Page};
 use crate::core::time;
+use crate::features::scripts::{col_label as card_col_label, note_title};
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -27,10 +29,10 @@ pub fn router() -> Router<AppState> {
 #[derive(Serialize, Clone, Debug)]
 pub struct Entry {
     pub id: i64,
-    /// "sticky", "pitch" or "script".
+    /// "sticky" or "script" (a sketch card: an idea or a script).
     pub kind: &'static str,
     pub text: String,
-    /// Where it returns to, e.g. "Jokes" or "First draft".
+    /// Where it returns to, e.g. "Jokes" or "Drafts hell".
     pub place: String,
     pub archived_at: String,
     /// Local day it was archived (YYYY-MM-DD).
@@ -61,18 +63,6 @@ fn col_label(col: &str) -> &'static str {
         "joke" => "Jokes",
         "tightened" => "Tightened",
         "done" => "Done",
-        "ideas" => "Ideas",
-        "legs" => "Has legs",
-        "ready" => "Ready",
-        _ => "",
-    }
-}
-
-fn stage_label(stage: &str) -> &'static str {
-    match stage {
-        "first" => "First draft",
-        "middle" => "Middle draft",
-        "final" => "Final draft",
         _ => "",
     }
 }
@@ -101,26 +91,19 @@ fn entries(conn: &Connection, sketch: bool, q: &str) -> rusqlite::Result<Vec<Ent
         }
     };
     if sketch {
-        add(
-            "pitch",
-            fetch(
-                conn,
-                "SELECT id, text, col, archived_at FROM pitches
-                 WHERE archived_at IS NOT NULL AND text LIKE ?1 ESCAPE '\\'",
-                &pat,
-            )?,
-            col_label,
-        );
-        add(
-            "script",
-            fetch(
-                conn,
-                "SELECT id, title, stage, archived_at FROM scripts
-                 WHERE archived_at IS NOT NULL AND title LIKE ?1 ESCAPE '\\'",
-                &pat,
-            )?,
-            stage_label,
-        );
+        // An idea (note) shows its first line and is searched by its whole text.
+        let rows = fetch(
+            conn,
+            "SELECT id, CASE WHEN col = 'ideas' THEN body ELSE title END, col, archived_at
+             FROM scripts
+             WHERE archived_at IS NOT NULL
+               AND (CASE WHEN col = 'ideas' THEN body ELSE title END) LIKE ?1 ESCAPE '\\'",
+            &pat,
+        )?
+        .into_iter()
+        .map(|(id, text, col, at)| (id, note_title(&text).to_string(), col, at))
+        .collect();
+        add("script", rows, card_col_label);
     } else {
         add(
             "sticky",
@@ -190,12 +173,12 @@ fn archive_page(page: Page, state: &AppState, sketch: bool) -> PageResult {
     render(&IndexTpl {
         page: page.at(route, "Archive"),
         heading: if sketch {
-            "Archived pitches and scripts"
+            "Archived ideas and scripts"
         } else {
             "Archived stickies"
         },
         noun: if sketch {
-            "pitches and scripts"
+            "ideas and scripts"
         } else {
             "stickies"
         },
@@ -216,7 +199,7 @@ async fn sketch_archive(_: Owner, page: Page, State(state): State<AppState>) -> 
 
 #[derive(Deserialize)]
 struct ListQuery {
-    /// "standup" (stickies, default) or "sketch" (pitches and scripts).
+    /// "standup" (stickies, default) or "sketch" (ideas and scripts).
     #[serde(default)]
     kind: String,
     #[serde(default)]
@@ -244,7 +227,6 @@ async fn list(
 fn table(kind: &str) -> Result<&'static str, ApiError> {
     match kind {
         "sticky" => Ok("stickies"),
-        "pitch" => Ok("pitches"),
         "script" => Ok("scripts"),
         _ => Err(ApiError::not_found()),
     }

@@ -77,7 +77,7 @@ fn future(days: i64) -> String {
     time::fmt_utc(chrono::Utc::now() + chrono::Duration::days(days))
 }
 
-const OWNER_ROUTES: [&str; 4] = ["/", "/settings", "/sketch/scripts", "/calendar"];
+const OWNER_ROUTES: [&str; 4] = ["/", "/settings", "/sketch/board", "/calendar"];
 
 // ------------------------------------------------------------------ first run
 

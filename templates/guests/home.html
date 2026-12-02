@@ -8,7 +8,7 @@
 <p data-ui="paragraph" data-ui-kind="shared"><a class="btn" href="/g/shows/{{ sid }}/tech" data-ui="button" data-ui-kind="shared">Tech view</a></p>
 {% endif %}
 {% if scripts.is_empty() %}
-<p class="meta" data-ui="empty-state" data-ui-kind="shared">Nothing to open right now.{% if kind != "cowriter" %} Scripts appear here once they are finalized.{% endif %}</p>
+<p class="meta" data-ui="empty-state" data-ui-kind="shared">Nothing to open right now.{% if kind != "cowriter" %} Scripts appear here once they are Ready.{% endif %}</p>
 {% else %}
 <div class="codes" data-ui="record-list" data-ui-kind="shared">
 {% for s in scripts %}
@@ -16,6 +16,13 @@
     {% if kind == "cowriter" %}<a class="btn sm" href="/g/scripts/{{ s.id }}/comment" data-ui="button" data-ui-kind="shared" data-variant="small">Comment</a>{% endif %}
     {% if kind == "cast" %}<a class="btn sm" href="/g/scripts/{{ s.id }}/memorize" data-ui="button" data-ui-kind="shared" data-variant="small">Memorize</a>{% endif %}
   </span></div>
+{% endfor %}
+</div>
+{% endif %}
+{% if !unavailable.is_empty() %}
+<div class="codes" data-ui="record-list" data-ui-kind="shared" data-variant="unavailable">
+{% for t in unavailable %}
+  <div data-ui="record-row" data-ui-kind="shared" data-state="unavailable"><span data-ui="record-title" data-ui-kind="shared">{{ t }}</span><small data-ui="record-detail" data-ui-kind="shared">Unavailable for now</small></div>
 {% endfor %}
 </div>
 {% endif %}

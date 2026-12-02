@@ -8,10 +8,11 @@ pub const ANSWER: usize = 1000;
 pub const OBSERVATION: usize = 1000;
 pub const IDEA: usize = 1000;
 pub const JOKE: usize = 1000;
-pub const PITCH: usize = 255;
 pub const CUE: usize = 255;
 pub const COMMENT: usize = 1000;
 pub const SCRIPT: usize = 100_000;
+/// A sketch note (a card in the board's Ideas column): the same limit as a script.
+pub const NOTE: usize = 100_000;
 
 pub const TITLE: usize = 255;
 pub const NAME: usize = 255;

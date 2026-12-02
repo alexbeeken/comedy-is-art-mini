@@ -13,7 +13,7 @@
     {% for e in g.entries %}
       <div class="ar" data-row data-id="{{ e.id }}" data-kind="{{ e.kind }}" data-ui="log-entry" data-ui-kind="shared" data-variant="archive">
         <button type="button" class="ans" data-reveal aria-expanded="false" data-ui="log-entry-text" data-ui-kind="shared">{{ e.text }}</button>
-        <span class="meta" data-ui="meta" data-ui-kind="shared">{{ e.place }}{% if e.kind == "script" %} (script){% endif %}</span>
+        <span class="meta" data-ui="meta" data-ui-kind="shared">{{ e.place }}</span>
         <div class="ra" data-ui="log-entry-actions" data-ui-kind="shared">
           <button type="button" class="btn sm" data-restore data-ui="button" data-ui-kind="shared" data-variant="small">Restore</button>
           <button type="button" class="btn sm" data-delete data-ui="button" data-ui-kind="shared" data-variant="small">Delete forever</button>

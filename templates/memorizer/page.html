@@ -5,7 +5,7 @@
 {% block content %}
 {% if !ready %}
 <h1 class="dt" data-ui="page-header" data-ui-kind="region">{{ title }}</h1>
-<p data-ui="paragraph" data-ui-kind="shared">Only finalized scripts can be memorized. Move this one to Finalized first.</p>
+<p data-ui="paragraph" data-ui-kind="shared">Only Ready scripts can be memorized. Move this one to Ready first.</p>
 {% else %}
 <div id="mem-root" data-lines="{{ lines_url }}" data-progress="{{ progress_url }}" data-store="{{ store_key }}" data-part="{{ part }}" data-ui="layout" data-ui-kind="shared">
   <div class="ctl" data-ui="layout" data-ui-kind="shared">

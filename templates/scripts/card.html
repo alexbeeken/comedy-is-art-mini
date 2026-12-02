@@ -1,12 +1,17 @@
-<div class="sticky" data-id="{{ c.id }}" data-stage="{{ c.stage }}" tabindex="0" role="button" aria-label="Open {{ c.title }}" data-ui="sticky" data-ui-kind="shared" data-variant="script" data-state="{{ c.stage }}">
-  <span class="badge" data-ui="badge" data-ui-kind="shared">{{ c.badge() }}</span>
+{% if c.is_note() %}<div class="sticky" data-id="{{ c.id }}" data-col="{{ c.col }}" tabindex="0" role="button" aria-label="Open idea: {{ c.title }}" data-ui="sticky" data-ui-kind="shared" data-variant="pitch" data-state="{{ c.col }}">
+  <span class="s-title" data-ui="sticky-text" data-ui-kind="shared">{{ c.title }}</span>
+  {% if !c.excerpt.is_empty() %}<span class="s-excerpt" data-ui="sticky-excerpt" data-ui-kind="shared">{{ c.excerpt }}</span>{% endif %}
+  <small data-ui="sticky-meta" data-ui-kind="shared">{{ c.date_label }}</small>
+  <div class="s-actions" data-ui="sticky-actions" data-ui-kind="shared"><button type="button" class="btn" data-archive data-ui="button" data-ui-kind="shared">Archive</button></div>
+</div>{% else %}<div class="sticky" data-id="{{ c.id }}" data-col="{{ c.col }}" tabindex="0" role="button" aria-label="Open script: {{ c.title }}" data-ui="sticky" data-ui-kind="shared" data-variant="script" data-state="{{ c.col }}">
+  <span class="badge" title="{{ c.badge_title() }}" data-ui="badge" data-ui-kind="shared">{{ c.badge() }}</span>
   <span class="s-title" data-ui="sticky-text" data-ui-kind="shared">{{ c.title }}</span>
   <small data-ui="sticky-meta" data-ui-kind="shared">{{ c.date_label }} · {{ c.pages_label() }}</small>
-  {% if c.is_final() %}
+  {% if c.is_ready() %}
   <div class="s-actions" data-ui="sticky-actions" data-ui-kind="shared">
     <a class="btn" href="/sketch/scripts/{{ c.id }}/memorize" data-ui="button" data-ui-kind="shared">Memorize</a>
     <label class="s-port" data-ui="checkbox-label" data-ui-kind="shared"><input type="checkbox" data-portfolio{% if c.in_portfolio %} checked{% endif %} data-ui="checkbox" data-ui-kind="shared"> In portfolio</label>
   </div>
   {% endif %}
   <div class="s-actions" data-ui="sticky-actions" data-ui-kind="shared"><button type="button" class="btn" data-archive data-ui="button" data-ui-kind="shared">Archive</button></div>
-</div>
+</div>{% endif %}

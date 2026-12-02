@@ -32,17 +32,24 @@ struct Script {
 }
 
 /// Loads the script if `who` may use the memorizer on it. Owners may open any live script
-/// (the caller checks `is_final`); guests must be cast with access to a finalized script.
+/// (the caller checks `is_final`, i.e. Ready); guests must be cast with access to the script,
+/// and learn its last Ready text (`access::ready_text`).
 fn load(conn: &Connection, who: &Viewer, id: i64) -> ApiResult<Script> {
     if let Viewer::Guest(g) = who {
         if g.kind != GuestKind::Cast || !access::can_read_script(conn, who, id)? {
             return Err(ApiError::forbidden());
         }
+        let t = access::ready_text(conn, id)?.ok_or_else(ApiError::not_found)?;
+        return Ok(Script {
+            title: t.title,
+            body: t.body,
+            is_final: true,
+        });
     }
     let s = conn
         .query_row(
-            "SELECT title, body, stage = 'final' FROM scripts
-             WHERE id = ?1 AND archived_at IS NULL",
+            "SELECT title, body, col = 'ready' FROM scripts
+             WHERE id = ?1 AND archived_at IS NULL AND col <> 'ideas'",
             [id],
             |r| {
                 Ok(Script {
@@ -61,9 +68,7 @@ fn require_final(s: &Script) -> ApiResult<()> {
     if s.is_final {
         Ok(())
     } else {
-        Err(ApiError::conflict(
-            "Only finalized scripts can be memorized.",
-        ))
+        Err(ApiError::conflict("Only Ready scripts can be memorized."))
     }
 }
 
@@ -133,7 +138,7 @@ fn build(page: Page, state: &AppState, who: Viewer, id: i64) -> PageResult {
             String::new()
         },
         store_key: format!("cia:memorizer:{id}"),
-        exit_href: if owner { "/sketch/scripts" } else { "/g" },
+        exit_href: if owner { "/sketch/board" } else { "/g" },
     })
 }
 

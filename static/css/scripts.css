@@ -1,12 +1,19 @@
-.s-new { display: flex; gap: 8px; margin: 0 0 18px; max-width: 520px; }
-.s-new .field { flex: 1; min-width: 0; }
-.sk .sticky[data-id] { padding-top: 14px; }
+/* The sketch board (Ideas, Legs, Drafts hell, Ready) and its note modal. */
+#note-add { margin: 12px 0; }
+.sk .sticky[data-variant~="script"] { padding-top: 14px; }
 .sk .s-title { overflow-wrap: anywhere; }
+.sk .s-excerpt { font-size: 0.78rem; color: var(--color-sticky-meta); overflow-wrap: anywhere; }
 .s-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 0.75rem; }
 .s-actions .btn { font-size: 0.72rem; padding: 2px 8px; }
 .s-port { display: inline-flex; gap: 4px; align-items: center; cursor: pointer; }
+.board .sticky:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring-ink); outline-offset: 2px; }
+
+/* note modal: a large multi-line box */
+#note-editor { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+#note-editor textarea.note-text { width: 100%; max-width: none; min-height: min(60vh, 28em); resize: vertical; }
 
 @media (max-width: 700px), (pointer: coarse) {
-  :root .s-actions .btn { font-size: 0.75rem; }
+  :root .s-actions .btn { font-size: 0.75rem; min-height: 44px; }
   .s-port { min-height: 44px; }
+  #note-editor textarea.note-text { min-height: 50vh; }
 }

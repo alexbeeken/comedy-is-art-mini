@@ -204,7 +204,7 @@
 /* stand-up cards are single-ruled; sketch cards are double-ruled */
 [data-theme="black-and-white"] [data-ui="sticky"][data-variant~="pitch"],
 [data-theme="black-and-white"] [data-ui="sticky"][data-variant~="script"] { border: 5px double var(--color-ink); }
-[data-theme="black-and-white"] [data-ui="sticky"][data-variant~="script"][data-variant~="final"] { border-style: solid; border-width: 3px; }
+[data-theme="black-and-white"] [data-ui="sticky"][data-variant~="script"][data-state~="ready"] { border-style: solid; border-width: 3px; }
 [data-theme="black-and-white"] [data-ui="tag"] { border: 1px solid var(--color-ink); font-family: var(--font-mono); text-transform: uppercase; letter-spacing: 0.04em; }
 [data-theme="black-and-white"] [data-ui="tag"][data-variant~="observation"] { background: var(--color-ink); color: var(--color-page); }
 [data-theme="black-and-white"] [data-ui="tag"][data-variant~="idea"] { background: var(--color-page); border-style: dashed; border-width: 2px; }

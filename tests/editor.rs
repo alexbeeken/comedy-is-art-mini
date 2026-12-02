@@ -110,7 +110,7 @@ async fn modal_shows_header_types_page_and_actions() {
     assert_eq!(r.status, 200);
     for s in [
         "Wavers ",
-        "Middle draft · day 0 · 1 page",
+        "Drafts hell · edited on 0 days · 1 page",
         "data-save-status",
         ">Scene<",
         ">Action<",
@@ -198,13 +198,23 @@ async fn stale_version_is_409_and_does_not_overwrite() {
 }
 
 #[tokio::test]
-async fn final_scripts_do_not_count_days() {
+async fn ready_scripts_count_days_and_title_only_saves_do_not() {
     let app = TestApp::new();
     let id = app.add_script("T", "final", "");
-    let r = put(&app, id, json!({ "body": "edit", "base_version": 1 })).await;
+    // a rename alone is not a script text edit
+    let r = put(
+        &app,
+        id,
+        json!({ "body": "", "title": "T2", "base_version": 1 }),
+    )
+    .await;
     assert_eq!(r.status, 200);
     assert_eq!(r.json()["days"], 0);
-    assert_eq!(r.json()["version"], 2);
+    // Ready scripts count edit days like the others (the badge is over the whole life)
+    let r = put(&app, id, json!({ "body": "edit", "base_version": 2 })).await;
+    assert_eq!(r.status, 200);
+    assert_eq!(r.json()["days"], 1);
+    assert_eq!(r.json()["version"], 3);
     let logged: i64 = scalar(
         &app,
         "SELECT count(*) FROM activity WHERE kind = 'script_edited' AND ref_id = ?1",

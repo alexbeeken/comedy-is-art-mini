@@ -151,11 +151,11 @@ async fn index(_: Owner, page: Page, State(state): State<AppState>) -> PageResul
                 ),
             )
         };
-        let script = |stage: &str| {
+        let card = |col: &str| {
             count(
                 conn,
                 &format!(
-                    "SELECT count(*) FROM scripts WHERE stage = '{stage}' AND archived_at IS NULL"
+                    "SELECT count(*) FROM scripts WHERE col = '{col}' AND archived_at IS NULL"
                 ),
             )
         };
@@ -163,12 +163,9 @@ async fn index(_: Owner, page: Page, State(state): State<AppState>) -> PageResul
             sticky("observation")?,
             sticky("joke")?,
             sticky("tightened")?,
-            count(
-                conn,
-                "SELECT count(*) FROM pitches WHERE archived_at IS NULL",
-            )?,
-            script("first")? + script("middle")?,
-            script("final")?,
+            card("ideas")?,
+            card("legs")? + card("drafts")?,
+            card("ready")?,
         ];
         Ok((stats, counts))
     })?;

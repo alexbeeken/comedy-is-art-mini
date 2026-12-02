@@ -56,7 +56,7 @@ tests/<feature>.rs                 integration tests
 docs/
 ```
 
-Feature modules: `auth, settings, home, questions, tape, calendar, google, timer, standup, pitches, scripts, editor, shows, guests, comments, memorizer, improv, sets, archive, portfolio`.
+Feature modules: `auth, settings, home, questions, tape, calendar, google, timer, standup, scripts, editor, shows, guests, comments, memorizer, improv, sets, archive, portfolio`.
 
 **Rules that keep parallel work from colliding. Follow them exactly.**
 
@@ -92,7 +92,7 @@ Every page template takes a `page: Page` (`core::page`) carrying the mode and th
 2. a hairline
 3. three folders, each a `<details>` that opens and closes on click (several can be open), its pages indented under it:
    - Stand-up: Board `/standup/board`, Sets `/standup/sets`, Archive `/standup/archive`
-   - Sketch: Pitches `/sketch/pitches`, Scripts `/sketch/scripts`, Shows `/sketch/shows`, Portfolio `/sketch/portfolio`, Guest codes `/sketch/guests`, Archive `/sketch/archive`
+   - Sketch: Board `/sketch/board`, Shows `/sketch/shows`, Portfolio `/sketch/portfolio`, Guest codes `/sketch/guests`, Archive `/sketch/archive`
    - Improv: Games `/improv/games`, Warm-ups `/improv/warmups`, Suggestions `/improv/suggestions`
 4. the writing timer, pinned to the bottom, with "Counts as <focus>" under it
 5. Settings `/settings`, small
@@ -112,7 +112,7 @@ On phones (700px and narrower) the nav is a slim top bar with **Menu** and the t
 - `CIA.url(path)` → the app path as a URL under the base path (section 2). Every fetch, navigation or `href` a script builds goes through it, or through `CIA.api` / `CIA.openModal`, which call it.
 - `CIA.api(method, path, body?)` → parsed JSON; throws `Error(message)` on non-2xx.
 - `CIA.openModal(path)` → fetches an HTML fragment into the shared `<dialog id="modal">`, returns the dialog. `CIA.closeModal()`. Dispatches `cia:modal-closed` on `document`.
-- `CIA.board(rootEl, { onMove(id, toCol, beforeId|null) })` → pointer-based drag and drop for `.sticky[data-id]` inside `.col[data-col]`, plus a "Move to" menu on each sticky for touch and keyboard.
+- `CIA.board(rootEl, { onMove(id, toCol, beforeId|null), adjacent })` → pointer-based drag and drop for `.sticky[data-id]` inside `.col[data-col]`, plus a "Move to" menu on each sticky for touch and keyboard. With `adjacent: true` (the sketch board) only the neighbouring column(s) are drop targets and menu entries.
 - `CIA.autosave(fn, ms = 3000)` → debounced saver that updates a `[data-save-status]` element with `Editing…` / `Saved HH:MM` / `Could not save, retrying`.
 - `CIA.counter(inputEl, max)` → shows `n / max` near the limit and enforces `maxlength`.
 - `CIA.fmtDay('2026-12-01')` → `12-01-26`.
@@ -142,12 +142,15 @@ sticky_versions(id, sticky_id→stickies CASCADE, day, text<=500, word_count, cr
 sets(id, name<=255, created_at)
 set_items(set_id→sets CASCADE, sticky_id→stickies CASCADE, position REAL, PK(both))
 
-pitches(id, text<=255, col 'ideas'|'legs'|'ready', position REAL, day, created_at, updated_at, archived_at NULL,
+pitches(id, text<=255, col 'ideas'|'legs'|'ready', position REAL, day, created_at, updated_at, archived_at NULL,   -- legacy: read by migration 300 only
         source_answer_id→answers SET NULL NULL)
 scripts(id, pitch_id→pitches SET NULL NULL, title<=255, body<=100000 DEFAULT '', stage 'first'|'middle'|'final',
         position REAL, version INTEGER DEFAULT 1, first_draft_day, finalized_day NULL, in_portfolio 0|1,
-        created_at, updated_at, archived_at NULL)
-script_days(script_id→scripts CASCADE, day, PK(both))    -- the day-counter badge
+        created_at, updated_at, archived_at NULL,
+        -- migration 300 (the sketch board):
+        is_note 0|1 (1 only with stage 'first'), col (generated: is_note → 'ideas', first → 'legs',
+        middle → 'drafts', final → 'ready'), pitch_day NULL, ready_snapshot_id→script_snapshots SET NULL NULL)
+script_days(script_id→scripts CASCADE, day, PK(both))    -- the badge: distinct local days the script text changed
 shows(id, name<=255, show_day NULL, created_at)
 show_scripts(show_id→shows CASCADE, script_id→scripts CASCADE, position REAL, PK(both))
 comment_sessions(id, guest_code_id→guest_codes SET NULL NULL, author<=60 NULL, submitted_at)
@@ -188,7 +191,7 @@ Date heading; two tasks with progress bars (write `daily_goal_minutes` across al
 ### questions (`#questions`)
 The nav entry is **Inspiration** (`/inspiration`, redirects to the mode last used, cookie `cia_inspiration`). Both modes share a heading with a mode dropdown. Modes: Questions (`/inspiration/questions`, below; `/questions` redirects there) and Random words (`/inspiration/words`): two random words from `seeds/words.txt`, a Cycle button (`C`), and the ideas-wall entry form, which saves through `POST /api/standup/stickies` (no `answers` row, not counted toward the daily 3). `GET /api/inspiration/words?not=a,b` returns two new words.
 
-Questions mode: one random active question at a time; answer box (255, counter); three saves: observation (creates a `stickies` row, kind+col `observation`), idea (creates a `pitches` row, col `ideas`), just log. All save an `answers` row. Saving keeps the same question on screen (one question can inspire many answers); only "Different question" swaps it, without counting. No repeats until every active question has been answered since `question_cycle_started_at`. Log below: date groups, closed; click an answer to reveal "Make it an observation / sketch idea" on logged ones. Manage list: add own questions, retire. Seed from `seeds/questions.txt`.
+Questions mode: one random active question at a time; answer box (255, counter); three saves: observation (creates a `stickies` row, kind+col `observation`), idea (creates a sketch note at the end of the board's Ideas column; `answers.pitch_id` stays NULL), just log. All save an `answers` row. Saving keeps the same question on screen (one question can inspire many answers); only "Different question" swaps it, without counting. No repeats until every active question has been answered since `question_cycle_started_at`. Log below: date groups, closed; click an answer to reveal "Make it an observation / sketch idea" on logged ones. Manage list: add own questions, retire. Seed from `seeds/questions.txt`.
 
 ### timer (`#timer`)
 Sidebar widget on every page showing today's total against the goal; click opens a panel with Start/Stop and focus (Stand-up, Sketch, Improv, No focus; default = current mode). One running session at most; state lives on the server so navigation never resets it. The page heartbeats every 60 s; a running session with no heartbeat for 5 minutes is closed at its last heartbeat. Changing focus ends the session and starts another. At goal: clock turns yellow, tab title changes, optional sound. API: `GET /api/timer`, `POST /api/timer/{start,stop,heartbeat,focus}`.
@@ -206,20 +209,21 @@ Paste a YouTube link → tape page with the embedded player (a plain `youtube-no
 Three pages, each a shuffle button over a deck from `seeds/improv.json` plus an optional countdown. Nothing saved.
 
 ### standup (`#standup`)
-- **Ideas** `/ideas` (a shared page in the top nav block right after Home; visiting it does not change the mode; `/standup/ideas` redirects here, keeping `?day=`): wall for a day (`?day=`, default today). Switch Observation|Joke|Pitch (remembered in the browser, chosen before creating), one input with Add / Enter, counter follows the type (observation 255, joke 500, pitch 255). Observation and Joke create a stand-up sticky via `POST /api/standup/stickies`; Pitch creates a sketch pitch via `POST /api/pitches` (first position of the Pitches board's Ideas column, same validation and activity log as adding one there). The wall lists everything created that day from all three types, newest first: stickies open the sticky modal, pitches are pitch-coloured with a "Pitch" label and link to `/sketch/pitches`. The "n of 100" count and the "Earlier walls" day groups include pitches (archived ones excluded).
+- **Ideas** `/ideas` (a shared page in the top nav block right after Home; visiting it does not change the mode; `/standup/ideas` redirects here, keeping `?day=`): wall for a day (`?day=`, default today). Switch Observation|Joke|Pitch (remembered in the browser, chosen before creating), one input with Add / Enter, counter follows the type (observation 1000, joke 1000, pitch 100,000). Observation and Joke create a stand-up sticky via `POST /api/standup/stickies`; Pitch creates a sketch note via `POST /api/sketch/notes` (top of the sketch board's Ideas column; the same call as the board's add box). The wall lists everything created that day from all three types, newest first: stickies open the sticky modal, pitches (sketch cards whose `pitch_day` is that day, whatever column they are in now, shown by their first line or title) are pitch-coloured with a "Pitch" label and link to `/sketch/board`. The "n of 100" count and the "Earlier walls" day groups include pitches (archived ones excluded).
 - **Board** `/standup/board`: columns Observation, Joke, Tightened, Set / Backlog (`done`). Same stickies as the wall. Drag between columns (`CIA.board`).
 - **Limits**: 255 while in Observation, 500 from Joke on (including when a joke is added from the wall). Moving back keeps longer text but blocks adding.
 - **Cut/edit modal** (`/standup/stickies/{id}/modal`): opens from a sticky in Joke or later. Cut mode: click words to strike/restore; live count, % cut, seconds at 150 wpm, goal = half the starting count (yellow when reached). Edit mode: textarea. Toggle freely; Undo; Start over. Autosaves (3 s) the kept text to the sticky and upserts today's `sticky_versions` row. Close, or "Close and move to Tightened". Observation stickies open a plain edit box.
 
-### pitches (`#sketch`)
-Board with columns Ideas, Legs, Ready; add box (255); drag. A Ready pitch has "Start first draft": creates a `scripts` row (title = pitch text, stage `first`, `first_draft_day` = today) and logs `script_started`.
 
-### scripts (`#sketch`)
-Board with columns First draft, Middle draft, Finalized. Sticky = title, started/finalized date, page count, and a badge "N days" = count of `script_days`. Clicking a sticky calls `CIA.openModal('/sketch/scripts/{id}/modal')` (served by `editor`). Moving to Finalized sets `finalized_day`; moving out clears it. Finalized stickies offer "Memorize" (`/sketch/scripts/{id}/memorize`) and "Add to portfolio".
-
+### scripts: the sketch board (`#sketch`)
+`/sketch/board`: one board, columns **Ideas → Legs → Drafts hell → Ready**. `/sketch/pitches` and `/sketch/scripts` redirect here. Every card is one `scripts` row for its whole life.
+- **Ideas**: the card is a note (`is_note = 1`, the whole text in `body`, `title` empty). Created by the board's one-line add box or the `/ideas` wall (`POST /api/sketch/notes`, 100,000, top of Ideas, logs `pitch_added`). Card: first line as title, a short excerpt, the day. Opens the note modal `/sketch/notes/{id}/modal`: a large textarea; Enter is a new line; Save or Cmd/Ctrl+Enter saves (`PUT /api/sketch/notes/{id}` `{text, base_version}`, verbatim, bumps `version`); autosave 3 s; Escape/Close keeps the text.
+- **Legs**, **Drafts hell**: a script (stage `first` / `middle`). **Ready**: a finished script (stage `final`, what "finalized" meant): shows' tech and cast codes, portfolio and memorizer key off it. Script cards: title, date, pages, a badge with the number of distinct days the script text was edited (count of `script_days`); click opens the editor modal.
+- **Moving** (`POST /api/scripts/{id}/move` `{col, before_id}`) is the only way a card changes column: drag (desktop) or "Move to" (touch, keyboard). One column at a time either way (drag targets and the menu offer only the neighbours; any other move is 422); reordering within a column is fine. Ideas → Legs: title = the note's first line (trimmed; blank or over 255 is 422), script text = the rest, verbatim; logs `script_started`. Legs → Ideas: note = title + newline + script text (over 100,000 is 422). Moves never bump `version`, so a round trip with no edits gives back identical title and text. While a note, the card's versions, snapshots, comments, cues, guest shares, show places, memorizer progress and edit days stay stored but dormant: it is in no show list or guest list, owner script pages 404, a cowriter code lists it as "Unavailable for now". Drafts hell → Ready sets `finalized_day` and logs `script_finalized`. Ready → Drafts hell clears `finalized_day` and `in_portfolio`, keeps the show place (flagged "not ready" for the owner), and snapshots the text into `ready_snapshot_id`: tech and cast guests keep reading that copy until it is Ready again.
+- Ready cards offer "Memorize" and "In portfolio". "Archive" on every card; it returns to its column on restore.
 ### editor (`#sketch`, `#cues`)
 - Modal fragment with the script editor: Courier page, one block per line, each block typed as scene / action / character / dialogue / parenthetical / transition / cue. Type is inferred by Fountain rules and can be forced with Tab (cycles) or the type row; Enter picks the natural next type. Body is saved as **Fountain** text; forced types use Fountain's forced markers. Cues are stored as `[[CUE: text]]` on their own line, numbered by order.
-- `PUT /api/scripts/{id}` `{body, title, base_version}` → bumps `version`, inserts today into `script_days` (unless finalized), logs `script_edited`. Autosave 3 s after the last change; on failure keep text in `sessionStorage` and retry.
+- `PUT /api/scripts/{id}` `{body, title, base_version}` → bumps `version`, inserts today into `script_days` when the body changed (any column), logs `script_edited`. Autosave 3 s after the last change; on failure keep text in `sessionStorage` and retry.
 - **Full screen**: same element expanded to the viewport; Exit button or Esc returns to the modal. No navigation.
 - **Cues**: drag the cue chip between lines, then type a description (255). Drag to move. Phone: "Add cue here".
 - **Print** `/sketch/scripts/{id}/print` (with/without cues): 12 pt Courier, standard margins, title page, page numbers, `break-inside: avoid` on speeches. **Export** `/sketch/scripts/{id}/export.fountain`.
@@ -229,20 +233,20 @@ Board with columns First draft, Middle draft, Finalized. Sticky = title, started
 `parse(&str) -> Vec<Element>`, `parts(&str) -> Vec<String>` (distinct character labels above dialogue; normalise by trim, uppercase, and stripping one trailing `(…)`; otherwise exact), `dialogue(&str) -> Vec<Line{part,text}>` (spoken text only: no headings, action, parentheticals, transitions or cues), `paginate(&[Element]) -> Vec<Page>` (about 55 lines a page), `page_count`, `render_html(&[Element], RenderOpts{cues})` (escaped; classes match the editor CSS).
 
 ### shows (`#sketch`, `#tech`)
-Shows page: create a show (name, date), add scripts, drag to reorder; each line shows the script's stage and pages; total pages ≈ minutes. **Tech view** `/sketch/shows/{id}/tech` (owner) and `/g/shows/{id}/tech` (tech guest, finalized scripts only): one script page at a time via `fountain::paginate`, cues marked, prev/next (buttons and arrow keys), sketch N of M. Polls `GET /api/shows/{id}/versions` every 30 s; if a script's `version` changed, show the yellow "edited since you opened it — Refresh" bar. No live update.
+Shows page: create a show (name, date), add scripts, drag to reorder; each line shows the script's column and pages, and "not ready" when it is not in Ready; total pages ≈ minutes. **Tech view** `/sketch/shows/{id}/tech` (owner) and `/g/shows/{id}/tech` (tech guest, Ready scripts only, as their last Ready text): one script page at a time via `fountain::paginate`, cues marked, prev/next (buttons and arrow keys), sketch N of M. Polls `GET /api/shows/{id}/versions` every 30 s; if a script's `version` changed, show the yellow "edited since you opened it — Refresh" bar. No live update.
 
 ### guests (`#guests`, `#casting`)
 `/sketch/guests`: create and revoke guest codes. Code = `cg_` + 40 base62 chars, shown once, only its hash stored.
-- **Tech**: 30 days, one show, finalized scripts only; read scripts, tech view.
-- **Cowriter**: 1 day, hand-picked scripts (any stage); read, comment. Creating the code snapshots each picked script at its current `version` into `script_snapshots` (two codes at the same version share one row) and links it in `guest_code_snapshots`. The cowriter's `/g/scripts/{id}` and `/g/scripts/{id}/comment` render the snapshot's title and body, never the live script, with "Version N, as of MM-DD-YY" in the top bar. Tech and cast guests see the live finalized script. A snapshot is deleted when no code and no comment references it.
-- **Cast**: 30 days, one show, finalized scripts only; read, memorizer. Optional name and a default part per script, chosen from `fountain::parts` of each script.
+- **Tech**: 30 days, one show, Ready scripts only (a script moved back out of Ready shows its last Ready text, `access::ready_text`); read scripts, tech view.
+- **Cowriter**: 1 day, hand-picked scripts (any column but Ideas); read, comment. Creating the code snapshots each picked script at its current `version` into `script_snapshots` (two codes at the same version share one row) and links it in `guest_code_snapshots`. The cowriter's `/g/scripts/{id}` and `/g/scripts/{id}/comment` render the snapshot's title and body, never the live script, with "Version N, as of MM-DD-YY" in the top bar. Tech and cast guests see the live Ready script (or its last Ready text). A snapshot is deleted when no code, no comment and no `scripts.ready_snapshot_id` references it.
+- **Cast**: 30 days, one show, Ready scripts only (as for tech); read, memorizer. Optional name and a default part per script, chosen from `fountain::parts` of each script.
 Revoking deletes the code's sessions. Guest home `/g` lists what the guest may open; `/g/scripts/{id}` is a read-only rendering. Guests never receive owner pages.
 
 ### comments (`#guests`)
 Cowriter page `/g/scripts/{id}/comment`: warning banner (exact text: "Comments will be lost forever if you close the page without submitting. Refreshing is ok."), optional name, select text → comment (255) attached to the highlight, list of own comments with Delete, bottom bar Submit / Start over / Cancel. Unsent comments live in `sessionStorage`. Submit posts the batch as one `comment_sessions` row; submitted comments are final for the guest. Cowriters never see anyone else's comments. Owner page `/sketch/scripts/{id}/comments`: sessions as collapsed groups ("Sam · 12-01-26 14:10 · 2 comments", or "(anonymous)"), each comment with its quote; same name twice = two sessions. Owner can resolve or delete. Each comment stores the `snapshot_id` the server takes from the code's link (never from the request). A session shows "on version N (MM-DD-YY)"; opening it shows the snapshot text with each comment's highlight at its stored offsets, and "Your script has changed since this version" when the live script's `version` is newer. Sessions with no snapshot (made before snapshots) show the quote and the "text has changed" flag instead.
 
 ### memorizer (`#memorizer`)
-For one finalized script and one part. Uses `fountain::dialogue` (spoken lines only). Owner: `/sketch/scripts/{id}/memorize`, progress in `memorizer_progress`. Cast guest: `/g/scripts/{id}/memorize`, default part from `guest_code_scripts.part`, progress in `localStorage`. The design prototype's script is the reference for behaviour:
+For one Ready script and one part (a cast guest learns its last Ready text). Uses `fountain::dialogue` (spoken lines only). Owner: `/sketch/scripts/{id}/memorize`, progress in `memorizer_progress`. Cast guest: `/g/scripts/{id}/memorize`, default part from `guest_code_scripts.part`, progress in `localStorage`. The design prototype's script is the reference for behaviour:
 - Pyramid: learn my line 1; restart from the chunk start through line 2; and so on.
 - **Text mode**: others' lines shown, click Next. My lines: type from memory (must be non-empty, never checked), then the real line is revealed. A brand-new line is shown first with "Hide it and try". At the newest line: **Have it** (add next line, restart run), **Don't have it** (restart same run), **Practice again** (repeat only this line from its cue).
 - **Spoken mode**: `speechSynthesis` reads others' lines and advances by itself; my lines show the text and wait in silence (2 s + 70 ms per character), then advance automatically or on click (toggle). Stops at the newest line for the same three choices.
@@ -250,11 +254,11 @@ For one finalized script and one part. Uses `fountain::dialogue` (spoken lines o
 - Log `memorized` once per day per script.
 
 ### later (`sets`, `archive`, `portfolio`, dark theme)
-Sets: ordered sets of tightened jokes with running time. Each joke has an optional shorthand (40, `stickies.shorthand`, shared by every set; empty falls back to its first three words) via `PUT /api/sets/stickies/{id}/shorthand`. `/standup/sets/{id}/stage` (owner) is a standalone always-dark, large-type stage list for planning and memory: the shorthands, numbered, in one list that scrolls when long. It has no script, no clock and nothing to tap, only an Exit link. (`sets.slot_seconds` is an unused leftover column.) Archive: archived stickies and pitches, date groups, restore. Portfolio: finalized scripts flagged `in_portfolio`. Dark theme via `prefers-color-scheme`.
+Sets: ordered sets of tightened jokes with running time. Each joke has an optional shorthand (40, `stickies.shorthand`, shared by every set; empty falls back to its first three words) via `PUT /api/sets/stickies/{id}/shorthand`. `/standup/sets/{id}/stage` (owner) is a standalone always-dark, large-type stage list for planning and memory: the shorthands, numbered, in one list that scrolls when long. It has no script, no clock and nothing to tap, only an Exit link. (`sets.slot_seconds` is an unused leftover column.) Archive: archived stickies and sketch cards (ideas and scripts), date groups, restore to their column. Portfolio: Ready scripts flagged `in_portfolio`. Dark theme via `prefers-color-scheme`.
 
 ## 8. Text limits
 
-Enforce in three places: `maxlength`/`CIA.counter` in the browser, validation in the handler (422), `CHECK` in the schema. Question 255, answer 1000, observation and joke stickies 1000, pitch 255, cue 255, comment 1000, script 100,000 (no counter shown). Use `core::limits` constants.
+Enforce in three places: `maxlength`/`CIA.counter` in the browser, validation in the handler (422), `CHECK` in the schema. Question 255, answer 1000, observation and joke stickies 1000, sketch note (pitch) 100,000, cue 255, comment 1000, script 100,000 (counter only near the limit). Use `core::limits` constants.
 
 ## 9. Testing and definition of done
 

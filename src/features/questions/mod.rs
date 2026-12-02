@@ -196,7 +196,7 @@ fn clean_answer(text: &str) -> ApiResult<String> {
     Ok(text.to_string())
 }
 
-/// Creates the sticky or pitch for an answer and links it. Caller holds the transaction.
+/// Creates the sticky (linked) or the sketch note for an answer. Caller holds the transaction.
 fn promote(conn: &Connection, answer_id: i64, text: &str, to: &str) -> ApiResult<()> {
     let now = time::now_utc();
     let day = time::today();
@@ -215,17 +215,11 @@ fn promote(conn: &Connection, answer_id: i64, text: &str, to: &str) -> ApiResult
         )?;
         activity::log(conn, Kind::StickyAdded, Some(id))?;
     } else {
+        // A sketch idea is a note at the end of the board's Ideas column.
+        let id = crate::features::scripts::insert_note(conn, text, false)?;
         conn.execute(
-            "INSERT INTO pitches (text, col, position, day, created_at, updated_at, source_answer_id)
-             VALUES (?1, 'ideas',
-                     (SELECT COALESCE(MAX(position), 0) + 1 FROM pitches WHERE col = 'ideas'),
-                     ?2, ?3, ?3, ?4)",
-            (text, &day, &now, answer_id),
-        )?;
-        let id = conn.last_insert_rowid();
-        conn.execute(
-            "UPDATE answers SET promoted_to = 'idea', pitch_id = ?1 WHERE id = ?2",
-            (id, answer_id),
+            "UPDATE answers SET promoted_to = 'idea' WHERE id = ?1",
+            [answer_id],
         )?;
         activity::log(conn, Kind::PitchAdded, Some(id))?;
     }
