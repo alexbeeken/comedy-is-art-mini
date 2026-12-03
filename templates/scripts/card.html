@@ -3,6 +3,7 @@
   <span class="s-excerpt" data-ui="sticky-excerpt" data-ui-kind="shared">{{ c.excerpt }}</span>
   <small data-ui="sticky-meta" data-ui-kind="shared">{{ c.date_label }}</small>
   <div class="s-actions" data-ui="sticky-actions" data-ui-kind="shared"><button type="button" class="btn" data-archive data-ui="button" data-ui-kind="shared">Archive</button></div>
+  <button type="button" class="star" data-star="/api/scripts/{{ c.id }}/star" aria-pressed="{{ c.starred }}" aria-label="Star" title="Star (S)" data-ui="star" data-ui-kind="shared"></button>
 </div>{% else %}<div class="sticky" data-id="{{ c.id }}" data-col="{{ c.col }}" tabindex="0" role="button" aria-label="Open script: {{ c.title }}" data-ui="sticky" data-ui-kind="shared" data-variant="script" data-state="{{ c.col }}">
   <span class="badge" title="{{ c.badge_title() }}" data-ui="badge" data-ui-kind="shared">{{ c.badge() }}</span>
   <span class="s-title" data-ui="sticky-text" data-ui-kind="shared">{{ c.title }}</span>
@@ -14,4 +15,5 @@
   </div>
   {% endif %}
   <div class="s-actions" data-ui="sticky-actions" data-ui-kind="shared"><button type="button" class="btn" data-archive data-ui="button" data-ui-kind="shared">Archive</button></div>
+  <button type="button" class="star" data-star="/api/scripts/{{ c.id }}/star" aria-pressed="{{ c.starred }}" aria-label="Star" title="Star (S)" data-ui="star" data-ui-kind="shared"></button>
 </div>{% endif %}

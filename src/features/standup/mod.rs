@@ -5,6 +5,7 @@ use axum::extract::{Path, Query, State};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
+use axum_extra::extract::cookie::CookieJar;
 use chrono::Local;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::Deserialize;
@@ -17,6 +18,7 @@ use crate::core::error::{ApiError, ApiResult, PageResult};
 use crate::core::limits;
 use crate::core::page::{render, Page};
 use crate::core::paging::{self, Cursor, PageQuery, Place};
+use crate::core::stars::{self, Filter, ShowQuery, StarredQuery};
 use crate::core::time;
 
 const DAILY_TARGET: i64 = 100;
@@ -33,6 +35,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/standup/stickies", post(create))
         .route("/api/standup/stickies/{id}/move", post(move_sticky))
         .route("/api/standup/stickies/{id}/archive", post(archive))
+        .route("/api/standup/stickies/{id}/star", post(star))
         .route("/api/standup/stickies/{id}/text", put(save_text))
 }
 
@@ -81,6 +84,7 @@ struct Row {
     text: String,
     day: String,
     created_at: String,
+    starred: bool,
 }
 
 impl Row {
@@ -92,6 +96,7 @@ impl Row {
             text: r.get(3)?,
             day: r.get(4)?,
             created_at: r.get(5)?,
+            starred: r.get(6)?,
         })
     }
 
@@ -102,6 +107,7 @@ impl Row {
             kind: kind_label(&self.kind),
             date: time::fmt_day(&self.day),
             text: self.text,
+            starred: self.starred,
         }
     }
 
@@ -109,11 +115,12 @@ impl Row {
         json!({
             "id": self.id, "kind": self.kind, "col": self.col, "text": self.text,
             "day": self.day, "time": clock(&self.created_at), "words": words(&self.text),
+            "starred": self.starred,
         })
     }
 }
 
-const COLS: &str = "id, kind, col, text, day, created_at";
+const COLS: &str = "id, kind, col, text, day, created_at, starred";
 
 fn load(conn: &Connection, id: i64) -> ApiResult<Row> {
     conn.query_row(
@@ -131,6 +138,7 @@ struct StickyView {
     kind: &'static str,
     date: String,
     words: usize,
+    starred: bool,
 }
 
 // ------------------------------------------------------------------ pages
@@ -143,6 +151,10 @@ struct IdeasTpl {
     is_today: bool,
     count: i64,
     pct: i64,
+    /// Only starred notes are shown.
+    only: bool,
+    /// This wall's own path (`/ideas` or `/ideas?day=…`), for the filter links.
+    here: String,
     stickies: Vec<WallItem>,
     wall_more: Option<String>,
     earlier: Vec<EarlierDay>,
@@ -157,6 +169,18 @@ struct WallItem {
     variant: &'static str,
     time: String,
     pitch: bool,
+    starred: bool,
+}
+
+impl WallItem {
+    /// Where its star is set: a pitch is a sketch card.
+    fn star_url(&self) -> String {
+        if self.pitch {
+            format!("/api/scripts/{}/star", self.id)
+        } else {
+            format!("/api/standup/stickies/{}/star", self.id)
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -176,8 +200,12 @@ async fn ideas_page(
     _: Owner,
     State(state): State<AppState>,
     page: Page,
+    jar: CookieJar,
     Query(q): Query<DayQuery>,
+    Query(show): Query<ShowQuery>,
 ) -> PageResult {
+    let filter = Filter::read(&jar, "ideas", &show);
+    let only = filter.on;
     let today = time::today();
     let day = q
         .day
@@ -185,7 +213,7 @@ async fn ideas_page(
         .unwrap_or_else(|| today.clone());
     let (stickies, wall_more, count, earlier, earlier_more) =
         state.db.with(|conn| -> rusqlite::Result<_> {
-            let (stickies, wall_more) = wall_page(conn, &day, None, WALL_PAGE)?;
+            let (stickies, wall_more) = wall_page(conn, &day, only, None, WALL_PAGE)?;
             // The true total for "n of 100", not the number on this page.
             let count: i64 = conn.query_row(
                 "SELECT (SELECT count(*) FROM stickies WHERE day = ?1 AND archived_at IS NULL)
@@ -193,20 +221,37 @@ async fn ideas_page(
                 [&day],
                 |r| r.get(0),
             )?;
-            let (earlier, earlier_more) = earlier_page(conn, &day, None, EARLIER_PAGE)?;
+            let (earlier, earlier_more) = earlier_page(conn, &day, only, None, EARLIER_PAGE)?;
             Ok((stickies, wall_more, count, earlier, earlier_more))
         })?;
+    let here = if day == today {
+        "/ideas?".to_string()
+    } else {
+        format!("/ideas?day={day}&")
+    };
     render(&IdeasTpl {
         page: page.at("/ideas", "Ideas"),
         day_label: time::fmt_day(&day),
         is_today: day == today,
         count,
         pct: (count * 100 / DAILY_TARGET).min(100),
+        only,
+        here,
         stickies,
         wall_more,
         earlier,
         earlier_more,
     })
+    .map(|res| filter.remember(res))
+}
+
+/// `starred=1` for the "Show more" URLs of a filtered list.
+fn starred_param(only: bool) -> &'static [(&'static str, &'static str)] {
+    if only {
+        &[("starred", "1")]
+    } else {
+        &[]
+    }
 }
 
 /// One "Earlier walls" day: label (MM-DD-YY), day (YYYY-MM-DD), count.
@@ -220,11 +265,12 @@ const EARLIER_PAGE: i64 = 30;
 const EARLIER_MAX: i64 = 100;
 
 /// One page of a day's wall, newest first: stand-up stickies made that day and sketch
-/// cards pitched that day (whatever column they are in now). Keyset on
-/// `(created_at, id, src)` with `src` 1 for stickies, 0 for pitches.
+/// cards pitched that day (whatever column they are in now); with `only`, just the
+/// starred ones. Keyset on `(created_at, id, src)` with `src` 1 for stickies, 0 for pitches.
 fn wall_page(
     conn: &Connection,
     day: &str,
+    only: bool,
     after: Option<&Cursor>,
     limit: i64,
 ) -> rusqlite::Result<(Vec<WallItem>, Option<String>)> {
@@ -233,17 +279,18 @@ fn wall_page(
         None => ("~".to_string(), i64::MAX, 2),
     };
     let mut st = conn.prepare_cached(
-        "SELECT src, id, text, created_at, kind FROM (
-             SELECT 1 AS src, id, text, created_at, kind FROM stickies
+        "SELECT src, id, text, created_at, kind, starred FROM (
+             SELECT 1 AS src, id, text, created_at, kind, starred FROM stickies
               WHERE day = ?1 AND archived_at IS NULL
              UNION ALL
-             SELECT 0, id, CASE WHEN col = 'ideas' THEN body ELSE title END, created_at, 'pitch'
+             SELECT 0, id, CASE WHEN col = 'ideas' THEN body ELSE title END, created_at, 'pitch',
+                    starred
                FROM scripts WHERE pitch_day = ?1 AND archived_at IS NULL)
-         WHERE (created_at, id, src) < (?2, ?3, ?4)
+         WHERE (created_at, id, src) < (?2, ?3, ?4) AND (?6 = 0 OR starred = 1)
          ORDER BY created_at DESC, id DESC, src DESC LIMIT ?5",
     )?;
     let mut rows = st
-        .query_map(rusqlite::params![day, at, id, src, limit + 1], |r| {
+        .query_map(rusqlite::params![day, at, id, src, limit + 1, only], |r| {
             let src: i64 = r.get(0)?;
             let text: String = r.get(2)?;
             let created: String = r.get(3)?;
@@ -266,6 +313,7 @@ fn wall_page(
                     },
                     time: clock(&created),
                     pitch,
+                    starred: r.get(5)?,
                 },
             ))
         })?
@@ -274,7 +322,7 @@ fn wall_page(
     let next = match rows.last() {
         Some(((at, src), w)) if more => Some(paging::more_url(
             "/ideas/more",
-            &[("day", day)],
+            &[&[("day", day)], starred_param(only)].concat(),
             &Cursor::of(&[at, &src.to_string()], w.id),
         )),
         _ => None,
@@ -283,12 +331,14 @@ fn wall_page(
 }
 
 /// One page of "Earlier walls": the most recent days before `before` (other than the day
-/// on screen) with their true counts. Stickies and pitches are counted per day in two
+/// on screen) with their true counts (with `only`: the days that have starred notes, and
+/// how many). Stickies and pitches are counted per day in two
 /// indexed queries of `limit + 1` days each; the newest `limit + 1` days of the union are
 /// all among them, so the merge is exact.
 fn earlier_page(
     conn: &Connection,
     exclude: &str,
+    only: bool,
     before: Option<&str>,
     limit: i64,
 ) -> rusqlite::Result<(Vec<EarlierDay>, Option<String>)> {
@@ -296,14 +346,15 @@ fn earlier_page(
     let mut days: std::collections::BTreeMap<String, i64> = Default::default();
     for sql in [
         "SELECT day, count(*) FROM stickies
-          WHERE archived_at IS NULL AND day < ?1 AND day <> ?2
+          WHERE archived_at IS NULL AND day < ?1 AND day <> ?2 AND (?4 = 0 OR starred = 1)
           GROUP BY day ORDER BY day DESC LIMIT ?3",
         "SELECT pitch_day, count(*) FROM scripts
           WHERE archived_at IS NULL AND pitch_day IS NOT NULL AND pitch_day < ?1 AND pitch_day <> ?2
+            AND (?4 = 0 OR starred = 1)
           GROUP BY pitch_day ORDER BY pitch_day DESC LIMIT ?3",
     ] {
         let mut st = conn.prepare_cached(sql)?;
-        for row in st.query_map(rusqlite::params![before, exclude, limit + 1], |r| {
+        for row in st.query_map(rusqlite::params![before, exclude, limit + 1, only], |r| {
             Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))
         })? {
             let (d, n) = row?;
@@ -320,7 +371,7 @@ fn earlier_page(
     let next = match list.last() {
         Some((_, d, _)) if more => Some(paging::more_url(
             "/ideas/earlier",
-            &[("day", exclude)],
+            &[&[("day", exclude)], starred_param(only)].concat(),
             &Cursor::of(&[d], 0),
         )),
         _ => None,
@@ -358,13 +409,14 @@ async fn wall_more(
     _: Owner,
     State(state): State<AppState>,
     Query(q): Query<WallQuery>,
+    Query(f): Query<StarredQuery>,
     Query(p): Query<PageQuery>,
 ) -> ApiResult<Response> {
     let day = wall_day(&q)?;
     let limit = p.limit(WALL_PAGE, WALL_MAX);
     let (stickies, more) = state
         .db
-        .with(|conn| wall_page(conn, day, p.cursor().as_ref(), limit))?;
+        .with(|conn| wall_page(conn, day, f.only(), p.cursor().as_ref(), limit))?;
     Ok(Html(WallMoreTpl { stickies, more }.render()?).into_response())
 }
 
@@ -373,6 +425,7 @@ async fn earlier_more(
     _: Owner,
     State(state): State<AppState>,
     Query(q): Query<WallQuery>,
+    Query(f): Query<StarredQuery>,
     Query(p): Query<PageQuery>,
 ) -> ApiResult<Response> {
     let day = wall_day(&q)?;
@@ -380,7 +433,7 @@ async fn earlier_more(
     let before = p.cursor().map(|c| c.key(0).to_string());
     let (earlier, more) = state
         .db
-        .with(|conn| earlier_page(conn, day, before.as_deref(), limit))?;
+        .with(|conn| earlier_page(conn, day, f.only(), before.as_deref(), limit))?;
     Ok(Html(EarlierMoreTpl { earlier, more }.render()?).into_response())
 }
 
@@ -388,10 +441,9 @@ struct Column {
     key: &'static str,
     label: &'static str,
     stickies: Vec<StickyView>,
-    /// Every live sticky in the column, loaded or not.
-    total: i64,
-    /// The ones not on this page (`data-unloaded`, so `CIA.board` keeps the count true).
-    unloaded: i64,
+    /// The heading count, what is not loaded yet and what the Starred filter holds back
+    /// (`data-unloaded` and `data-hidden`, so `CIA.board` keeps the count true).
+    counts: stars::Counts,
     more: Option<String>,
 }
 
@@ -399,6 +451,8 @@ struct Column {
 #[template(path = "standup/board.html")]
 struct BoardTpl {
     page: Page,
+    /// Only starred stickies are shown.
+    only: bool,
     columns: Vec<Column>,
 }
 
@@ -411,6 +465,7 @@ const BOARD_COLS: [&str; 4] = ["observation", "joke", "tightened", "done"];
 fn column_page(
     conn: &Connection,
     key: &str,
+    only: bool,
     after: Option<&Cursor>,
     limit: i64,
 ) -> rusqlite::Result<(Vec<StickyView>, Option<String>)> {
@@ -418,29 +473,44 @@ fn column_page(
         conn,
         &format!("SELECT {COLS}, position FROM stickies"),
         key,
+        only,
         after,
         limit,
-        |r| Ok((r.get(6)?, r.get(0)?, Row::from_sql(r)?)),
+        |r| Ok((r.get(7)?, r.get(0)?, Row::from_sql(r)?)),
     )?;
-    let more = next.map(|c| paging::more_url("/standup/board/more", &[("col", key)], &c));
+    let more = next.map(|c| {
+        paging::more_url(
+            "/standup/board/more",
+            &[&[("col", key)], starred_param(only)].concat(),
+            &c,
+        )
+    });
     Ok((rows.into_iter().map(Row::view).collect(), more))
 }
 
-async fn board_page(_: Owner, State(state): State<AppState>, page: Page) -> PageResult {
+async fn board_page(
+    _: Owner,
+    State(state): State<AppState>,
+    page: Page,
+    jar: CookieJar,
+    Query(show): Query<ShowQuery>,
+) -> PageResult {
+    let filter = Filter::read(&jar, "standup", &show);
+    let only = filter.on;
     let columns = state.db.with(|conn| -> rusqlite::Result<_> {
         let mut cols = Vec::new();
         for key in BOARD_COLS {
-            let (stickies, more) = column_page(conn, key, None, COLUMN_PAGE)?;
-            let total: i64 = conn.query_row(
-                "SELECT count(*) FROM stickies WHERE col = ?1 AND archived_at IS NULL",
+            let (stickies, more) = column_page(conn, key, only, None, COLUMN_PAGE)?;
+            let (total, starred): (i64, i64) = conn.query_row(
+                "SELECT count(*), COALESCE(sum(starred), 0) FROM stickies
+                  WHERE col = ?1 AND archived_at IS NULL",
                 [key],
-                |r| r.get(0),
+                |r| Ok((r.get(0)?, r.get(1)?)),
             )?;
             cols.push(Column {
                 key,
                 label: col_label(key),
-                unloaded: total - stickies.len() as i64,
-                total,
+                counts: stars::counts(total, starred, stickies.len() as i64, only),
                 stickies,
                 more,
             });
@@ -449,8 +519,10 @@ async fn board_page(_: Owner, State(state): State<AppState>, page: Page) -> Page
     })?;
     render(&BoardTpl {
         page: page.at("/standup/board", "Board"),
+        only,
         columns,
     })
+    .map(|res| filter.remember(res))
 }
 
 #[derive(Template)]
@@ -470,6 +542,7 @@ async fn board_more(
     _: Owner,
     State(state): State<AppState>,
     Query(q): Query<ColumnQuery>,
+    Query(f): Query<StarredQuery>,
     Query(p): Query<PageQuery>,
 ) -> ApiResult<Response> {
     let Some(key) = BOARD_COLS.into_iter().find(|c| *c == q.col) else {
@@ -478,7 +551,7 @@ async fn board_more(
     let limit = p.limit(COLUMN_PAGE, COLUMN_MAX);
     let (stickies, more) = state
         .db
-        .with(|conn| column_page(conn, key, p.cursor().as_ref(), limit))?;
+        .with(|conn| column_page(conn, key, f.only(), p.cursor().as_ref(), limit))?;
     Ok(Html(ColumnMoreTpl { stickies, more }.render()?).into_response())
 }
 
@@ -493,6 +566,7 @@ struct ModalTpl {
     max: usize,
     plain: bool,
     tightened: bool,
+    starred: bool,
 }
 
 async fn modal(_: Owner, State(state): State<AppState>, Path(id): Path<i64>) -> Response {
@@ -508,6 +582,7 @@ async fn modal(_: Owner, State(state): State<AppState>, Path(id): Path<i64>) -> 
         max: col_max(&row.col),
         plain: row.col == "observation",
         tightened: row.col == "tightened",
+        starred: row.starred,
         text: row.text,
     };
     match tpl.render() {
@@ -608,6 +683,24 @@ async fn archive(
         )?;
         Ok(Json(json!({ "id": id, "archived": true })))
     })
+}
+
+#[derive(Deserialize)]
+struct StarBody {
+    on: bool,
+}
+
+/// `POST /api/standup/stickies/{id}/star`: sets or clears the favourite mark.
+async fn star(
+    _: Owner,
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+    Json(b): Json<StarBody>,
+) -> ApiResult<Json<Value>> {
+    state
+        .db
+        .with(|conn| stars::set(conn, "stickies", id, b.on))?;
+    Ok(Json(json!({ "id": id, "starred": b.on })))
 }
 
 #[derive(Deserialize)]

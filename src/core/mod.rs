@@ -10,6 +10,7 @@ pub mod fountain;
 pub mod limits;
 pub mod page;
 pub mod paging;
+pub mod stars;
 pub mod testing;
 pub mod theme;
 pub mod time;
