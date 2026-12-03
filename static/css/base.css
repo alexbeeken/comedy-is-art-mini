@@ -85,7 +85,9 @@ a { color: var(--color-accent); }
 .mhead > .star { align-self: center; }
 .starfilter { align-self: flex-start; margin: 4px 0 12px; }
 .badge { position: absolute; top: -8px; right: -8px; background: var(--color-ink); color: var(--color-on-ink); font-size: 0.68rem; font-weight: 700; padding: 1px 8px; border-radius: var(--radius-pill); font-variant-numeric: tabular-nums; }
-.bscroll { overflow-x: auto; }
+/* narrow screens scroll the board sideways only; wide screens have no inner scroll at all, the page scrolls */
+.bscroll { overflow-x: auto; overflow-y: hidden; padding-bottom: 16px; }
+@media (min-width: 1100px) { .bscroll { overflow: visible; padding-bottom: 0; } }
 .board { display: grid; grid-template-columns: repeat(4, minmax(150px, 1fr)); gap: 16px; min-width: 660px; padding: 10px 10px 2px 0; }
 .board.b3 { grid-template-columns: repeat(3, minmax(160px, 1fr)); min-width: 540px; }
 .col { display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 60px; }
