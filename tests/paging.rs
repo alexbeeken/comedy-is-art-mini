@@ -738,7 +738,7 @@ async fn manage_questions_pages_past_the_seed() {
     let html = get(&c, "/inspiration/questions/manage").await;
     let list = &html[html.find("id=\"q-manage\"").unwrap()..];
     let mut all = ids(list);
-    assert_eq!(all.len(), 400);
+    assert_eq!(all.len(), 500);
     assert!(html.contains(&format!("active of {total}")));
     for p in pages(&c, more(list)).await {
         all.extend(ids(&p));
