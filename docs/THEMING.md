@@ -26,7 +26,7 @@ Some states are standard HTML or ARIA and are not copied into `data-state`; use 
 
 ### The active theme and how it is served
 
-- The Settings page lists every built-in theme with its one-line description; **Use** makes it active. It is stored as `settings.theme` (default `minimal`) and takes effect on the next page load for everyone. An unknown stored name falls back to Minimal.
+- The Settings page lists every built-in theme with its one-line description; **Use** makes it active. It is stored as `settings.theme` (default `notebook`) and takes effect on the next page load for everyone. An unknown stored name falls back to Notebook.
 - Every page (owner, guest, sign-in, setup, error, tech view, memorizer, cowriter, print and stage view) loads its structure CSS, then `/theme/theme.css?v=<name>-<hash>`, and has `data-theme="<name>"` on `<html>`.
 - `GET /theme/theme.css` and `GET /theme/assets/{file}` answer only from the active theme. Inactive themes have no URL. Files are the bytes embedded in the binary, handed out as they are: nothing is copied, cached or preloaded, and an inactive theme's stylesheet and assets are never read. The Settings page reads each theme's `theme.json` to build its list.
 - Both routes are public. Assets must be plain file names (`[A-Za-z0-9._-]`, no `..`) with one of `.svg`, `.woff2`, `.png`, `.webp`; anything else is a 404.

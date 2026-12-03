@@ -444,14 +444,14 @@ fn notebook_is_a_light_only_theme() {
 #[tokio::test]
 async fn pages_load_the_active_theme() {
     let app = TestApp::new();
-    let v = ActiveTheme::resolve("minimal");
+    let v = ActiveTheme::resolve("notebook");
     let href = format!("href=\"/theme/theme.css?v={}\"", v.version);
     let owner = app.owner();
     for path in ["/", "/settings", "/standup/board", "/calendar"] {
         let res = owner.get(path).await;
         assert!(
             res.body
-                .contains("<html lang=\"en\" data-theme=\"minimal\">"),
+                .contains("<html lang=\"en\" data-theme=\"notebook\">"),
             "{path}"
         );
         assert!(res.body.contains(&href), "{path}");
@@ -464,7 +464,7 @@ async fn pages_load_the_active_theme() {
     let anon = app.anon();
     for path in ["/signin", "/nope"] {
         let res = anon.get(path).await;
-        assert!(res.body.contains("data-theme=\"minimal\""), "{path}");
+        assert!(res.body.contains("data-theme=\"notebook\""), "{path}");
         assert!(res.body.contains(&href), "{path}");
     }
     let guest = app.guest(GuestKind::Cowriter, None, &[]);
@@ -475,7 +475,7 @@ async fn pages_load_the_active_theme() {
 async fn setup_page_is_themed() {
     let app = TestApp::empty();
     let res = app.anon().get("/setup").await;
-    assert!(res.body.contains("data-theme=\"minimal\""));
+    assert!(res.body.contains("data-theme=\"notebook\""));
     let css = app.anon().get("/theme/theme.css").await;
     assert_eq!(css.status, StatusCode::OK, "public before setup too");
 }
@@ -491,7 +491,7 @@ async fn settings_lists_themes_and_switches() {
             .contains(&format!("data-theme-option=\"{}\"", t.name)));
         assert!(res.body.contains(&t.description));
     }
-    assert!(res.body.contains("data-theme-option=\"minimal\" data-ui=\"theme-option\" data-ui-kind=\"unique\" data-state=\"current\""));
+    assert!(res.body.contains("data-theme-option=\"notebook\" data-ui=\"theme-option\" data-ui-kind=\"unique\" data-state=\"current\""));
 
     for bad in ["", "nope", "../minimal", "Minimal", "minimal/../x"] {
         let r = owner.post_form("/settings/theme", &[("theme", bad)]).await;
@@ -528,13 +528,13 @@ async fn only_the_owner_picks_the_theme() {
 }
 
 #[tokio::test]
-async fn an_unknown_stored_theme_falls_back_to_minimal() {
+async fn an_unknown_stored_theme_falls_back_to_the_default() {
     let app = TestApp::new();
     app.db().with(|c| theme::store(c, "gone")).unwrap();
     comedy_is_art::app::startup(&app.state);
-    assert_eq!(app.state.theme.get().name, "minimal");
+    assert_eq!(app.state.theme.get().name, "notebook");
     let res = app.owner().get("/").await;
-    assert!(res.body.contains("data-theme=\"minimal\""));
+    assert!(res.body.contains("data-theme=\"notebook\""));
 }
 
 #[tokio::test]
@@ -604,7 +604,7 @@ async fn theme_assets_resolve_only_against_the_active_theme() {
 fn inactive_or_unknown_themes_are_not_reachable() {
     for name in ["", "x", "../minimal", "minimal/assets", "MINIMAL"] {
         assert!(!theme::exists(name), "{name:?}");
-        assert_eq!(ActiveTheme::resolve(name).name, "minimal");
+        assert_eq!(ActiveTheme::resolve(name).name, "notebook");
     }
     let v = ActiveTheme::resolve("minimal");
     assert!(v.version.starts_with("minimal-") && v.version.len() == "minimal-".len() + 8);
@@ -632,6 +632,6 @@ async fn print_and_stage_pin_their_look_after_the_theme() {
         let t = body.find("/theme/theme.css?v=").expect("loads the theme");
         let p = body.find(pin).expect("loads its pinned tokens");
         assert!(p > t, "pinned tokens come after the theme");
-        assert!(body.contains("data-theme=\"minimal\""));
+        assert!(body.contains("data-theme=\"notebook\""));
     }
 }

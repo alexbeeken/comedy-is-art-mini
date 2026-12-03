@@ -444,6 +444,9 @@
   padding: 16px 12px 11px;
   border-radius: 2px 2px 2px 2px / 2px 2px 2px 2px;
   border-bottom-right-radius: 16px 6px;
+  /* the note hangs from its tape: it tilts about the tape's centre (the tape is 19px tall
+     and starts 8px above the note, so its middle sits 1.5px down) */
+  transform-origin: 50% 1.5px;
 }
 [data-theme="notebook"] [data-ui="sticky"]:nth-child(4n+1) { --sticky-rotate: -1.6deg; --nb-tape: 3deg; }
 [data-theme="notebook"] [data-ui="sticky"]:nth-child(4n+2) { --sticky-rotate: 1.2deg; --nb-tape: -4deg; }
@@ -465,7 +468,9 @@
   width: 62px;
   height: 19px;
   margin-left: -31px;
-  rotate: var(--nb-tape, -3deg);
+  /* the tape is stuck to the page: it takes back most of the note's tilt, so when the note
+     swings the tape turns only 30% as far */
+  rotate: calc(var(--nb-tape, -3deg) - var(--sticky-rotate) * 0.7);
   background: url(assets/tape.svg) center / 100% 100% no-repeat;
   pointer-events: none;
 }
@@ -776,6 +781,7 @@
 
 @media (prefers-reduced-motion: no-preference) {
   [data-theme="notebook"] [data-ui="sticky"] { transition: rotate 0.15s ease-out, box-shadow 0.15s ease-out; }
+  [data-theme="notebook"] [data-ui="sticky"]::before { transition: rotate 0.15s ease-out; }
   [data-theme="notebook"] [data-ui="nav-link"] { transition: margin-left 0.12s ease-out; }
 }
 

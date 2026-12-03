@@ -110,7 +110,7 @@ On phones (700px and narrower) the nav is a slim top bar with **Menu** and the t
 
 **Modes.** `standup | sketch | improv`. There is no mode switch. The current mode (the timer's default focus, the Notebook theme's doodle) is the mode of the last mode page visited: any successful HTML `GET` under `/standup`, `/sketch` or `/improv` stores it in the `cia_mode` cookie (middleware `core::page::remember_mode`); shared pages leave it alone. Default `standup`. `/mode/{mode}` still works for old bookmarks: it sets the cookie and opens the mode's first page.
 
-**Theming.** Every element carries `data-ui` and `data-ui-kind` (and `data-state` / `data-variant` where they apply) from the registry in [`docs/THEMING.md`](THEMING.md); scripts tag what they create with `CIA.ui()`. One theme (`settings.theme`, default `minimal`) is active for the whole install.
+**Theming.** Every element carries `data-ui` and `data-ui-kind` (and `data-state` / `data-variant` where they apply) from the registry in [`docs/THEMING.md`](THEMING.md); scripts tag what they create with `CIA.ui()`. One theme (`settings.theme`, default `notebook`) is active for the whole install.
 
 **Shared CSS components** in `base.css` (class names match the design file): `.btn`, `.btn.primary`, `.seg`, `.field`, `.sticky`, `.badge`, `.board`/`.col`, `.wall`, `.modal` (on `<dialog>`), `details.day`, `.banner`, `.tag`, `.meta`, `.sec`, `.track`, `.dt` (big date heading), `.kicker`.
 

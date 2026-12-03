@@ -23,7 +23,7 @@ async fn without_a_base_responses_are_unchanged() {
     assert_eq!(res.status, StatusCode::OK);
     assert!(res
         .body
-        .starts_with("<!doctype html>\n<html lang=\"en\" data-theme=\"minimal\">"));
+        .starts_with("<!doctype html>\n<html lang=\"en\" data-theme=\"notebook\">"));
     assert!(!res.body.contains("data-base"));
     assert!(res
         .body
@@ -31,7 +31,7 @@ async fn without_a_base_responses_are_unchanged() {
     assert!(res
         .body
         .contains("<script defer src=\"/static/js/core.js?v="));
-    assert!(res.body.contains("href=\"/theme/theme.css?v=minimal-"));
+    assert!(res.body.contains("href=\"/theme/theme.css?v=notebook-"));
 
     assert_eq!(anon.get("/").await.location(), Some("/signin"));
     let res = owner.get("/mode/sketch").await;
