@@ -47,6 +47,11 @@
  *   <i data-w="62">                 sets style.width to 62% (CSP forbids style="" attributes)
  *   [data-reveal] inside [data-row] toggles .open on the row (row actions hidden until clicked)
  *   input/textarea[data-max]        gets CIA.counter(el, data-max)
+ *   <button data-star="/api/x/1/star" aria-pressed="false">
+ *                                   a favourite star: POSTs {on}, keeps every button of the same
+ *                                   note in step, and inside [data-only-starred] removes the
+ *                                   .sticky that lost its star (columns count it in data-hidden).
+ *                                   S on a focused sticky toggles its star.
  *   <button data-more="/x/more?…">  Show more: CIA.more appends the next page of the list
  */
 (function () {
@@ -221,7 +226,9 @@
     function updateCounts() {
       cols().forEach(function (c) {
         var n = c.querySelectorAll('.sticky[data-id]').length + (Number(c.dataset.unloaded) || 0);
-        c.querySelectorAll('[data-count]').forEach(function (el) { el.textContent = n; });
+        /* with the Starred filter on, data-hidden is what it holds back: "3 of 12" */
+        var text = c.dataset.hidden === undefined ? n : n + ' of ' + (n + Number(c.dataset.hidden));
+        c.querySelectorAll('[data-count]').forEach(function (el) { el.textContent = text; });
       });
     }
 
@@ -317,6 +324,8 @@
 
     function wire() { root.querySelectorAll('.sticky[data-id]').forEach(addMenu); }
     wire();
+    /* a card lost its star while only starred cards are shown */
+    root.addEventListener('cia:star-removed', updateCounts);
     /* a page of cards came in through Show more: fewer are left to load */
     root.addEventListener('cia:more-loaded', function (e) {
       var col = e.target.closest && e.target.closest('.col[data-col]');
@@ -334,7 +343,7 @@
     root.addEventListener('pointerdown', function (e) {
       if (e.pointerType === 'touch' || e.button !== 0) { return; }
       var sticky = e.target.closest('.sticky[data-id]');
-      if (!sticky || !root.contains(sticky) || e.target.closest('input, textarea, select, .moveto')) { return; }
+      if (!sticky || !root.contains(sticky) || e.target.closest('input, textarea, select, .moveto, .star')) { return; }
       drag = { sticky: sticky, x: e.clientX, y: e.clientY, started: false, id: e.pointerId };
     });
 
@@ -573,7 +582,62 @@
     });
   }
 
+  /* ------------------------------------------------------------ stars */
+
+  /* Every star button of one note (its sticky, its modal) shows the same state. */
+  function markStar(url, on) {
+    document.querySelectorAll('button[data-star="' + url + '"]').forEach(function (b) {
+      b.setAttribute('aria-pressed', String(on));
+    });
+  }
+
+  /* Where only starred notes are shown, a note that lost its star leaves the view. */
+  function sweepStar(url) {
+    document.querySelectorAll('[data-only-starred] .sticky > button[data-star="' + url + '"]').forEach(function (b) {
+      var card = b.parentNode, host = card.parentNode;
+      var col = card.closest('.col[data-col]');
+      var next = card.nextElementSibling;
+      if (col && col.dataset.hidden !== undefined) { col.dataset.hidden = Number(col.dataset.hidden) + 1; }
+      card.remove();
+      host.dispatchEvent(new CustomEvent('cia:star-removed', { bubbles: true }));
+      if (next && next.matches('.sticky') && !document.querySelector('#modal[open]')) { next.focus(); }
+    });
+  }
+
+  function toggleStar(btn) {
+    var url = btn.dataset.star;
+    var on = btn.getAttribute('aria-pressed') !== 'true';
+    markStar(url, on);
+    return api('POST', url, { on: on }).then(function () {
+      if (!on) { sweepStar(url); }
+    }, function (err) {
+      markStar(url, !on);
+      notice(err && err.message ? err.message : 'Could not change the star.');
+    });
+  }
+
+  document.addEventListener('keydown', function (e) {
+    if (e.metaKey || e.ctrlKey || e.altKey || !e.target.matches) { return; }
+    var t = e.target;
+    var card = t.matches('.sticky') ? t : (t.matches('.sticky > a') ? t.parentNode : null);
+    if (!card) { return; }
+    if (e.key === 's' || e.key === 'S') {
+      var b = card.querySelector(':scope > button[data-star]');
+      if (b) { e.preventDefault(); toggleStar(b); }
+    } else if ((e.key === 'Enter' || e.key === ' ') && t.matches('[role="button"][data-modal]')) {
+      /* a sticky on the wall is a div that acts as a button (it holds the star button) */
+      e.preventDefault();
+      openModal(t.dataset.modal).catch(function (err) { notice(err.message); });
+    }
+  });
+
   document.addEventListener('click', function (e) {
+    var star = e.target.closest('button[data-star]');
+    if (star) {
+      e.preventDefault();
+      toggleStar(star);
+      return;
+    }
     var m = e.target.closest('button[data-more]');
     if (m) {
       e.preventDefault();

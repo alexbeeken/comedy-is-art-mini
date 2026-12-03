@@ -130,6 +130,7 @@ const ROUTES: &[(&str, &str, For)] = &[
     ("POST", "/api/standup/stickies", For::Owner),
     ("POST", "/api/standup/stickies/{id}/move", For::Owner),
     ("POST", "/api/standup/stickies/{id}/archive", For::Owner),
+    ("POST", "/api/standup/stickies/{id}/star", For::Owner),
     ("PUT", "/api/standup/stickies/{id}/text", For::Owner),
     // scripts (the sketch board)
     ("GET", "/sketch/board", For::Owner),
@@ -142,6 +143,7 @@ const ROUTES: &[(&str, &str, For)] = &[
     ("POST", "/api/scripts/{id}/move", For::Owner),
     ("POST", "/api/scripts/{id}/portfolio", For::Owner),
     ("POST", "/api/scripts/{id}/archive", For::Owner),
+    ("POST", "/api/scripts/{id}/star", For::Owner),
     ("GET", "/api/scripts/{id}/card", For::Owner),
     // editor
     ("GET", "/sketch/scripts/{id}/modal", For::Owner),

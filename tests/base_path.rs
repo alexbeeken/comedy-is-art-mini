@@ -344,7 +344,8 @@ fn js_literals(src: &str) -> Vec<Lit> {
 /// concatenation (`... + '/move'`).
 fn goes_through_helper(before: &str, wrappers: &[&str]) -> bool {
     let t = before.trim_end();
-    if t.ends_with('+') || t.ends_with("dataset.modal =") {
+    // data-modal and data-star hold app paths: core.js opens them with openModal / api.
+    if t.ends_with('+') || t.ends_with("dataset.modal =") || t.ends_with("dataset.star =") {
         return true;
     }
     if t.ends_with("CIA.url(") || t.ends_with("CIA.openModal(") {

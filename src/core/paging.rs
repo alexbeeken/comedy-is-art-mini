@@ -235,11 +235,13 @@ pub fn board_position(
 }
 
 /// One page of a board column, ordered by `(position, id)`, after `after` (the last
-/// card shown). Returns the rows and the cursor for the next page, if there is one.
+/// card shown); with `starred`, only the starred cards. Returns the rows and the cursor
+/// for the next page, if there is one.
 pub fn board_page<T>(
     conn: &rusqlite::Connection,
     select: &str,
     col: &str,
+    starred: bool,
     after: Option<&Cursor>,
     limit: i64,
     map: impl FnMut(&rusqlite::Row) -> rusqlite::Result<(f64, i64, T)>,
@@ -247,8 +249,9 @@ pub fn board_page<T>(
     let (pos, id) = after
         .and_then(|c| c.key_f64(0).map(|p| (p, c.id)))
         .unwrap_or((f64::NEG_INFINITY, i64::MIN));
+    let only = if starred { " AND starred = 1" } else { "" };
     let mut st = conn.prepare_cached(&format!(
-        "{select} WHERE col = ?1 AND archived_at IS NULL
+        "{select} WHERE col = ?1 AND archived_at IS NULL{only}
            AND (position > ?2 OR (position = ?2 AND id > ?3))
          ORDER BY position, id LIMIT ?4"
     ))?;
