@@ -8,10 +8,14 @@
   <input class="field" id="note-new" name="text" data-max="{{ max }}" maxlength="{{ max }}" placeholder="New idea, then Enter…" aria-label="New idea" autocomplete="off" data-ui="field" data-ui-kind="shared">
   <button class="btn primary" type="submit" data-ui="button" data-ui-kind="shared" data-variant="primary">Add</button>
 </form>
+<div class="seg starfilter" role="group" aria-label="Show" data-ui="segmented" data-ui-kind="shared">
+  <a href="/sketch/board?show=all"{% if !only %} aria-current="true"{% endif %} data-ui="segmented-option" data-ui-kind="shared">All</a>
+  <a href="/sketch/board?show=starred"{% if only %} aria-current="true"{% endif %} data-ui="segmented-option" data-ui-kind="shared">★ Starred</a>
+</div>
 <p class="meta" id="board-error" role="alert" hidden data-ui="form-error" data-ui-kind="shared"></p>
-<div class="bscroll" data-ui="layout" data-ui-kind="shared"><div class="board" id="sketch-board" data-ui="board" data-ui-kind="shared" data-variant="sketch">
+<div class="bscroll" data-ui="layout" data-ui-kind="shared"><div class="board" id="sketch-board"{% if only %} data-only-starred{% endif %} data-ui="board" data-ui-kind="shared" data-variant="sketch">
   {% for col in columns %}
-  <div class="col" data-col="{{ col.key }}"{% if col.unloaded > 0 %} data-unloaded="{{ col.unloaded }}"{% endif %} data-ui="board-column" data-ui-kind="shared" data-variant="{{ col.key }}"><h5 data-ui="board-column-heading" data-ui-kind="shared">{{ col.label }} <span data-count data-ui="board-column-count" data-ui-kind="shared">{{ col.total }}</span></h5>
+  <div class="col" data-col="{{ col.key }}"{% if col.counts.unloaded > 0 %} data-unloaded="{{ col.counts.unloaded }}"{% endif %}{% if let Some(h) = col.counts.hidden %} data-hidden="{{ h }}"{% endif %} data-ui="board-column" data-ui-kind="shared" data-variant="{{ col.key }}"><h5 data-ui="board-column-heading" data-ui-kind="shared">{{ col.label }} <span data-count data-ui="board-column-count" data-ui-kind="shared">{{ col.counts.label }}</span></h5>
     {% for c in col.cards %}{% include "scripts/card.html" %}{% endfor %}{% let more = col.more.clone() %}{% include "_more.html" %}
   </div>
   {% endfor %}

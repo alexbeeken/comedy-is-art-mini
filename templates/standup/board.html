@@ -4,9 +4,13 @@
 {% block content %}
 <div class="post" data-ui="layout" data-ui-kind="shared">
   <h1 class="dt" data-ui="page-header" data-ui-kind="region">Board</h1>
-  <div class="bscroll" data-ui="layout" data-ui-kind="shared"><div class="board" id="board" data-ui="board" data-ui-kind="shared" data-variant="standup">
+  <div class="seg starfilter" role="group" aria-label="Show" data-ui="segmented" data-ui-kind="shared">
+    <a href="/standup/board?show=all"{% if !only %} aria-current="true"{% endif %} data-ui="segmented-option" data-ui-kind="shared">All</a>
+    <a href="/standup/board?show=starred"{% if only %} aria-current="true"{% endif %} data-ui="segmented-option" data-ui-kind="shared">★ Starred</a>
+  </div>
+  <div class="bscroll" data-ui="layout" data-ui-kind="shared"><div class="board" id="board"{% if only %} data-only-starred{% endif %} data-ui="board" data-ui-kind="shared" data-variant="standup">
     {% for c in columns %}
-    <div class="col" data-col="{{ c.key }}"{% if c.unloaded > 0 %} data-unloaded="{{ c.unloaded }}"{% endif %} data-ui="board-column" data-ui-kind="shared" data-variant="{{ c.key }}"><h5 data-ui="board-column-heading" data-ui-kind="shared">{{ c.label }} <span data-count data-ui="board-column-count" data-ui-kind="shared">{{ c.total }}</span></h5>
+    <div class="col" data-col="{{ c.key }}"{% if c.counts.unloaded > 0 %} data-unloaded="{{ c.counts.unloaded }}"{% endif %}{% if let Some(h) = c.counts.hidden %} data-hidden="{{ h }}"{% endif %} data-ui="board-column" data-ui-kind="shared" data-variant="{{ c.key }}"><h5 data-ui="board-column-heading" data-ui-kind="shared">{{ c.label }} <span data-count data-ui="board-column-count" data-ui-kind="shared">{{ c.counts.label }}</span></h5>
       {% for s in c.stickies %}
       {% include "standup/_sticky.html" %}
       {% endfor %}

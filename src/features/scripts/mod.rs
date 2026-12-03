@@ -11,6 +11,7 @@ use axum::extract::{Path, Query, State};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
+use axum_extra::extract::cookie::CookieJar;
 use rusqlite::{Connection, OptionalExtension};
 use serde::Deserialize;
 use serde_json::json;
@@ -23,6 +24,7 @@ use crate::core::fountain;
 use crate::core::limits;
 use crate::core::page::{render, Page};
 use crate::core::paging::{self, Cursor, PageQuery, Place};
+use crate::core::stars::{self, Filter, ShowQuery, StarredQuery};
 use crate::core::time;
 use crate::features::guests::{drop_orphan_snapshots, snapshot_script};
 
@@ -72,6 +74,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/scripts/{id}/move", post(move_card))
         .route("/api/scripts/{id}/portfolio", post(portfolio))
         .route("/api/scripts/{id}/archive", post(archive))
+        .route("/api/scripts/{id}/star", post(star))
         .route("/api/scripts/{id}/card", get(card))
 }
 
@@ -87,6 +90,7 @@ struct Card {
     pages: usize,
     days: i64,
     in_portfolio: bool,
+    starred: bool,
 }
 
 impl Card {
@@ -138,10 +142,9 @@ struct Column {
     key: &'static str,
     label: &'static str,
     cards: Vec<Card>,
-    /// Every live card in the column, loaded or not.
-    total: i64,
-    /// The ones not on this page (`data-unloaded`, so `CIA.board` keeps the count true).
-    unloaded: i64,
+    /// The heading count, what is not loaded yet and what the Starred filter holds back
+    /// (`data-unloaded` and `data-hidden`, so `CIA.board` keeps the count true).
+    counts: stars::Counts,
     more: Option<String>,
 }
 
@@ -150,7 +153,8 @@ const COLUMN_PAGE: i64 = 30;
 const COLUMN_MAX: i64 = 100;
 
 const SELECT: &str = "SELECT s.id, s.col, s.title, s.body, s.first_draft_day, s.finalized_day,
-        s.in_portfolio, (SELECT count(*) FROM script_days d WHERE d.script_id = s.id)
+        s.in_portfolio, (SELECT count(*) FROM script_days d WHERE d.script_id = s.id),
+        s.starred
      FROM scripts s";
 
 fn card_from_row(r: &rusqlite::Row) -> rusqlite::Result<Card> {
@@ -182,6 +186,7 @@ fn card_from_row(r: &rusqlite::Row) -> rusqlite::Result<Card> {
         date_label,
         days: r.get(7)?,
         in_portfolio: r.get::<_, i64>(6)? == 1,
+        starred: r.get(8)?,
     })
 }
 
@@ -198,31 +203,38 @@ fn load_one(conn: &Connection, id: i64) -> ApiResult<Card> {
 fn column_page(
     conn: &Connection,
     key: &str,
+    only: bool,
     after: Option<&Cursor>,
     limit: i64,
 ) -> rusqlite::Result<(Vec<Card>, Option<String>)> {
     let select = SELECT.replace("\n     FROM scripts s", ", s.position\n     FROM scripts s");
-    let (cards, next) = paging::board_page(conn, &select, key, after, limit, |r| {
-        Ok((r.get(8)?, r.get(0)?, card_from_row(r)?))
+    let (cards, next) = paging::board_page(conn, &select, key, only, after, limit, |r| {
+        Ok((r.get(9)?, r.get(0)?, card_from_row(r)?))
     })?;
-    let more = next.map(|c| paging::more_url("/sketch/board/more", &[("col", key)], &c));
+    let more = next.map(|c| {
+        let mut params = vec![("col", key)];
+        if only {
+            params.push(("starred", "1"));
+        }
+        paging::more_url("/sketch/board/more", &params, &c)
+    });
     Ok((cards, more))
 }
 
-fn load_board(conn: &Connection) -> rusqlite::Result<Vec<Column>> {
+fn load_board(conn: &Connection, only: bool) -> rusqlite::Result<Vec<Column>> {
     let mut cols = Vec::new();
     for key in COLS {
-        let (cards, more) = column_page(conn, key, None, COLUMN_PAGE)?;
-        let total: i64 = conn.query_row(
-            "SELECT count(*) FROM scripts WHERE col = ?1 AND archived_at IS NULL",
+        let (cards, more) = column_page(conn, key, only, None, COLUMN_PAGE)?;
+        let (total, starred): (i64, i64) = conn.query_row(
+            "SELECT count(*), COALESCE(sum(starred), 0) FROM scripts
+              WHERE col = ?1 AND archived_at IS NULL",
             [key],
-            |r| r.get(0),
+            |r| Ok((r.get(0)?, r.get(1)?)),
         )?;
         cols.push(Column {
             key,
             label: col_label(key),
-            unloaded: total - cards.len() as i64,
-            total,
+            counts: stars::counts(total, starred, cards.len() as i64, only),
             cards,
             more,
         });
@@ -247,6 +259,7 @@ async fn board_more(
     _: Owner,
     State(st): State<AppState>,
     Query(q): Query<ColumnQuery>,
+    Query(f): Query<StarredQuery>,
     Query(p): Query<PageQuery>,
 ) -> ApiResult<Response> {
     let Some(key) = COLS.into_iter().find(|c| *c == q.col) else {
@@ -257,7 +270,7 @@ async fn board_more(
     let limit = p.limit(COLUMN_PAGE, COLUMN_MAX);
     let (cards, more) = st
         .db
-        .with(|conn| column_page(conn, key, p.cursor().as_ref(), limit))?;
+        .with(|conn| column_page(conn, key, f.only(), p.cursor().as_ref(), limit))?;
     Ok(Html(ColumnMoreTpl { cards, more }.render()?).into_response())
 }
 
@@ -265,6 +278,8 @@ async fn board_more(
 #[template(path = "scripts/board.html")]
 struct BoardTpl {
     page: Page,
+    /// Only starred cards are shown.
+    only: bool,
     columns: Vec<Column>,
     max: usize,
 }
@@ -275,13 +290,23 @@ struct CardTpl {
     c: Card,
 }
 
-async fn sketch_board(_: Owner, page: Page, State(st): State<AppState>) -> PageResult {
-    let columns = st.db.with(|conn| load_board(conn))?;
+async fn sketch_board(
+    _: Owner,
+    page: Page,
+    State(st): State<AppState>,
+    jar: CookieJar,
+    Query(show): Query<ShowQuery>,
+) -> PageResult {
+    let filter = Filter::read(&jar, "sketch", &show);
+    let only = filter.on;
+    let columns = st.db.with(|conn| load_board(conn, only))?;
     render(&BoardTpl {
         page: page.at("/sketch/board", "Board"),
+        only,
         columns,
         max: limits::NOTE,
     })
+    .map(|res| filter.remember(res))
 }
 
 /// The Pitches and Scripts boards became the one board.
@@ -347,18 +372,19 @@ struct NoteTpl {
     text: String,
     day: String,
     max: usize,
+    starred: bool,
 }
 
 async fn note_modal(_: Owner, State(st): State<AppState>, Path(id): Path<i64>) -> Response {
     let row = st.db.with(|conn| {
         conn.query_row(
-            "SELECT version, body, first_draft_day FROM scripts
+            "SELECT version, body, first_draft_day, starred FROM scripts
              WHERE id = ?1 AND col = 'ideas' AND archived_at IS NULL",
             [id],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get::<_, String>(2)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get::<_, String>(2)?, r.get(3)?)),
         )
     });
-    let (version, text, day) = match row {
+    let (version, text, day, starred) = match row {
         Ok(r) => r,
         Err(e) => return ApiError::from(e).into_response(),
     };
@@ -368,6 +394,7 @@ async fn note_modal(_: Owner, State(st): State<AppState>, Path(id): Path<i64>) -
         text,
         day: time::fmt_day(&day),
         max: limits::NOTE,
+        starred,
     };
     match tpl.render() {
         Ok(html) => Html(html).into_response(),
@@ -599,6 +626,23 @@ async fn portfolio(
         Ok(())
     })?;
     Ok(Json(json!({ "id": id, "in_portfolio": req.on })))
+}
+
+#[derive(Deserialize)]
+struct StarReq {
+    on: bool,
+}
+
+/// `POST /api/scripts/{id}/star`: sets or clears a card's favourite mark. It is not an
+/// edit: `version` and `updated_at` stay as they were.
+async fn star(
+    _: Owner,
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+    Json(req): Json<StarReq>,
+) -> ApiResult<Json<serde_json::Value>> {
+    st.db.with(|conn| stars::set(conn, "scripts", id, req.on))?;
+    Ok(Json(json!({ "id": id, "starred": req.on })))
 }
 
 /// Archives a card from any column; it keeps its column and returns there on restore.

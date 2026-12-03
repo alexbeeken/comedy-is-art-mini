@@ -67,17 +67,27 @@
 
     function addToWall(item) {
       var pitch = item.kind === 'pitch';
-      var b = ui(el(pitch ? 'a' : 'button', 'sticky'), 'sticky', 'shared', item.kind);
+      /* the same markup as templates/standup/_wall_item.html */
+      var b = ui(el('div', 'sticky'), 'sticky', 'shared', item.kind);
+      var text = ui(el(pitch ? 'a' : 'span', 'st', item.text), 'sticky-text', 'shared');
+      var star = ui(el('button', 'star'), 'star', 'shared');
+      star.type = 'button';
+      star.setAttribute('aria-pressed', 'false');
+      star.setAttribute('aria-label', 'Star');
+      star.title = 'Star (S)';
       if (pitch) {
-        b.href = CIA.url('/sketch/board');
+        text.href = CIA.url('/sketch/board');
         b.dataset.id = 'p' + item.id;
+        star.dataset.star = '/api/scripts/' + item.id + '/star';
       } else {
-        b.type = 'button';
+        b.tabIndex = 0;
+        b.setAttribute('role', 'button');
         b.dataset.id = item.id;
         b.dataset.modal = '/standup/stickies/' + item.id + '/modal';
+        star.dataset.star = '/api/standup/stickies/' + item.id + '/star';
       }
       var label = { joke: 'Joke', pitch: 'Pitch' }[item.kind] || 'Observation';
-      b.append(ui(el('span', 'st', item.text), 'sticky-text', 'shared'), ui(el('small', '', label + ' \u00b7 ' + item.time), 'sticky-meta', 'shared'));
+      b.append(text, ui(el('small', '', label + ' \u00b7 ' + item.time), 'sticky-meta', 'shared'), star);
       wall.insertBefore(b, wall.firstChild);
       bumpWall(1);
     }
@@ -128,7 +138,7 @@
     function open(s) { CIA.openModal('/standup/stickies/' + s.dataset.id + '/modal').catch(fail); }
     root.addEventListener('click', function (e) {
       var s = e.target.closest('.sticky[data-id]');
-      if (s && !e.target.closest('.moveto')) { open(s); }
+      if (s && !e.target.closest('.moveto, .star')) { open(s); }
     });
     root.addEventListener('keydown', function (e) {
       if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.sticky[data-id]')) {

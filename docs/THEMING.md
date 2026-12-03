@@ -272,14 +272,15 @@ The owner nav, top to bottom: `nav-list` holds Home and the shared pages (`nav-l
 | `script-page` | shared | A script page in Courier. | cowriter comments, owner comments, script editor, print, guest script, tech view | editor, read, comment, snapshot, tech, print |  |
 | `section` | shared | A titled section of a page. | Google settings, settings |  |  |
 | `section-heading` | shared | Ruled section heading (`.sec`). | sets, routine, cowriter comments, owner comments, Google settings, guest codes, home, questions, manage questions, settings, ideas |  |  |
-| `segmented` | shared | Segmented switch (one choice of a few). | guest codes, memorizer, random words, settings, ideas, sticky modal |  |  |
-| `segmented-option` | shared | One option of a segmented switch. | guest codes, memorizer, random words, settings, ideas, sticky modal |  | `aria-pressed="true"` is the chosen one |
+| `segmented` | shared | Segmented switch (one choice of a few). | guest codes, memorizer, random words, settings, ideas, sticky modal, stand-up board, sketch board |  |  |
+| `segmented-option` | shared | One option of a segmented switch. | guest codes, memorizer, random words, settings, ideas, sticky modal, stand-up board, sketch board |  | `aria-pressed="true"` is the chosen one (`aria-current` on the All / Starred links) |
 | `session-focus` | shared | Focus of a session. | owner layout (timer.js), calendar |  |  |
 | `session-length` | shared | Length of a session. | owner layout (timer.js), calendar |  |  |
 | `session-list` | shared | List of timer sessions. | owner layout (timer.js), calendar |  |  |
 | `session-row` | shared | One timer session. | owner layout (timer.js), calendar |  | running |
 | `session-time` | shared | Start and end time of a session. | owner layout (timer.js), calendar |  |  |
 | `show-more` | shared | The Show more button under a paged list (`CIA.more`). | stand-up board, sketch board, ideas, questions, manage questions, archive, tape, guest codes, owner comments, sets, shows, portfolio, calendar |  | loading |
+| `star` | shared | Favourite star on a sticky and in its modal: an outline until set, then filled. | ideas, stand-up board, sketch board, sticky modal, note modal |  | `aria-pressed="true"` is a starred note |
 | `sticky` | shared | A sticky note (idea, joke, pitch, script card). | sketch board, ideas, stand-up board | observation, joke, pitch (a sketch idea), script | dragging; sketch board cards also their column: ideas, legs, drafts, ready |
 | `sticky-actions` | shared | Row of actions on a sticky. | sketch board |  |  |
 | `sticky-meta` | shared | Date and counts at the bottom of a sticky. | ideas, stand-up board, sketch board |  |  |

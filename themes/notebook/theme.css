@@ -454,7 +454,7 @@
 [data-theme="notebook"] [data-ui="sticky"]:focus-visible,
 [data-theme="notebook"] [data-ui="sticky"]:focus-within,
 [data-theme="notebook"] [data-ui="sticky"][data-state~="dragging"] { --sticky-rotate: 0deg; }
-[data-theme="notebook"] button[data-ui="sticky"]:hover { box-shadow: 0 1px 1px rgba(60, 45, 10, 0.16), 0 14px 18px -8px rgba(60, 45, 10, 0.55); }
+[data-theme="notebook"] [data-ui="idea-wall"] [data-ui="sticky"]:hover { box-shadow: 0 1px 1px rgba(60, 45, 10, 0.16), 0 14px 18px -8px rgba(60, 45, 10, 0.55); }
 [data-theme="notebook"] [data-ui="sticky"][data-state~="dragging"] { box-shadow: var(--shadow-drag); }
 /* a strip of tape across the top */
 [data-theme="notebook"] [data-ui="sticky"]::before {
