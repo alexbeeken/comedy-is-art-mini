@@ -3,6 +3,8 @@
   'use strict';
 
   var boardCtl = null;
+  /* { id, text }: unsaved text for the sticky modal that is being reopened */
+  var restore = null;
 
   var ui = CIA.ui;
   function $(id) { return document.getElementById(id); }
@@ -65,18 +67,33 @@
     setKind(kind);
     buttons.forEach(function (b) { b.addEventListener('click', function () { setKind(b.dataset.kind); input.focus(); }); });
 
-    function addToWall(item) {
-      var pitch = item.kind === 'pitch';
-      /* the same markup as templates/standup/_wall_item.html */
-      var b = ui(el('div', 'sticky'), 'sticky', 'shared', item.kind);
-      var text = ui(el(pitch ? 'a' : 'span', 'st', item.text), 'sticky-text', 'shared');
+    /* The same markup as templates/standup/_wall_item.html. Until the server has it, the
+       sticky is provisional (data-state="pending"): no id, so it cannot be opened or starred. */
+    function addToWall(k, text) {
+      var b = ui(el('div', 'sticky'), 'sticky', 'shared', k);
+      CIA.state(b, 'pending', true);
+      var t = ui(el(k === 'pitch' ? 'a' : 'span', 'st', text), 'sticky-text', 'shared');
       var star = ui(el('button', 'star'), 'star', 'shared');
       star.type = 'button';
+      star.disabled = true;
       star.setAttribute('aria-pressed', 'false');
       star.setAttribute('aria-label', 'Star');
       star.title = 'Star (S)';
-      if (pitch) {
-        text.href = CIA.url('/sketch/board');
+      var label = { joke: 'Joke', pitch: 'Pitch' }[k] || 'Observation';
+      b.append(t, ui(el('small', '', label + ' \u00b7 ' + clock()), 'sticky-meta', 'shared'), star);
+      wall.insertBefore(b, wall.firstChild);
+      bumpWall(1);
+      return b;
+    }
+
+    /* The server has it: the provisional sticky becomes the real one. */
+    function settle(b, item) {
+      var t = b.querySelector('.st'), star = b.querySelector('.star');
+      if (item.text) { t.textContent = item.text; }
+      var meta = b.querySelector('small');
+      if (item.time) { meta.textContent = meta.textContent.replace(/[^ ]*$/, item.time); }
+      if (item.kind === 'pitch') {
+        t.href = CIA.url('/sketch/board');
         b.dataset.id = 'p' + item.id;
         star.dataset.star = '/api/scripts/' + item.id + '/star';
       } else {
@@ -86,10 +103,8 @@
         b.dataset.modal = '/standup/stickies/' + item.id + '/modal';
         star.dataset.star = '/api/standup/stickies/' + item.id + '/star';
       }
-      var label = { joke: 'Joke', pitch: 'Pitch' }[item.kind] || 'Observation';
-      b.append(text, ui(el('small', '', label + ' \u00b7 ' + item.time), 'sticky-meta', 'shared'), star);
-      wall.insertBefore(b, wall.firstChild);
-      bumpWall(1);
+      star.disabled = false;
+      CIA.state(b, 'pending', false);
     }
 
     function clock() {
@@ -97,20 +112,33 @@
       return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
     }
 
+    /* The box clears and the sticky shows at once; the POSTs go one at a time, in order. */
+    var sending = CIA.queue();
     form.addEventListener('submit', function (e) {
       e.preventDefault();
       var text = input.value.trim();
       if (!text) { return; }
+      var k = kind;
       err.textContent = '';
-      /* A pitch is a note on the sketch board, at the top of its Ideas column. */
-      var req = kind === 'pitch'
-        ? CIA.api('POST', '/api/sketch/notes', { text: text }).then(function (p) { return { kind: 'pitch', id: p.id, text: p.text, time: clock() }; })
-        : CIA.api('POST', '/api/standup/stickies', { kind: kind, text: text });
-      req.then(addToWall).then(function () {
-        input.value = '';
-        input.dispatchEvent(new Event('input'));
-        input.focus();
-      }).catch(function (ex) { err.textContent = ex.message; });
+      input.value = '';
+      input.dispatchEvent(new Event('input'));
+      input.focus();
+      var b = addToWall(k, text);
+      sending.push(function () {
+        /* A pitch is a note on the sketch board, at the top of its Ideas column. */
+        return k === 'pitch'
+          ? CIA.api('POST', '/api/sketch/notes', { text: text }).then(function (p) { return { kind: 'pitch', id: p.id, text: p.text }; })
+          : CIA.api('POST', '/api/standup/stickies', { kind: k, text: text });
+      }).then(function (item) { settle(b, item); }, function (ex) {
+        b.remove();
+        bumpWall(-1);
+        err.textContent = ex.message;
+        /* nothing is lost: the text comes back, unless something new is being typed */
+        if (!input.value) {
+          input.value = text;
+          input.dispatchEvent(new Event('input'));
+        }
+      });
     });
   }
 
@@ -157,16 +185,43 @@
     var gone = false;
     var current;
 
+    /* its own status badge: a save that ends after the modal closed must not write on the next one */
     var autosave = CIA.autosave(function () {
       var t = current().trim();
       if (gone || !t) { return Promise.resolve(); }
       return CIA.api('PUT', '/api/standup/stickies/' + id + '/text', { text: t });
-    });
+    }, 2000, root.querySelector('[data-save-status]'));
 
     function finish(extra) {
       return autosave.flush().then(extra || function () {}).then(function () { CIA.closeModal(); });
     }
-    $('m-close').addEventListener('click', function () { finish().catch(fail); });
+    /* Close does not wait for the save: it saves in the background. If that fails the
+       modal opens again with the unsaved text, so nothing typed is lost. */
+    $('m-close').addEventListener('click', function () {
+      if (!autosave.pending()) { CIA.closeModal(); return; }
+      CIA.closeModal();
+      autosave.flush().then(function (ok) {
+        if (ok) { return; }
+        var t = current().trim();
+        if (document.querySelector('#modal[open]') || !t) {
+          /* another modal is open: leave it alone, this one keeps retrying */
+          fail(new Error('Not saved yet, still retrying.'));
+          return;
+        }
+        restore = { id: id, text: t };
+        CIA.openModal('/standup/stickies/' + id + '/modal').then(function () {
+          /* the reopened modal saves it from here on */
+          var applied = !restore;
+          restore = null;
+          if (applied) { autosave.cancel(); }
+          fail(new Error('Could not save it. Your text is back in the sticky.'));
+        }, function () {
+          /* could not even reopen it: this saver keeps the text and keeps retrying */
+          restore = null;
+          fail(new Error('Could not save it yet. It will keep trying; stay on this page.'));
+        });
+      });
+    });
     $('m-archive').addEventListener('click', function () {
       gone = true;
       CIA.api('POST', '/api/standup/stickies/' + id + '/archive').then(function () {
@@ -175,10 +230,18 @@
       }).catch(function (e) { gone = false; fail(e); });
     });
 
+    /* reopened after a failed background save: the unsaved text, not the server's */
+    var back = restore && restore.id === id ? restore.text : null;
+    if (back !== null) { restore = null; }
+
     if (plain) {
       var ta = $('plain-text');
       current = function () { return ta.value; };
       ta.addEventListener('input', function () { updateSticky(id, ta.value); autosave(); });
+      if (back !== null) {
+        ta.value = back;
+        ta.dispatchEvent(new Event('input'));
+      }
       return;
     }
 
@@ -272,6 +335,11 @@
       });
     }
     render();
+    if (back !== null) {
+      setEditing(true);
+      area.value = back;
+      changed();
+    }
   }
 
   document.addEventListener('cia:modal-opened', function (e) {

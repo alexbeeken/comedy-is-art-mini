@@ -126,6 +126,8 @@ a { color: var(--color-accent); }
 .col > .nested { margin-left: 10px; }
 /* CIA.board */
 .board .sticky[data-id] { cursor: grab; user-select: none; }
+/* added but not confirmed by the server yet (an add box): faded, and not a button yet */
+.sticky[data-state~="pending"], .qa[data-state~="pending"] { opacity: 0.6; cursor: progress; }
 .board .sticky.dragging { position: fixed; z-index: 20; pointer-events: none; box-shadow: var(--shadow-drag); cursor: grabbing; }
 .board .drop-ph { border: 2px dashed var(--color-line); min-height: 60px; }
 .board .col.over h5 { border-bottom-color: var(--color-accent); }
@@ -139,6 +141,8 @@ a { color: var(--color-accent); }
 .modal { background-color: var(--color-surface); background-image: var(--surface-texture); border-radius: var(--radius-md); box-shadow: var(--shadow-surface); color: var(--color-ink); border: var(--border-width) var(--border-style) var(--color-ink); padding: clamp(14px, 3vw, 26px); width: calc(100% - 20px); max-width: 46em; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 dialog.modal:not([open]) { display: none; }
 dialog.modal::backdrop { background: var(--color-scrim); }
+/* CIA.openModal shows the dialog at once with a "Loading…" line until its content is in */
+dialog.modal[data-state~="loading"] { min-height: 6em; cursor: progress; }
 .mhead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; }
 .mhead h4 { margin: 0; font-size: 1.1rem; font-weight: var(--heading-weight); flex: 1 1 14em; min-width: 0; }
 .mhead .meta, .meta { color: var(--color-muted); font-size: 0.82rem; }

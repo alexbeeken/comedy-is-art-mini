@@ -7,8 +7,13 @@
  *                                     CIA.openModal, which call it). Hrefs read back from server HTML
  *                                     already carry the base; data-* attributes hold app paths.
  * CIA.api(method, path, body?)     -> Promise<parsed JSON | null>; throws Error(message) on non-2xx
- * CIA.openModal(path)              -> Promise<HTMLDialogElement>; HTML fragment into <dialog id="modal">
- * CIA.closeModal()                 -> closes it; 'cia:modal-closed' fires on document
+ * CIA.openModal(path)              -> Promise<HTMLDialogElement>; HTML fragment into <dialog id="modal">.
+ *                                     The dialog shows at once (data-state="loading", "Loading…") and
+ *                                     fills when the server answers; 'cia:modal-opened' then fires once.
+ *                                     A repeat open of the path still loading is ignored; a stale answer
+ *                                     is dropped; on an error the dialog closes and the promise rejects.
+ * CIA.closeModal()                 -> closes it; 'cia:modal-closed' fires on document (not when it is
+ *                                     closed before anything was shown)
  * CIA.board(root, { onMove, actions, adjacent }) -> (actions: [{label, run(sticky)}] extra menu entries) drag and drop of .sticky[data-id] between .col[data-col],
  *                                     plus a "Move to" menu on each sticky; adjacent: true allows only the
  *                                     neighbouring column(s) as targets (the menu lists only those).
@@ -29,6 +34,9 @@
  * CIA.moreButton(path, render)     -> the same button for a JSON list: CIA.api('GET', path) must return
  *                                     { items, next }; render(item) makes each element. null when !path.
  * CIA.autosave(fn, ms = 2000, statusEl)      -> debounced saver; call it after each change; .flush() saves now
+ *                                     (resolves true when saved, false when it failed); .cancel() stops it.
+ *                                     Made while a modal is open, it fires 'cia:saved' (detail.url) per save.
+ * CIA.queue()                      -> { push(task) }: runs tasks one at a time in order (add boxes)
  * CIA.counter(input, max)          -> "n / max" near the limit, enforces maxlength
  * CIA.fmtDay('2026-12-01')         -> '12-01-26'
  * CIA.notice(text)                 -> in-page message (role=alert) that fades after a few seconds
@@ -54,8 +62,53 @@
  *                                   S on a focused sticky toggles its star.
  *   <button data-more="/x/more?…">  Show more: CIA.more appends the next page of the list
  */
+
+/* Pure helpers (no DOM). Also loaded by node tests (tests/js/core.test.mjs). */
+var CIACore = (function () {
+  'use strict';
+
+  /* Runs tasks one at a time, in the order they were pushed: an add box that is submitted
+     again while the first one is still being sent. push(task) calls task() once the tasks
+     before it have settled and returns a promise of its result. A task that fails does not
+     stop the ones after it. */
+  function queue() {
+    var tail = Promise.resolve();
+    return {
+      push: function (task) {
+        var p = tail.then(function () { return task(); });
+        tail = p.then(function () {}, function () {});
+        return p;
+      }
+    };
+  }
+
+  /* Which open of the shared modal may fill it. begin(path) starts one and returns its
+     number, or null when that same path is already loading (a repeat click). live(n) is
+     false once a later open started or cancel() ran (the dialog closed), so a stale
+     response is dropped. done(n) ends loading. */
+  function sequence() {
+    var n = 0, loading = null;
+    return {
+      begin: function (path) {
+        if (loading === path) { return null; }
+        loading = path;
+        n += 1;
+        return n;
+      },
+      live: function (t) { return t === n && loading !== null; },
+      done: function (t) { if (t === n) { loading = null; } },
+      cancel: function () { n += 1; loading = null; },
+      loading: function () { return loading !== null; }
+    };
+  }
+
+  return { queue: queue, sequence: sequence };
+})();
+if (typeof module === 'object' && module.exports) { module.exports = CIACore; }
+
 (function () {
   'use strict';
+  if (typeof document === 'undefined') { return; }
 
 
   /* ------------------------------------------------------------ theme tags (docs/THEMING.md) */
@@ -111,13 +164,46 @@
 
   function dialog() { return document.getElementById('modal'); }
 
+  /* The dialog shows at once with data-state="loading" and fills when the server answers.
+     Only the latest open may fill it (a stale answer is dropped); a repeat open of the path
+     that is loading is ignored; closing it while loading (Escape) discards the answer.
+     'cia:modal-opened' fires once, after the real content is in. */
+  var opening = CIACore.sequence();
+  var shownAt = 0;
+  var filled = null;
+
+  function setLoading(d, on) {
+    state(d, 'loading', on);
+    if (on) { d.setAttribute('aria-busy', 'true'); } else { d.removeAttribute('aria-busy'); }
+  }
+
   async function openModal(path) {
     var d = dialog();
-    var res = await fetch(url(path), { credentials: 'same-origin', headers: { 'X-CIA': '1', 'Accept': 'text/html' } });
-    if (!res.ok) { throw new Error('Could not open (' + res.status + ')'); }
-    d.innerHTML = await res.text();
+    var turn = opening.begin(path);
+    if (turn === null) { return d; }
     d.dataset.url = path;
-    if (!d.open) { d.showModal(); }
+    setLoading(d, true);
+    var wait = ui(document.createElement('p'), 'meta', 'shared');
+    wait.className = 'meta';
+    wait.setAttribute('role', 'status');
+    wait.textContent = 'Loading…';
+    d.replaceChildren(wait);
+    if (!d.open) { d.showModal(); shownAt = Date.now(); }
+    var html;
+    try {
+      var res = await fetch(url(path), { credentials: 'same-origin', headers: { 'X-CIA': '1', 'Accept': 'text/html' } });
+      if (!res.ok) { throw new Error('Could not open (' + res.status + ')'); }
+      html = await res.text();
+    } catch (err) {
+      if (!opening.live(turn)) { return d; }
+      closeModal();
+      throw err;
+    }
+    if (!opening.live(turn)) { return d; }
+    opening.done(turn);
+    setLoading(d, false);
+    d.innerHTML = html;
+    filled = path;
     var first = d.querySelector('[autofocus], input, textarea, select, button');
     if (first) { first.focus(); }
     document.dispatchEvent(new CustomEvent('cia:modal-opened', { detail: { url: path, dialog: d } }));
@@ -360,51 +446,90 @@
       sticky.focus();
     }
 
+    /* Each sticky gets only its "Move to" button up front; the list is built when it is
+       opened. The handlers are delegated: one set per board, none per sticky. */
     function addMenu(sticky) {
       if (sticky.querySelector(':scope > .moveto')) { return; }
       var wrap = ui(document.createElement('div'), 'move-menu', 'shared');
       wrap.className = 'moveto';
       var btn = ui(document.createElement('button'), 'move-menu-toggle', 'shared');
       btn.type = 'button';
+      btn.className = 'moveto-toggle';
       btn.textContent = 'Move to';
       btn.setAttribute('aria-haspopup', 'true');
       btn.setAttribute('aria-expanded', 'false');
-      var menu = ui(document.createElement('div'), 'move-menu-list', 'shared');
-      menu.className = 'moveto-menu';
-      menu.hidden = true;
-      function close() { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); }
-      btn.addEventListener('click', function (e) {
-        e.stopPropagation();
-        if (!menu.hidden) { close(); return; }
-        menu.replaceChildren();
-        var here = sticky.closest('.col[data-col]');
-        cols().forEach(function (c) {
-          if (c === here || !allowed(here, c)) { return; }
-          var b = ui(document.createElement('button'), 'move-menu-item', 'shared');
-          b.type = 'button';
-          b.textContent = colLabel(c);
-          b.addEventListener('click', function (ev) { ev.stopPropagation(); close(); moveTo(sticky, c); });
-          menu.appendChild(b);
-        });
-        (opts.actions || []).forEach(function (a) {
-          var b = ui(document.createElement('button'), 'move-menu-item', 'shared', 'extra');
-          b.type = 'button';
-          b.className = 'extra';
-          b.textContent = a.label;
-          b.addEventListener('click', function (ev) { ev.stopPropagation(); close(); a.run(sticky); });
-          menu.appendChild(b);
-        });
-        menu.hidden = false;
-        btn.setAttribute('aria-expanded', 'true');
-        var f = menu.querySelector('button');
-        if (f) { f.focus(); }
-      });
-      menu.addEventListener('keydown', function (e) { if (e.key === 'Escape') { e.stopPropagation(); close(); btn.focus(); } });
-      document.addEventListener('click', function (e) { if (!wrap.contains(e.target)) { close(); } });
-      wrap.append(btn, menu);
-      wrap.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+      wrap.appendChild(btn);
       sticky.appendChild(wrap);
     }
+
+    function closeMenu(wrap) {
+      var menu = wrap.querySelector(':scope > .moveto-menu');
+      if (menu) { menu.hidden = true; }
+      wrap.querySelector(':scope > .moveto-toggle').setAttribute('aria-expanded', 'false');
+    }
+
+    function openMenu(wrap) {
+      var sticky = wrap.parentNode, btn = wrap.querySelector(':scope > .moveto-toggle');
+      var menu = wrap.querySelector(':scope > .moveto-menu');
+      if (!menu) {
+        menu = ui(document.createElement('div'), 'move-menu-list', 'shared');
+        menu.className = 'moveto-menu';
+        wrap.appendChild(menu);
+      }
+      menu.replaceChildren();
+      var here = sticky.closest('.col[data-col]');
+      cols().forEach(function (c) {
+        if (c === here || !allowed(here, c)) { return; }
+        var b = ui(document.createElement('button'), 'move-menu-item', 'shared');
+        b.type = 'button';
+        b.textContent = colLabel(c);
+        b.ciaRun = function () { moveTo(sticky, c); };
+        menu.appendChild(b);
+      });
+      (opts.actions || []).forEach(function (a) {
+        var b = ui(document.createElement('button'), 'move-menu-item', 'shared', 'extra');
+        b.type = 'button';
+        b.className = 'extra';
+        b.textContent = a.label;
+        b.ciaRun = function () { a.run(sticky); };
+        menu.appendChild(b);
+      });
+      menu.hidden = false;
+      btn.setAttribute('aria-expanded', 'true');
+      var f = menu.querySelector('button');
+      if (f) { f.focus(); }
+    }
+
+    function closeMenusOutside(target) {
+      root.querySelectorAll('.moveto-menu:not([hidden])').forEach(function (m) {
+        if (!m.parentNode.contains(target)) { closeMenu(m.parentNode); }
+      });
+    }
+    root.addEventListener('click', function (e) {
+      var wrap = e.target.closest('.moveto');
+      if (!wrap || !root.contains(wrap)) { return; }
+      /* the sticky under it must not open, nor a [data-modal] handler on the document run */
+      e.stopPropagation();
+      closeMenusOutside(e.target);
+      var item = e.target.closest('.moveto-menu > button');
+      if (item) {
+        closeMenu(wrap);
+        if (item.ciaRun) { item.ciaRun(); }
+        return;
+      }
+      if (!e.target.closest('.moveto-toggle')) { return; }
+      var menu = wrap.querySelector(':scope > .moveto-menu');
+      if (menu && !menu.hidden) { closeMenu(wrap); } else { openMenu(wrap); }
+    });
+    root.addEventListener('keydown', function (e) {
+      if (e.key !== 'Escape' || !e.target.closest('.moveto-menu')) { return; }
+      var wrap = e.target.closest('.moveto');
+      e.stopPropagation();
+      closeMenu(wrap);
+      wrap.querySelector(':scope > .moveto-toggle').focus();
+    });
+    /* a click anywhere else closes an open menu (clicks inside one stop at the root) */
+    document.addEventListener('click', function (e) { closeMenusOutside(e.target); });
 
     function wire() { root.querySelectorAll('.sticky[data-id]').forEach(addMenu); }
     wire();
@@ -441,15 +566,60 @@
       drag.started = true;
       drag.fromCol = s.parentNode;
       drag.fromNext = s.nextSibling;
-      drag.dx = e.clientX - r.left;
-      drag.dy = e.clientY - r.top;
+      drag.x0 = e.clientX;
+      drag.y0 = e.clientY;
       drag.ph = ui(document.createElement('div'), 'drop-placeholder', 'shared');
       drag.ph.className = 'drop-ph';
       drag.ph.style.height = r.height + 'px';
       s.parentNode.insertBefore(drag.ph, s);
+      /* fixed where it was; frame() then only moves it with a transform */
+      s.style.left = r.left + 'px';
+      s.style.top = r.top + 'px';
       s.style.width = r.width + 'px';
       s.classList.add('dragging');
       state(s, 'dragging', true);
+      drag.over = null;
+    }
+
+    /* Puts the gap at `ref` in `parent`, unless it is already there. */
+    function placeGap(parent, ref) {
+      if (drag.ph.parentNode !== parent || drag.ph.nextSibling !== ref) { parent.insertBefore(drag.ph, ref); }
+    }
+
+    /* One update per animation frame for the latest pointer position: reads first
+       (what is under the pointer, the cards' boxes), then writes. */
+    function frame() {
+      var d = drag;
+      if (!d || !d.started) { return; }
+      d.raf = 0;
+      var x = d.cx, y = d.cy, s = d.sticky;
+      var under = document.elementFromPoint(x, y);
+      var col = under && under.closest('.col[data-col]');
+      var home = false;
+      if (col && !allowed(d.fromCol, col)) {
+        /* not a target: the gap goes back where the sticky came from, so a drop here moves nothing */
+        col = null;
+        home = true;
+      }
+      var target = col && root.contains(col) ? col : null;
+      var before = null;
+      if (target) {
+        var cards = target.querySelectorAll('.sticky[data-id]');
+        for (var i = 0; i < cards.length && !before; i++) {
+          if (cards[i] === s) { continue; }
+          var r = cards[i].getBoundingClientRect();
+          if (y < r.top + r.height / 2) { before = cards[i]; }
+        }
+      }
+      s.style.transform = 'translate(' + (x - d.x0) + 'px, ' + (y - d.y0) + 'px)';
+      if (home) { placeGap(s.parentNode, s); }
+      if (col !== d.over) {
+        if (d.over) { d.over.classList.remove('over'); state(d.over, 'over', false); }
+        if (col && cols().indexOf(col) >= 0) { col.classList.add('over'); state(col, 'over', true); }
+        d.over = col;
+      }
+      /* below the last loaded card the gap stays above Show more */
+      if (target) { placeGap(target, before || target.querySelector(':scope > [data-more]')); }
     }
 
     root.ownerDocument.addEventListener('pointermove', function (e) {
@@ -459,38 +629,26 @@
         start(e);
       }
       e.preventDefault();
-      var s = drag.sticky;
-      s.style.left = (e.clientX - drag.dx) + 'px';
-      s.style.top = (e.clientY - drag.dy) + 'px';
-      var under = document.elementFromPoint(e.clientX, e.clientY);
-      var col = under && under.closest('.col[data-col]');
-      if (col && !allowed(drag.fromCol, col)) {
-        /* not a target: the gap goes back where the sticky came from, so a drop here moves nothing */
-        col = null;
-        s.parentNode.insertBefore(drag.ph, s);
-      }
-      cols().forEach(function (c) { c.classList.toggle('over', c === col); state(c, 'over', c === col); });
-      if (!col || !root.contains(col)) { return; }
-      var before = null;
-      col.querySelectorAll('.sticky[data-id]').forEach(function (o) {
-        if (before || o === s) { return; }
-        var r = o.getBoundingClientRect();
-        if (e.clientY < r.top + r.height / 2) { before = o; }
-      });
-      /* below the last loaded card the gap stays above Show more */
-      col.insertBefore(drag.ph, before || col.querySelector(':scope > [data-more]'));
+      drag.cx = e.clientX;
+      drag.cy = e.clientY;
+      if (!drag.raf) { drag.raf = requestAnimationFrame(frame); }
     });
 
     function end(e, cancel) {
       if (!drag || e.pointerId !== drag.id) { return; }
       var d = drag;
+      if (d.started && d.raf) {
+        /* the drop lands where the last move pointed */
+        cancelAnimationFrame(d.raf);
+        if (!cancel) { frame(); }
+      }
       drag = null;
       if (!d.started) { return; }
       var s = d.sticky;
       s.classList.remove('dragging');
       state(s, 'dragging', false);
-      s.style.left = s.style.top = s.style.width = '';
-      cols().forEach(function (c) { c.classList.remove('over'); state(c, 'over', false); });
+      s.style.left = s.style.top = s.style.width = s.style.transform = '';
+      if (d.over) { d.over.classList.remove('over'); state(d.over, 'over', false); }
       if (cancel) {
         d.ph.remove();
         return;
@@ -591,44 +749,62 @@
   function setStatus(kind, text, own) {
     var el = own || statusEl();
     if (!el) { return; }
+    /* called on every keystroke: write only when it changes */
+    var now = (el.getAttribute('data-state') || '').split(' ');
+    if (el.textContent === text && now.indexOf(kind) >= 0) { return; }
     el.textContent = text;
     ['saved', 'saving', 'error'].forEach(function (k) { state(el, k, k === kind); });
   }
 
   /* `own`: the status element to update, for a page with several savers (else the open
-     modal's, else the page's first). */
+     modal's, else the page's first). flush() saves now (or waits for the save in flight)
+     and resolves to true when it saved, false when it failed (it retries on its own).
+     cancel() stops it for good. A saver made for an open modal fires 'cia:saved'
+     (detail.url: that modal's path) on document after each save. */
   function autosave(fn, ms, own) {
     ms = ms || 2000;
-    var timer = null, busy = false, again = false;
-    async function run() {
+    var d = dialog();
+    var where = d && d.open ? d.dataset.url : null;
+    var timer = null, running = null, again = false, stopped = false;
+    function run() {
       timer = null;
-      if (busy) { again = true; return; }
-      busy = true;
-      try {
-        await fn();
+      if (running) { again = true; return running; }
+      running = Promise.resolve().then(fn).then(function () { return true; }, function () { return false; }).then(function (ok) {
+        running = null;
+        if (stopped) { return ok; }
+        if (!ok) {
+          setStatus('error', 'Not saved, retrying', own);
+          again = false;
+          timer = setTimeout(run, ms);
+          return false;
+        }
+        if (where) { document.dispatchEvent(new CustomEvent('cia:saved', { detail: { url: where } })); }
+        if (again) { again = false; return run(); }
         /* typed again while it was saving: still not all saved */
-        if (!again && !timer) { setStatus('saved', 'Saved', own); }
-      } catch (e) {
-        setStatus('error', 'Not saved, retrying', own);
-        again = false;
-        busy = false;
-        timer = setTimeout(run, ms);
-        return;
-      }
-      busy = false;
-      if (again) { again = false; run(); }
+        if (!timer) { setStatus('saved', 'Saved', own); }
+        return true;
+      });
+      return running;
     }
     function trigger() {
+      if (stopped) { return; }
       setStatus('saving', 'Saving…', own);
       clearTimeout(timer);
       timer = setTimeout(run, ms);
     }
     trigger.flush = function () {
-      if (!timer) { return Promise.resolve(); }
-      clearTimeout(timer);
-      return run();
+      if (timer) {
+        clearTimeout(timer);
+        return run();
+      }
+      return running || Promise.resolve(true);
     };
-    trigger.pending = function () { return timer !== null || busy; };
+    trigger.pending = function () { return timer !== null || running !== null; };
+    trigger.cancel = function () {
+      stopped = true;
+      clearTimeout(timer);
+      timer = null;
+    };
     return trigger;
   }
 
@@ -766,14 +942,21 @@
     var d = dialog();
     if (d) {
       d.addEventListener('close', function () {
-        var was = d.dataset.url;
-        d.replaceChildren();
-        delete d.dataset.url;
-        document.dispatchEvent(new CustomEvent('cia:modal-closed', { detail: { url: was } }));
+        /* 'cia:modal-closed' names what was shown; closed while still loading, nothing was */
+        var was = filled;
+        filled = null;
+        /* already opened again (the close event comes a moment after close()) */
+        if (!d.open) {
+          opening.cancel();
+          setLoading(d, false);
+          d.replaceChildren();
+          delete d.dataset.url;
+        }
+        if (was) { document.dispatchEvent(new CustomEvent('cia:modal-closed', { detail: { url: was } })); }
       });
-      /* click on the backdrop closes */
+      /* click on the backdrop closes (not the second click of the double click that opened it) */
       d.addEventListener('click', function (e) {
-        if (e.target !== d) { return; }
+        if (e.target !== d || Date.now() - shownAt < 500) { return; }
         var r = d.getBoundingClientRect();
         if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) { closeModal(); }
       });
@@ -806,6 +989,7 @@
     confirmRow: confirmRow,
     promptRow: promptRow,
     ui: ui,
-    state: state
+    state: state,
+    queue: CIACore.queue
   };
 })();

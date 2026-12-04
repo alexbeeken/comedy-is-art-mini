@@ -247,11 +247,11 @@ The owner nav, top to bottom: `nav-list` holds Home and the shared pages (`nav-l
 | `layout` | shared | Purely structural wrapper (rows, grids, spacers, hidden data holders). Leave it alone. | memorizer, sets, owner layout (timer.js), archive, long code, calendar, routine, cowriter comments, script editor, Google settings, guest home, guest codes, guest script, home, games, suggestions, warm-ups, portfolio, portfolio reader, inspiration, questions, manage questions, random words, sketch board, note modal, settings, shows, tech view, board, ideas, sticky modal, tape |  |  |
 | `link` | shared | Plain text link. | error pages, calendar, routine, owner comments, print, Google settings, guest home, portfolio reader, questions, manage questions, random words, settings, ideas, tape, tape view |  |  |
 | `link-button` | shared | Button styled as a small underlined link. | shows |  |  |
-| `log-entry` | shared | One entry in a log (answer, question, comment, archived item). | archive, questions, owner comments, manage questions | answer, question, comment, archive | open, retired, resolved |
+| `log-entry` | shared | One entry in a log (answer, question, comment, archived item). | archive, questions, owner comments, manage questions | answer, question, comment, archive | open, retired, resolved, pending (an answer not confirmed by the server yet) |
 | `log-entry-actions` | shared | Actions and tags of an entry. | archive, questions, owner comments, manage questions |  |  |
 | `log-entry-text` | shared | The entry text; click shows its actions. | archive, questions, owner comments |  |  |
-| `meta` | shared | Secondary text: dates, counts, hints, status lines. | unbuilt modals, archive, games, warm-ups, memorizer, questions, sets, owner layout (timer.js), sign-in, long code, cowriter comments, owner comments, script editor, Google settings, guest codes, portfolio, portfolio reader, manage questions, random words, settings, tech view, sticky modal, tape, tape view |  |  |
-| `modal` | shared | The shared dialog (`<dialog id="modal">`). Its backdrop is `--color-scrim`. | owner layout, guest layout |  | `[open]`; fullscreen while the editor is full screen |
+| `meta` | shared | Secondary text: dates, counts, hints, status lines. | unbuilt modals, any page (core.js), archive, games, warm-ups, memorizer, questions, sets, owner layout (timer.js), sign-in, long code, cowriter comments, owner comments, script editor, Google settings, guest codes, portfolio, portfolio reader, manage questions, random words, settings, tech view, sticky modal, tape, tape view |  |  |
+| `modal` | shared | The shared dialog (`<dialog id="modal">`). Its backdrop is `--color-scrim`. | owner layout, guest layout |  | `[open]`; fullscreen while the editor is full screen; loading while its content is fetched (it holds only a `meta` "Loading…" line) |
 | `modal-head` | shared | Title row of a modal. | unbuilt modals, script editor, sticky modal, note modal |  |  |
 | `modal-title` | shared | Title in a modal head. | unbuilt modals, sticky modal, note modal |  |  |
 | `move-menu` | shared | "Move to" control on a board sticky. | any page (core.js) |  |  |
@@ -287,7 +287,7 @@ The owner nav, top to bottom: `nav-list` holds Home and the shared pages (`nav-l
 | `session-time` | shared | Start and end time of a session. | owner layout (timer.js), calendar |  |  |
 | `show-more` | shared | The Show more button under a paged list (`CIA.more`). | stand-up board, sketch board, ideas, questions, manage questions, archive, tape, guest codes, owner comments, sets, shows, portfolio, calendar |  | loading |
 | `star` | shared | Favourite star on a sticky and in its modal: an outline until set, then filled. | ideas, stand-up board, sketch board, sticky modal, note modal |  | `aria-pressed="true"` is a starred note |
-| `sticky` | shared | A sticky note (idea, joke, pitch, script card). | sketch board, ideas, stand-up board | observation, joke, pitch (a sketch idea), script | dragging; sketch board cards also their column: ideas, legs, drafts, ready |
+| `sticky` | shared | A sticky note (idea, joke, pitch, script card). | sketch board, ideas, stand-up board | observation, joke, pitch (a sketch idea), script | dragging; pending (just added, not confirmed by the server yet); sketch board cards also their column: ideas, legs, drafts, ready |
 | `sticky-actions` | shared | Row of actions on a sticky. | sketch board |  |  |
 | `sticky-meta` | shared | Date and counts at the bottom of a sticky. | ideas, stand-up board, sketch board |  |  |
 | `sticky-excerpt` | shared | A short excerpt of a sketch idea under its first line. | sketch board |  |  |

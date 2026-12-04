@@ -207,6 +207,9 @@
 [data-theme="black-and-white"] [data-ui="sticky"][data-variant~="pitch"],
 [data-theme="black-and-white"] [data-ui="sticky"][data-variant~="script"] { border: 5px double var(--color-ink); }
 [data-theme="black-and-white"] [data-ui="sticky"][data-variant~="script"][data-state~="ready"] { border-style: solid; border-width: 3px; }
+/* not confirmed by the server yet: a dashed outline instead of a fade */
+[data-theme="black-and-white"] [data-ui="sticky"][data-state~="pending"],
+[data-theme="black-and-white"] [data-ui="log-entry"][data-state~="pending"] { border-style: dashed; opacity: 1; }
 [data-theme="black-and-white"] [data-ui="tag"] { border: 1px solid var(--color-ink); font-family: var(--font-mono); text-transform: uppercase; letter-spacing: 0.04em; }
 [data-theme="black-and-white"] [data-ui="tag"][data-variant~="observation"] { background: var(--color-ink); color: var(--color-page); }
 [data-theme="black-and-white"] [data-ui="tag"][data-variant~="idea"] { background: var(--color-page); border-style: dashed; border-width: 2px; }
@@ -221,6 +224,7 @@
 [data-theme="black-and-white"] [data-ui="timer-panel"] { border-width: 3px; }
 [data-theme="black-and-white"] [data-ui="modal"] { border-width: 3px; }
 [data-theme="black-and-white"] [data-ui="modal"][data-state~="fullscreen"] { box-shadow: none; }
+[data-theme="black-and-white"] [data-ui="modal"][data-state~="loading"] { border-style: dashed; }
 [data-theme="black-and-white"] [data-ui="script-page"]:not([data-variant~="print"]) { border: 2px solid var(--color-ink); box-shadow: 4px 4px 0 var(--color-ink); }
 [data-theme="black-and-white"] [data-ui="script-desk"] { background-image: var(--bw-hatch); }
 [data-theme="black-and-white"] [data-ui="theme-option"][data-state~="current"] { border: 3px solid var(--color-ink); box-shadow: 4px 4px 0 var(--color-ink); padding: 8px 10px; }
