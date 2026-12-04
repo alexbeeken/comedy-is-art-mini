@@ -199,6 +199,7 @@ pub fn startup(state: &AppState) {
     state.theme.set(state.db.with(|conn| theme::load(conn)));
     features::auth::startup(state);
     features::questions::startup(state);
+    features::scripts::startup(state);
     features::google::startup(state);
 }
 

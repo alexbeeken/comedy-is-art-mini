@@ -133,6 +133,42 @@ const MENU: i64 = 30;
 /// Scripts a show may hold (adding more is refused), so its running order is bounded.
 const MAX_SHOW_SCRIPTS: i64 = 100;
 
+/// The running orders of several shows at once (`show_id` -> lines), without script
+/// bodies: a script's page count is the stored one, and its body is read only while none
+/// is stored.
+fn running_orders(
+    conn: &Connection,
+    show_ids: &[i64],
+) -> rusqlite::Result<std::collections::HashMap<i64, Vec<Line>>> {
+    let mut out: std::collections::HashMap<i64, Vec<Line>> = std::collections::HashMap::new();
+    if show_ids.is_empty() {
+        return Ok(out);
+    }
+    let marks = vec!["?"; show_ids.len()].join(",");
+    let mut st = conn.prepare(&format!(
+        "SELECT ss.show_id, s.id, s.title, s.col, s.is_bit, s.pages,
+                CASE WHEN s.pages IS NULL THEN s.body END
+         FROM show_scripts ss JOIN scripts s ON s.id = ss.script_id
+         WHERE ss.show_id IN ({marks}) AND s.archived_at IS NULL AND s.col <> 'ideas'
+         ORDER BY ss.show_id, ss.position, s.id"
+    ))?;
+    let mut rows = st.query(rusqlite::params_from_iter(show_ids))?;
+    while let Some(r) = rows.next()? {
+        let list = out.entry(r.get(0)?).or_default();
+        let col: String = r.get(3)?;
+        let body: Option<String> = r.get(6)?;
+        list.push(Line {
+            id: r.get(1)?,
+            n: list.len() + 1,
+            title: r.get(2)?,
+            stage: col_label(&col),
+            not_ready: col != "ready",
+            pages: Form::pages_or_count(r.get(5)?, r.get(4)?, body.as_deref()),
+        });
+    }
+    Ok(out)
+}
+
 /// Shows in date order (undated last), keyset on `(show_day IS NULL, show_day, id)`.
 fn load_shows(
     conn: &Connection,
@@ -169,33 +205,34 @@ fn load_shows(
         )),
         _ => None,
     };
-    let mut menu = conn.prepare_cached(
-        "SELECT id, title FROM scripts s WHERE archived_at IS NULL AND col <> 'ideas'
-           AND NOT EXISTS (SELECT 1 FROM show_scripts ss WHERE ss.show_id = ?1 AND ss.script_id = s.id)
-         ORDER BY title, id LIMIT ?2",
-    )?;
+    // One query for every running order on the page, and one for the "Add a script" menu:
+    // the first MENU + 1 + (the longest running order) candidates by title, so each show can
+    // drop its own members and still have MENU + 1 left.
+    let ids: Vec<i64> = all.iter().map(|(id, _, _)| *id).collect();
+    let mut orders = running_orders(conn, &ids)?;
+    let longest = orders.values().map(Vec::len).max().unwrap_or(0) as i64;
+    let candidates: Vec<(i64, String)> = if all.is_empty() {
+        Vec::new()
+    } else {
+        conn.prepare_cached(
+            "SELECT id, title FROM scripts WHERE archived_at IS NULL AND col <> 'ideas'
+             ORDER BY title, id LIMIT ?1",
+        )?
+        .query_map([MENU + 1 + longest], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?
+    };
     let mut shows = Vec::new();
     {
         for (id, name, day) in all {
-            let list = show_scripts(conn, id)?;
-            let mut options: Vec<(i64, String)> = menu
-                .query_map(rusqlite::params![id, MENU + 1], |r| {
-                    Ok((r.get(0)?, r.get(1)?))
-                })?
-                .collect::<rusqlite::Result<_>>()?;
-            let search = paging::trim(&mut options, MENU);
-            let lines: Vec<Line> = list
+            let lines = orders.remove(&id).unwrap_or_default();
+            let members: HashSet<i64> = lines.iter().map(|l| l.id).collect();
+            let mut options: Vec<(i64, String)> = candidates
                 .iter()
-                .enumerate()
-                .map(|(i, s)| Line {
-                    id: s.id,
-                    n: i + 1,
-                    title: s.title.clone(),
-                    stage: col_label(&s.col),
-                    not_ready: s.not_ready(),
-                    pages: s.form.page_count(&s.body),
-                })
+                .filter(|(sid, _)| !members.contains(sid))
+                .take(MENU as usize + 1)
+                .cloned()
                 .collect();
+            let search = paging::trim(&mut options, MENU);
             let total = lines.iter().map(|l| l.pages).sum();
             let day = day.unwrap_or_default();
             shows.push(ShowView {
@@ -624,6 +661,38 @@ async fn g_shows_id_tech(
     tech_page(page, who, &state, id)
 }
 
+/// `script id -> version` for the scripts of a show this viewer may see, without reading
+/// any text. Same rule as `tech_scripts`: a guest gets the version of the Ready text (the
+/// live one while Ready, else the snapshot's), or the live one when there is neither.
+fn tech_versions(
+    conn: &Connection,
+    who: &Viewer,
+    show_id: i64,
+) -> rusqlite::Result<BTreeMap<String, i64>> {
+    let guest = matches!(who, Viewer::Guest(_));
+    let mut st = conn.prepare(
+        "SELECT s.id,
+                CASE WHEN ?2 AND s.col <> 'ready' AND n.id IS NOT NULL THEN n.version
+                     ELSE s.version END
+         FROM show_scripts ss JOIN scripts s ON s.id = ss.script_id
+              LEFT JOIN script_snapshots n ON n.id = s.ready_snapshot_id
+         WHERE ss.show_id = ?1 AND s.archived_at IS NULL AND s.col <> 'ideas'",
+    )?;
+    let mut rows: Vec<(i64, i64)> = st
+        .query_map(rusqlite::params![show_id, guest], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+    if let Viewer::Guest(g) = who {
+        let ok: HashSet<i64> = access::scripts_for_guest(conn, g)?.into_iter().collect();
+        rows.retain(|(id, _)| ok.contains(id));
+    }
+    Ok(rows
+        .into_iter()
+        .map(|(id, v)| (id.to_string(), v))
+        .collect())
+}
+
 async fn get_api_shows_id_versions(
     who: Viewer,
     State(state): State<AppState>,
@@ -631,10 +700,7 @@ async fn get_api_shows_id_versions(
 ) -> ApiResult<Json<Value>> {
     let map = state.db.with(|conn| -> ApiResult<BTreeMap<String, i64>> {
         check_tech(conn, &who, id)?;
-        Ok(tech_scripts(conn, &who, id)?
-            .into_iter()
-            .map(|s| (s.id.to_string(), s.version))
-            .collect())
+        Ok(tech_versions(conn, &who, id)?)
     })?;
     Ok(Json(json!(map)))
 }

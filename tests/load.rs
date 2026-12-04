@@ -66,6 +66,8 @@ pub fn loaded() -> TestApp {
     app.db()
         .with(|conn| conn.execute_batch(FIXTURE))
         .expect("load fixture");
+    // As at boot: the page counts the fixture rows do not carry yet (migration 350).
+    comedy_is_art::features::scripts::startup(&app.state);
     app
 }
 
@@ -80,6 +82,7 @@ async fn small_snapshot() {
     app.db()
         .with(|conn| conn.execute_batch(SMALL))
         .expect("small fixture");
+    comedy_is_art::features::scripts::startup(&app.state);
     let owner = app.owner();
     let today = chrono::Local::now().format("%Y-%m-%d").to_string();
     let day = format!("/calendar/day/{today}");

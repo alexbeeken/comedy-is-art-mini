@@ -159,6 +159,10 @@ scripts(id, pitch_id→pitches SET NULL NULL, title<=255, body<=100000 DEFAULT '
         is_note 0|1 (1 only with stage 'first'), col (generated: is_note → 'ideas', first → 'legs',
         middle → 'drafts', final → 'ready'), pitch_day NULL, ready_snapshot_id→script_snapshots SET NULL NULL,
         -- migration 340 (bits): is_bit 0|1 (how `body` is read: 0 a script, 1 a bit; dormant while a note)
+        -- migration 350: pages INTEGER NULL = stored page count of `body` read in its form (Form::stored_pages);
+        --   NULL for a note and until the startup backfill (scripts::startup) has filled it. Written by every
+        --   statement that sets `body` or `is_bit` (editor save, bit switch, Ideas→Legs; Legs→Ideas sets NULL).
+        --   Lists (board, portfolio, shows) read it instead of the body and count from the body only if it is NULL.
 script_days(script_id→scripts CASCADE, day, PK(both))    -- the badge: distinct local days the script text changed
 shows(id, name<=255, show_day NULL, created_at)
 show_scripts(show_id→shows CASCADE, script_id→scripts CASCADE, position REAL, PK(both))

@@ -181,12 +181,13 @@ async fn save(
         {
             return Err(ApiError::invalid("A cue must be at most 255 characters."));
         }
+        // Same count as `Form::stored_pages`, from the elements already read.
         let pages = fountain::page_count(&elements);
         tx.execute(
             "UPDATE scripts SET body = ?1, title = COALESCE(?2, title), version = version + 1,
-               updated_at = ?3
-             WHERE id = ?4",
-            (&req.body, &title, time::now_utc(), id),
+               updated_at = ?3, pages = ?4
+             WHERE id = ?5",
+            (&req.body, &title, time::now_utc(), pages as i64, id),
         )?;
         // The badge counts distinct local days on which the script text changed.
         if old_body != req.body {
