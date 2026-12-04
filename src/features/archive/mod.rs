@@ -117,14 +117,26 @@ fn page_of(
         (c.key(0).to_string(), c.id)
     });
     let (table, text) = (src.table, src.text);
+    // With no search term the LIKE is left out, so SQLite never reads the note bodies
+    // just to match them.
+    let search = !q.is_empty();
+    let filter = if search {
+        format!("AND {text} LIKE ?1 ESCAPE '\\'")
+    } else {
+        String::new()
+    };
     let mut st = conn.prepare_cached(&format!(
         "SELECT id, {text}, col, archived_at FROM {table}
-          WHERE archived_at IS NOT NULL AND {text} LIKE ?1 ESCAPE '\\'
+          WHERE archived_at IS NOT NULL {filter}
             AND (archived_at < ?2 OR (archived_at = ?2 AND id < ?3))
           ORDER BY archived_at DESC, id DESC LIMIT ?4"
     ))?;
+    let limit_plus = limit + 1;
+    let blank = String::new();
+    let params: [&dyn rusqlite::ToSql; 4] =
+        [if search { &pat } else { &blank }, &at, &id, &limit_plus];
     let mut rows: Vec<Entry> = st
-        .query_map(rusqlite::params![pat, at, id, limit + 1], |r| {
+        .query_map(params.as_slice(), |r| {
             let text: String = r.get(1)?;
             let col: String = r.get(2)?;
             let at: String = r.get(3)?;
@@ -149,13 +161,45 @@ fn page_of(
     };
     let mut groups = group(rows);
     // A day may continue on the next page: the summary shows the day's true count.
-    let mut count = conn.prepare_cached(&format!(
-        "SELECT count(*) FROM {table}
-          WHERE archived_at >= ?1 AND archived_at < ?2 AND {text} LIKE ?3 ESCAPE '\\'"
-    ))?;
-    for g in &mut groups {
-        if let Some((from, to)) = utc_bounds(&g.day) {
-            g.count = count.query_row(rusqlite::params![from, to, pat], |r| r.get(0))?;
+    // One query for every day on the page: a sum per day over the page's whole range.
+    let bounds: Vec<Option<(String, String)>> = groups.iter().map(|g| utc_bounds(&g.day)).collect();
+    if bounds.iter().any(Option::is_some) {
+        let mut cols = Vec::new();
+        let mut args: Vec<&dyn rusqlite::ToSql> = Vec::new();
+        let (mut lo, mut hi) = (None::<&String>, None::<&String>);
+        for (from, to) in bounds.iter().flatten() {
+            let n = args.len();
+            cols.push(format!(
+                "coalesce(sum(archived_at >= ?{} AND archived_at < ?{}), 0)",
+                n + 1,
+                n + 2
+            ));
+            args.push(from);
+            args.push(to);
+            lo = Some(lo.map_or(from, |l| l.min(from)));
+            hi = Some(hi.map_or(to, |h| h.max(to)));
+        }
+        let n = args.len();
+        args.push(lo.expect("a bound"));
+        args.push(hi.expect("a bound"));
+        let mut sql = format!(
+            "SELECT {} FROM {table} WHERE archived_at >= ?{} AND archived_at < ?{}",
+            cols.join(", "),
+            n + 1,
+            n + 2
+        );
+        if search {
+            args.push(&pat);
+            sql.push_str(&format!(" AND {text} LIKE ?{} ESCAPE '\\'", n + 3));
+        }
+        let counts: Vec<i64> = conn.prepare(&sql)?.query_row(args.as_slice(), |r| {
+            (0..cols.len()).map(|i| r.get(i)).collect()
+        })?;
+        let mut counts = counts.into_iter();
+        for (g, b) in groups.iter_mut().zip(&bounds) {
+            if b.is_some() {
+                g.count = counts.next().unwrap_or(g.count);
+            }
         }
     }
     Ok((groups, next))

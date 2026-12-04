@@ -17,6 +17,7 @@ use rusqlite::{Connection, OptionalExtension};
 use sha2::{Digest, Sha256};
 
 use crate::app::AppState;
+use crate::core::db;
 use crate::core::error::ApiError;
 use crate::core::time;
 
@@ -163,17 +164,17 @@ pub fn delete_sessions(conn: &Connection, scope: SessionScope) -> rusqlite::Resu
 pub fn lookup_session(conn: &Connection, token: &str) -> rusqlite::Result<Option<Viewer>> {
     let now = time::now_utc();
     let hash = hash_token(token);
-    let row: Option<(String, Option<i64>, String)> = conn
-        .query_row(
-            "SELECT s.role, s.guest_code_id, s.last_seen_at FROM sessions s
+    let row: Option<(String, Option<i64>, String)> = db::one(
+        conn,
+        "SELECT s.role, s.guest_code_id, s.last_seen_at FROM sessions s
              LEFT JOIN guest_codes g ON g.id = s.guest_code_id
              WHERE s.token_hash = ?1 AND s.expires_at > ?2
                AND (s.role = 'owner'
                     OR (g.id IS NOT NULL AND g.revoked_at IS NULL AND g.expires_at > ?2))",
-            (&hash, &now),
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-        )
-        .optional()?;
+        (&hash, &now),
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+    )
+    .optional()?;
     let Some((role, code_id, last_seen)) = row else {
         return Ok(None);
     };

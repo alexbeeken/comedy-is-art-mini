@@ -6,7 +6,7 @@
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use rusqlite::{Connection, OptionalExtension};
+use rusqlite::{Connection, OptionalExtension, Params, Row};
 use rust_embed::Embed;
 
 #[derive(Embed)]
@@ -32,9 +32,19 @@ impl Db {
         conn.pragma_update(None, "journal_mode", "WAL")?;
         conn.pragma_update(None, "synchronous", "NORMAL")?;
         conn.pragma_update(None, "foreign_keys", "ON")?;
+        // A checkpoint runs inside the commit that crosses the threshold and fsyncs the
+        // database, so keep it small (about 1 MB) to keep each wait short.
+        conn.pragma_update(None, "wal_autocheckpoint", 250)?;
+        conn.pragma_update(None, "journal_size_limit", 8 * 1024 * 1024)?;
+        conn.pragma_update(None, "temp_store", "MEMORY")?;
         conn.busy_timeout(std::time::Duration::from_secs(5))?;
+        // 64 covers every distinct statement the app prepares (default is 16).
+        conn.set_prepared_statement_cache_capacity(64);
         let db = Db(Arc::new(Mutex::new(conn)));
-        db.with(migrate)?;
+        db.with(|conn| {
+            migrate(conn)?;
+            conn.execute_batch("PRAGMA optimize = 0x10002;")
+        })?;
         Ok(db)
     }
 
@@ -46,6 +56,21 @@ impl Db {
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         f(&mut conn)
     }
+}
+
+/// `query_row` through the statement cache: for statements that run on every request.
+pub fn one<T, P: Params>(
+    conn: &Connection,
+    sql: &str,
+    params: P,
+    f: impl FnOnce(&Row<'_>) -> rusqlite::Result<T>,
+) -> rusqlite::Result<T> {
+    conn.prepare_cached(sql)?.query_row(params, f)
+}
+
+/// `execute` through the statement cache: for statements that run on every request.
+pub fn run<P: Params>(conn: &Connection, sql: &str, params: P) -> rusqlite::Result<usize> {
+    conn.prepare_cached(sql)?.execute(params)
 }
 
 /// Creates `path` with mode 0600 if it does not exist yet.

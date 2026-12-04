@@ -204,8 +204,15 @@ impl Stats {
     }
 }
 
-fn count(conn: &rusqlite::Connection, sql: &str) -> rusqlite::Result<i64> {
-    conn.query_row(sql, [], |r| r.get(0))
+/// Live (not archived) rows per board column; a column with no rows is absent.
+fn grouped_counts(
+    conn: &rusqlite::Connection,
+    table: &str,
+) -> rusqlite::Result<HashMap<String, i64>> {
+    let sql = format!("SELECT col, count(*) FROM {table} WHERE archived_at IS NULL GROUP BY col");
+    let mut stmt = conn.prepare_cached(&sql)?;
+    let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?;
+    rows.collect()
 }
 
 async fn index(_: Owner, page: Page, State(state): State<AppState>) -> PageResult {
@@ -216,29 +223,16 @@ async fn index(_: Owner, page: Page, State(state): State<AppState>) -> PageResul
         let month_start = today.with_day(1).unwrap_or(today);
         let mut stats = Stats::recent(conn, month_start.min(today - Duration::days(6)), today)?;
         let streak = stats.streak(conn, today, goal_secs)?;
-        let sticky = |col: &str| {
-            count(
-                conn,
-                &format!(
-                    "SELECT count(*) FROM stickies WHERE col = '{col}' AND archived_at IS NULL"
-                ),
-            )
-        };
-        let card = |col: &str| {
-            count(
-                conn,
-                &format!(
-                    "SELECT count(*) FROM scripts WHERE col = '{col}' AND archived_at IS NULL"
-                ),
-            )
-        };
+        let sticky = grouped_counts(conn, "stickies")?;
+        let card = grouped_counts(conn, "scripts")?;
+        let n = |m: &HashMap<String, i64>, col: &str| m.get(col).copied().unwrap_or(0);
         let counts = [
-            sticky("observation")?,
-            sticky("joke")?,
-            sticky("tightened")?,
-            card("ideas")?,
-            card("legs")? + card("drafts")?,
-            card("ready")?,
+            n(&sticky, "observation"),
+            n(&sticky, "joke"),
+            n(&sticky, "tightened"),
+            n(&card, "ideas"),
+            n(&card, "legs") + n(&card, "drafts"),
+            n(&card, "ready"),
         ];
         Ok((stats, streak, counts))
     })?;
