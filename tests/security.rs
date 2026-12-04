@@ -146,6 +146,7 @@ const ROUTES: &[(&str, &str, For)] = &[
     ("POST", "/api/scripts/{id}/portfolio", For::Owner),
     ("POST", "/api/scripts/{id}/archive", For::Owner),
     ("POST", "/api/scripts/{id}/star", For::Owner),
+    ("POST", "/api/scripts/{id}/bit", For::Owner),
     ("GET", "/api/scripts/{id}/card", For::Owner),
     // editor
     ("GET", "/sketch/scripts/{id}/modal", For::Owner),

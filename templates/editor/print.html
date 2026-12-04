@@ -21,7 +21,7 @@
 {% for p in pages %}
 <section class="sheet" aria-label="Page {{ p.number }}" data-ui="print-sheet" data-ui-kind="unique">
   <p class="pn" data-ui="print-page-number" data-ui-kind="unique">{{ p.number }}.</p>
-  <div class="page" data-ui="script-page" data-ui-kind="shared" data-variant="print">
+  <div class="page{% if bit %} bit{% endif %}" data-ui="script-page" data-ui-kind="shared" data-variant="print"{% if bit %} data-state="bit"{% endif %}>
 {{ p.html|safe }}
   </div>
 </section>

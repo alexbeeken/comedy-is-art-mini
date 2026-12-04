@@ -845,3 +845,149 @@ async fn routes_reject_anon_and_guests() {
     assert_eq!(col(&app, id), "ready");
     assert_eq!(title_body(&app, note).1, "Secret idea");
 }
+
+// ------------------------------------------------------------------ script or bit (issue #103)
+
+async fn set_bit(c: &Client, id: i64, on: bool, base: i64) -> (StatusCode, Value) {
+    let r = c
+        .api(
+            Method::POST,
+            &format!("/api/scripts/{id}/bit"),
+            Some(json!({ "on": on, "base_version": base })),
+        )
+        .await;
+    let v = if r.body.is_empty() {
+        Value::Null
+    } else {
+        r.json()
+    };
+    (r.status, v)
+}
+
+fn is_bit(app: &TestApp, id: i64) -> bool {
+    scalar(app, "SELECT is_bit FROM scripts WHERE id = ?1", id)
+}
+
+#[tokio::test]
+async fn a_script_switches_to_a_bit_and_back() {
+    let app = TestApp::new();
+    let body = "INT. FLAT\n\nMAUD\nHello.\n\n[[CUE: Lights]]\n";
+    let id = app.add_script("Plant", "first", body);
+    let count = |sql: &str| -> i64 { scalar(&app, sql, id) };
+    let days = count("SELECT count(*) FROM script_days WHERE script_id = ?1");
+    let acts = count("SELECT count(*) FROM activity WHERE ref_id = ?1");
+    let v = version(&app, id).await;
+    let (st, r) = set_bit(&app.owner(), id, true, v).await;
+    assert_eq!(st, 200, "{r}");
+    assert_eq!(r["id"], id);
+    assert_eq!(r["is_bit"], true);
+    assert_eq!(r["version"], v + 1);
+    assert_eq!(r["pages"], 1);
+    assert!(is_bit(&app, id));
+    assert_eq!(version(&app, id).await, v + 1);
+    assert_eq!(
+        title_body(&app, id),
+        ("Plant".to_string(), body.to_string())
+    );
+    // no edit day, no activity
+    assert_eq!(
+        count("SELECT count(*) FROM script_days WHERE script_id = ?1"),
+        days
+    );
+    assert_eq!(
+        count("SELECT count(*) FROM activity WHERE ref_id = ?1"),
+        acts
+    );
+
+    // the same value again changes nothing
+    let (st, r) = set_bit(&app.owner(), id, true, v + 1).await;
+    assert_eq!(st, 200);
+    assert_eq!(r["version"], v + 1);
+    assert_eq!(version(&app, id).await, v + 1);
+
+    // a stale base version is the editor's 409
+    let (st, r) = set_bit(&app.owner(), id, false, v).await;
+    assert_eq!(st, 409);
+    assert_eq!(r["error"], "This script changed in another tab — reload");
+    assert!(is_bit(&app, id));
+
+    // and back
+    let (st, r) = set_bit(&app.owner(), id, false, v + 1).await;
+    assert_eq!(st, 200);
+    assert_eq!(r["is_bit"], false);
+    assert_eq!(r["version"], v + 2);
+    assert!(!is_bit(&app, id));
+    assert_eq!(title_body(&app, id).1, body);
+}
+
+#[tokio::test]
+async fn only_live_script_cards_switch() {
+    let app = TestApp::new();
+    let note = new_note(&app, "An idea\nwith text").await;
+    let v = version(&app, note).await;
+    assert_eq!(set_bit(&app.owner(), note, true, v).await.0, 404);
+    assert!(!is_bit(&app, note));
+    assert_eq!(set_bit(&app.owner(), 9999, true, 1).await.0, 404);
+    let id = app.add_script("Gone", "first", "x");
+    let r = app
+        .owner()
+        .api(Method::POST, &format!("/api/scripts/{id}/archive"), None)
+        .await;
+    assert_eq!(r.status, 200);
+    let v = version(&app, id).await;
+    assert_eq!(set_bit(&app.owner(), id, true, v).await.0, 404);
+
+    // anonymous and guests are refused
+    let id = app.add_script("Mine", "final", "x");
+    let v = version(&app, id).await;
+    assert_eq!(set_bit(&app.anon(), id, true, v).await.0, 401);
+    for kind in [GuestKind::Cowriter, GuestKind::Tech, GuestKind::Cast] {
+        let guest = app.guest(kind, None, &[id]);
+        assert_eq!(set_bit(&guest, id, true, v).await.0, 403);
+    }
+    assert!(!is_bit(&app, id));
+    assert_eq!(version(&app, id).await, v);
+}
+
+#[tokio::test]
+async fn a_bit_card_says_so_and_stays_a_bit_through_ideas() {
+    let app = TestApp::new();
+    let note = new_note(&app, "Plants\nSo I bought a plant.\n\nIt died.").await;
+    assert_eq!(mv(&app, note, "legs").await, 200);
+    let card = app.owner().get(&format!("/api/scripts/{note}/card")).await;
+    assert!(card.body.contains("· 1 page</small>"), "{}", card.body);
+    assert!(!card.body.contains("bit ·"));
+    let v = version(&app, note).await;
+    assert_eq!(set_bit(&app.owner(), note, true, v).await.0, 200);
+    let today = comedy_is_art::core::time::fmt_day(&comedy_is_art::core::time::today());
+    let card = app.owner().get(&format!("/api/scripts/{note}/card")).await;
+    assert!(
+        card.body
+            .contains(&format!("started {today} · bit · 1 page</small>")),
+        "{}",
+        card.body
+    );
+    let board = app.owner().get("/sketch/board").await;
+    assert!(board.body.contains("· bit · 1 page"));
+
+    // Legs -> Ideas: a note again, is_bit dormant; back in Legs it is a bit again
+    assert_eq!(mv(&app, note, "ideas").await, 200);
+    assert!(is_bit(&app, note));
+    let card = app.owner().get(&format!("/api/scripts/{note}/card")).await;
+    assert!(!card.body.contains("bit ·"), "{}", card.body);
+    assert_eq!(
+        title_body(&app, note).1,
+        "Plants\nSo I bought a plant.\n\nIt died."
+    );
+    assert_eq!(mv(&app, note, "legs").await, 200);
+    assert!(is_bit(&app, note));
+    let card = app.owner().get(&format!("/api/scripts/{note}/card")).await;
+    assert!(card.body.contains("· bit · 1 page"));
+    assert_eq!(
+        title_body(&app, note),
+        (
+            "Plants".to_string(),
+            "So I bought a plant.\n\nIt died.".to_string()
+        )
+    );
+}

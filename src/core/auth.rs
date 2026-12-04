@@ -418,7 +418,8 @@ pub mod access {
         conn.query_row(
             "SELECT CASE WHEN s.col = 'ready' THEN s.title ELSE n.title END,
                     CASE WHEN s.col = 'ready' THEN s.body ELSE n.body END,
-                    CASE WHEN s.col = 'ready' THEN s.version ELSE n.version END
+                    CASE WHEN s.col = 'ready' THEN s.version ELSE n.version END,
+                    CASE WHEN s.col = 'ready' THEN s.is_bit ELSE n.is_bit END
              FROM scripts s LEFT JOIN script_snapshots n ON n.id = s.ready_snapshot_id
              WHERE s.id = ?1 AND s.archived_at IS NULL
                AND (s.col = 'ready' OR (s.col <> 'ideas' AND n.id IS NOT NULL))",
@@ -428,6 +429,7 @@ pub mod access {
                     title: r.get(0)?,
                     body: r.get(1)?,
                     version: r.get(2)?,
+                    is_bit: r.get(3)?,
                 })
             },
         )
@@ -438,6 +440,8 @@ pub mod access {
         pub title: String,
         pub body: String,
         pub version: i64,
+        /// The text is a bit (`fountain::Form::of`), as it was when this text was current.
+        pub is_bit: bool,
     }
 
     pub fn can_read_script(

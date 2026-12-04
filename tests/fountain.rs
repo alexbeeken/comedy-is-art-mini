@@ -135,3 +135,106 @@ fn large_body_is_fast() {
     assert!(!els.is_empty());
     assert!(t.elapsed().as_millis() < 50, "{:?}", t.elapsed());
 }
+
+// ------------------------------------------------------------------ bits (issue #103)
+
+/// Text that a script would read as title page, scene, character, dialogue, transition,
+/// forced markers and a note: a bit keeps every line as typed.
+const BIT: &str = "Title: Not a title page
+INT. MY FLAT - NIGHT
+
+  So I bought a plant.  \t
+MAUD
+(quietly)
+It died.
+CUT TO:
+[[CUE: Lights down]]
+!Forced? No. @Nor this. >Nor that. .Nor this.
+A [[note]] stays too.
+===
+Page two.
+[[cue:   Sound: applause  ]]
+";
+
+#[test]
+fn a_bit_is_plain_paragraphs() {
+    use ElementKind::*;
+    let els = Form::Bit.parse(BIT);
+    assert_eq!(els, parse_bit(BIT));
+    let kinds: Vec<_> = els.iter().map(|e| e.kind).collect();
+    assert_eq!(
+        kinds,
+        vec![
+            Action, Action, Action, Action, Action, Action, Action, Cue, Action, Action, Action,
+            Action, Cue
+        ]
+    );
+    let texts: Vec<_> = els.iter().map(|e| e.text.as_str()).collect();
+    assert_eq!(
+        texts,
+        vec![
+            "Title: Not a title page",
+            "INT. MY FLAT - NIGHT",
+            "So I bought a plant.",
+            "MAUD",
+            "(quietly)",
+            "It died.",
+            "CUT TO:",
+            "Lights down",
+            "!Forced? No. @Nor this. >Nor that. .Nor this.",
+            "A [[note]] stays too.",
+            "===",
+            "Page two.",
+            "Sound: applause",
+        ]
+    );
+    assert_eq!(els[7].cue_number, Some(1));
+    assert_eq!(els[12].cue_number, Some(2));
+    // blank and whitespace-only lines make no paragraph
+    assert!(parse_bit("\n \n\t\n").is_empty());
+    assert_eq!(parse_bit("a\n\n\nb").len(), 2);
+    // a cue must be the whole line
+    assert_eq!(parse_bit("Then [[CUE: x]]")[0].kind, Action);
+}
+
+#[test]
+fn a_bit_has_one_part_and_every_line_is_it() {
+    assert_eq!(ME, "ME");
+    assert_eq!(Form::Bit.parts(BIT), vec!["ME".to_string()]);
+    assert!(Form::Bit.parts("[[CUE: only a cue]]\n===\n").is_empty());
+    assert!(Form::Bit.parts("").is_empty());
+    let lines = Form::Bit.dialogue(BIT);
+    assert_eq!(lines.len(), 10, "every paragraph, no cues, no page break");
+    assert!(lines.iter().all(|l| l.part == ME));
+    assert_eq!(lines[0].text, "Title: Not a title page");
+    assert_eq!(lines[3].text, "MAUD");
+    assert_eq!(lines[9].text, "Page two.");
+    // the same text read as a script is the Fountain reading
+    assert_eq!(Form::Script.parts(BIT), parts(BIT));
+    assert_eq!(Form::Script.dialogue(BIT), dialogue(BIT));
+    assert_eq!(Form::Script.parse(BIT), parse(BIT));
+}
+
+#[test]
+fn a_bit_paginates_and_renders_like_a_script() {
+    assert_eq!(Form::of(true), Form::Bit);
+    assert_eq!(Form::of(false), Form::Script);
+    assert!(Form::Bit.is_bit() && !Form::Script.is_bit());
+    let els = Form::Bit.parse(BIT);
+    assert_eq!(page_count(&els), 2, "=== is a page break");
+    assert_eq!(Form::Bit.page_count(BIT), 2);
+    assert_eq!(Form::Bit.page_count(""), 1);
+    let long = "A paragraph that goes on for a while and then some.\n".repeat(120);
+    assert!(Form::Bit.page_count(&long) > 1);
+    let html = render_html(&els, RenderOpts { cues: true });
+    assert!(html.contains(
+        "<p class=\"action\" data-ui=\"script-line\" data-ui-kind=\"shared\" data-variant=\"action\">MAUD</p>"
+    ));
+    assert!(html
+        .contains("<b data-ui=\"script-cue-label\" data-ui-kind=\"shared\">Cue 1</b>Lights down"));
+    assert!(html.contains("A [[note]] stays too."));
+    assert!(!html.contains("class=\"who\"") && !html.contains("class=\"speech\""));
+    assert!(!html.contains(">===<"));
+    let quiet = render_html(&els, RenderOpts { cues: false });
+    assert!(!quiet.contains("class=\"cue\""));
+}

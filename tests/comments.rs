@@ -427,3 +427,111 @@ async fn snapshot_outlives_its_code_while_a_comment_uses_it() {
     }
     assert_eq!(count(&app, "SELECT count(*) FROM script_snapshots"), 1);
 }
+
+// ------------------------------------------------------------------ bits (issue #103)
+
+/// A title page the script reading drops and a bit keeps, so the two forms put "Hello" at
+/// different offsets.
+const TITLED: &str = "Title: Alpha\n\nINT. ROOM - DAY\n\nDANA\nHello there.\n";
+
+/// The text of the `<p>` lines inside the first script page of `variant`, one per line:
+/// what offsets are counted against.
+fn page_text(html: &str, variant: &str) -> String {
+    let at = html
+        .find(&format!("data-variant=\"{variant}\""))
+        .expect("page");
+    let page = &html[at..];
+    let page = &page[..page.find("</div>").unwrap()];
+    let mut out = String::new();
+    for chunk in page.split("<p ").skip(1) {
+        let text = &chunk[chunk.find('>').unwrap() + 1..chunk.find("</p>").unwrap()];
+        out.push_str(text);
+        out.push('\n');
+    }
+    out
+}
+
+fn set_bit(app: &TestApp, script: i64, on: bool) {
+    app.db().with(|c| {
+        c.execute(
+            "UPDATE scripts SET is_bit = ?2, version = version + 1 WHERE id = ?1",
+            (script, on),
+        )
+        .unwrap()
+    });
+}
+
+#[tokio::test]
+async fn a_bit_renders_as_paragraphs_on_the_comment_pages() {
+    let app = TestApp::new();
+    let s = app.add_script("Alpha", "first", TITLED);
+    set_bit(&app, s, true);
+    let (_code, g) = make_cowriter(&app, &[s]).await;
+    let html = g.get(&format!("/g/scripts/{s}/comment")).await.body.clone();
+    assert!(html.contains("class=\"page bit\" id=\"cw-page\""));
+    assert!(html.contains("data-variant=\"comment\" data-state=\"bit\""));
+    assert!(!html.contains("class=\"who\""));
+    assert_eq!(
+        page_text(&html, "comment"),
+        "Title: Alpha\nINT. ROOM - DAY\nDANA\nHello there.\n"
+    );
+    // a comment on the bit, at its own offsets, lands on the owner's copy of it
+    let it = json!({"script_id": s, "quote": "Hello", "start_offset": 34, "end_offset": 39, "text": "ha"});
+    assert_eq!(submit(&app, &g, json!({"comments": [it]})).await, 200);
+    let html = app
+        .owner()
+        .get(&format!("/sketch/scripts/{s}/comments"))
+        .await
+        .body
+        .clone();
+    assert!(html.contains("data-variant=\"snapshot\" data-state=\"bit\""));
+    assert_eq!(
+        page_text(&html, "snapshot")
+            .chars()
+            .skip(34)
+            .take(5)
+            .collect::<String>(),
+        "Hello"
+    );
+    assert!(html.contains("data-start=\"34\" data-end=\"39\""));
+}
+
+#[tokio::test]
+async fn a_snapshot_taken_as_a_script_stays_a_script_after_the_card_becomes_a_bit() {
+    let app = TestApp::new();
+    let s = app.add_script("Alpha", "first", TITLED);
+    let (_code, g) = make_cowriter(&app, &[s]).await;
+    // "Hello" read as a script: the title page is dropped
+    let it = json!({"script_id": s, "quote": "Hello", "start_offset": 21, "end_offset": 26, "text": "ha"});
+    assert_eq!(submit(&app, &g, json!({"comments": [it]})).await, 200);
+    set_bit(&app, s, true);
+    // the cowriter's pages still show the script as it was shared
+    for path in [format!("/g/scripts/{s}"), format!("/g/scripts/{s}/comment")] {
+        let html = g.get(&path).await.body.clone();
+        assert!(html.contains("class=\"who\""), "{path}");
+        assert!(!html.contains("data-state=\"bit\""), "{path}");
+        assert!(!html.contains("Title: Alpha"), "{path}");
+    }
+    let html = g.get(&format!("/g/scripts/{s}/comment")).await.body.clone();
+    assert_eq!(
+        page_text(&html, "comment"),
+        "INT. ROOM - DAY\nDANA\nHello there.\n"
+    );
+    // the owner's copy is the script too, and the highlight still lands on "Hello"
+    let html = app
+        .owner()
+        .get(&format!("/sketch/scripts/{s}/comments"))
+        .await
+        .body
+        .clone();
+    assert!(html.contains("Your script has changed since this version"));
+    assert!(!html.contains("data-state=\"bit\""));
+    let text = page_text(&html, "snapshot");
+    assert_eq!(text, "INT. ROOM - DAY\nDANA\nHello there.\n");
+    assert_eq!(text.chars().skip(21).take(5).collect::<String>(), "Hello");
+    let form: bool = app.db().with(|c| {
+        c.query_row("SELECT is_bit FROM script_snapshots", [], |r| r.get(0))
+            .unwrap()
+    });
+    assert!(!form);
+}

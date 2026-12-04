@@ -17,3 +17,6 @@
   .script-read .speech { margin: 0 0 0 4%; }
   .script-read .paren { margin-left: 12%; }
 }
+/* a bit reads as regular text */
+.script-read.bit { font-family: var(--font-body); line-height: 1.55; }
+.script-read.bit p { margin: 0 0 0.8em; }

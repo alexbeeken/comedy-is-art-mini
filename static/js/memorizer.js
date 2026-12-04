@@ -17,7 +17,10 @@
   var m = { tgt: 0, chunk: 0, pos: 0, phase: 'none', isNew: true, typed: '', spoken: false, playing: false, auto: true };
   var mT = null, mTok = 0, mInit = true;
 
-  function mCue(i) { return i > 0 ? i - 1 : i; }
+  /* Where a run or "Practice again" starts for my line i: the line before it when that is
+     someone else's (my cue), else my line itself. In a bit every line is mine, so a run
+     starts at the line and the line before only shows as context. */
+  function mCue(i) { return i > 0 && ML[i - 1].part !== ME ? i - 1 : i; }
   function mStop() { clearTimeout(mT); mTok++; if (window.speechSynthesis) { try { window.speechSynthesis.cancel(); } catch (e) {} } }
   function showError(msg) { var e = $('mem-error'); e.textContent = msg || ''; e.hidden = !msg; }
 
@@ -169,22 +172,27 @@
     mPass();
   }
 
-  $('mem-me').addEventListener('change', function () {
-    showError('');
-    choose($('mem-me').value);
-    if (!progressUrl) { try { localStorage.setItem(storeKey + ':part', ME); } catch (e) {} }
-  });
+  /* A bit has no part menu: its one part (ME) comes from the page. */
+  var meSel = $('mem-me');
+  if (meSel) {
+    meSel.addEventListener('change', function () {
+      showError('');
+      choose(meSel.value);
+      if (!progressUrl) { try { localStorage.setItem(storeKey + ':part', ME); } catch (e) {} }
+    });
+  }
 
   CIA.api('GET', linesUrl).then(function (d) {
     ML = d.lines || [];
     saved = progressUrl ? (d.progress || {}) : readLocal();
     var want = root.dataset.part;
+    if (!meSel) { choose(want); mInit = false; return; }
     if (!want && !progressUrl) {
       /* no default part from the server: use the part last chosen on this device */
       try { var last = localStorage.getItem(storeKey + ':part'); if (last && (d.parts || []).indexOf(last) >= 0) { want = last; } } catch (e) {}
     }
-    $('mem-me').value = want || '';
-    choose($('mem-me').value);
+    meSel.value = want || '';
+    choose(meSel.value);
     mInit = false;
   }).catch(function (e) { showError('Could not load the lines: ' + e.message); });
 })();

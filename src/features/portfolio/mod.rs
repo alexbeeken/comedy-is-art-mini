@@ -12,7 +12,7 @@ use rusqlite::Connection;
 use crate::app::AppState;
 use crate::core::auth::Owner;
 use crate::core::error::{ApiResult, PageResult};
-use crate::core::fountain;
+use crate::core::fountain::{self, Form};
 use crate::core::page::{render, Page};
 use crate::core::paging::{self, Cursor, PageQuery};
 use crate::core::time;
@@ -34,6 +34,8 @@ struct Entry {
     finalized: String,
     pages_label: String,
     days_label: String,
+    /// A bit: read as regular text.
+    bit: bool,
 }
 
 fn plural(n: usize, word: &str) -> String {
@@ -60,7 +62,7 @@ fn load_list(
     });
     let mut stmt = conn.prepare_cached(&format!(
         "SELECT s.id, s.title, s.finalized_day, s.body,
-            (SELECT count(*) FROM script_days d WHERE d.script_id = s.id)
+            (SELECT count(*) FROM script_days d WHERE d.script_id = s.id), s.is_bit
          FROM scripts s WHERE {WHERE} AND (ifnull(s.finalized_day, ''), s.id) < (?1, ?2)
          ORDER BY s.finalized_day DESC, s.id DESC LIMIT ?3"
     ))?;
@@ -68,7 +70,8 @@ fn load_list(
         .query_map(rusqlite::params![day, id, limit + 1], |r| {
             let finalized: Option<String> = r.get(2)?;
             let body: String = r.get(3)?;
-            let pages = fountain::page_count(&fountain::parse(&body));
+            let bit: bool = r.get(5)?;
+            let pages = Form::of(bit).page_count(&body);
             let days: i64 = r.get(4)?;
             Ok((
                 finalized.clone().unwrap_or_default(),
@@ -80,6 +83,7 @@ fn load_list(
                         .unwrap_or_default(),
                     pages_label: format!("{pages} {}", plural(pages, "page")),
                     days_label: format!("{days} {}", plural(days as usize, "day")),
+                    bit,
                 },
             ))
         })?
@@ -119,12 +123,13 @@ async fn portfolio_more(
 /// `(entry, body)` for one portfolio script, or `QueryReturnedNoRows` (404).
 fn load_one(conn: &Connection, id: i64) -> rusqlite::Result<(Entry, String)> {
     conn.query_row(
-        &format!("SELECT s.id, s.title, s.finalized_day, s.body FROM scripts s WHERE s.id = ?1 AND {WHERE}"),
+        &format!("SELECT s.id, s.title, s.finalized_day, s.body, s.is_bit FROM scripts s WHERE s.id = ?1 AND {WHERE}"),
         [id],
         |r| {
             let finalized: Option<String> = r.get(2)?;
             let body: String = r.get(3)?;
-            let pages = fountain::page_count(&fountain::parse(&body));
+            let bit: bool = r.get(4)?;
+            let pages = Form::of(bit).page_count(&body);
             let entry = Entry {
                 id: r.get(0)?,
                 title: r.get(1)?,
@@ -133,6 +138,7 @@ fn load_one(conn: &Connection, id: i64) -> rusqlite::Result<(Entry, String)> {
                     .unwrap_or_default(),
                 pages_label: format!("{pages} {}", plural(pages, "page")),
                 days_label: String::new(),
+                bit,
             };
             Ok((entry, body))
         },
@@ -171,7 +177,10 @@ async fn sketch_portfolio_id(
     Path(id): Path<i64>,
 ) -> PageResult {
     let (e, body) = st.db.with(|conn| load_one(conn, id))?;
-    let body_html = fountain::render_html(&fountain::parse(&body), fountain::RenderOpts::default());
+    let body_html = fountain::render_html(
+        &Form::of(e.bit).parse(&body),
+        fountain::RenderOpts::default(),
+    );
     let title = e.title.clone();
     render(&ReadTpl {
         page: page.at("/sketch/portfolio", title),

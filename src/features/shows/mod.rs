@@ -14,7 +14,7 @@ use serde_json::{json, Value};
 use crate::app::AppState;
 use crate::core::auth::{access, GuestKind, Owner, Viewer};
 use crate::core::error::{ApiError, ApiResult, PageResult};
-use crate::core::fountain::{self, RenderOpts};
+use crate::core::fountain::{self, Form, RenderOpts};
 use crate::core::limits;
 use crate::core::page::{render, Page};
 use crate::core::paging::{self, Cursor, PageQuery};
@@ -42,6 +42,7 @@ struct ShowScript {
     col: String,
     body: String,
     version: i64,
+    form: Form,
 }
 
 impl ShowScript {
@@ -54,7 +55,7 @@ impl ShowScript {
 /// keeps its place in the show but is left out until it returns to Legs.
 fn show_scripts(conn: &Connection, show_id: i64) -> rusqlite::Result<Vec<ShowScript>> {
     let mut st = conn.prepare(
-        "SELECT s.id, s.title, s.col, s.body, s.version
+        "SELECT s.id, s.title, s.col, s.body, s.version, s.is_bit
          FROM show_scripts ss JOIN scripts s ON s.id = ss.script_id
          WHERE ss.show_id = ?1 AND s.archived_at IS NULL AND s.col <> 'ideas'
          ORDER BY ss.position, s.id",
@@ -66,6 +67,7 @@ fn show_scripts(conn: &Connection, show_id: i64) -> rusqlite::Result<Vec<ShowScr
             col: r.get(2)?,
             body: r.get(3)?,
             version: r.get(4)?,
+            form: Form::of(r.get(5)?),
         })
     })?;
     rows.collect()
@@ -191,7 +193,7 @@ fn load_shows(
                     title: s.title.clone(),
                     stage: col_label(&s.col),
                     not_ready: s.not_ready(),
-                    pages: fountain::page_count(&fountain::parse(&s.body)),
+                    pages: s.form.page_count(&s.body),
                 })
                 .collect();
             let total = lines.iter().map(|l| l.pages).sum();
@@ -523,6 +525,7 @@ fn tech_scripts(
                 s.title = t.title;
                 s.body = t.body;
                 s.version = t.version;
+                s.form = Form::of(t.is_bit);
                 s.col = "ready".to_string();
             }
         }
@@ -541,6 +544,8 @@ struct Sketch {
     /// Owner only: the script left Ready (guests see its last Ready text).
     not_ready: bool,
     version: i64,
+    /// A bit: its pages are drawn as regular text.
+    bit: bool,
     pages: Vec<TechPage>,
 }
 
@@ -564,7 +569,7 @@ fn tech_page(page: Page, who: Viewer, state: &AppState, show_id: i64) -> PageRes
         let sketches = tech_scripts(conn, &who, show_id)?
             .into_iter()
             .map(|s| {
-                let mut pages = fountain::paginate(&fountain::parse(&s.body));
+                let mut pages = fountain::paginate(&s.form.parse(&s.body));
                 if pages.is_empty() {
                     pages.push(fountain::Page::default());
                 }
@@ -573,6 +578,7 @@ fn tech_page(page: Page, who: Viewer, state: &AppState, show_id: i64) -> PageRes
                     not_ready: s.not_ready(),
                     title: s.title,
                     version: s.version,
+                    bit: s.form.is_bit(),
                     pages: pages
                         .iter()
                         .map(|p| TechPage {

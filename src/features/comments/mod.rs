@@ -13,7 +13,7 @@ use serde_json::{json, Value};
 use crate::app::AppState;
 use crate::core::auth::{access, GuestCtx, GuestKind, Owner, Viewer};
 use crate::core::error::{ApiError, ApiResult, PageError, PageResult};
-use crate::core::fountain::{self, ElementKind, RenderOpts};
+use crate::core::fountain::{self, ElementKind, Form, RenderOpts};
 use crate::core::limits;
 use crate::core::page::{render, Page};
 use crate::core::paging::{self, Cursor, PageQuery};
@@ -37,20 +37,21 @@ pub fn router() -> Router<AppState> {
         .route("/api/comments/{id}", delete(remove))
 }
 
-/// A script's title and body, or 404.
-fn script_row(conn: &Connection, id: i64) -> rusqlite::Result<(String, String)> {
+/// A script's title, body and form, or 404.
+fn script_row(conn: &Connection, id: i64) -> rusqlite::Result<(String, String, Form)> {
     conn.query_row(
-        "SELECT title, body FROM scripts WHERE id = ?1 AND col <> 'ideas'",
+        "SELECT title, body, is_bit FROM scripts WHERE id = ?1 AND col <> 'ideas'",
         [id],
-        |r| Ok((r.get(0)?, r.get(1)?)),
+        |r| Ok((r.get(0)?, r.get(1)?, Form::of(r.get(2)?))),
     )
 }
 
 /// The text content the cowriter's page has once rendered: every block's text followed
-/// by a newline. Offsets and quotes are taken against this string.
-fn visible_text(body: &str) -> String {
+/// by a newline. Offsets and quotes are taken against this string, so it must be read in
+/// the same form as the page was rendered (the snapshot's, else the live script's).
+fn visible_text(form: Form, body: &str) -> String {
     let mut out = String::new();
-    for e in fountain::parse(body) {
+    for e in form.parse(body) {
         if e.kind == ElementKind::Cue || (e.kind == ElementKind::Action && e.text == "===") {
             continue;
         }
@@ -84,6 +85,8 @@ struct GuestTpl {
     code_id: i64,
     title: String,
     script_html: String,
+    /// The text is drawn as a bit (regular text).
+    bit: bool,
     expires: String,
     /// "Version N, as of MM-DD-YY" when the page is a frozen copy.
     version_note: String,
@@ -107,12 +110,13 @@ async fn g_scripts_id_comment(
         let Some(pos) = ids.iter().position(|s| *s == id) else {
             return Err(PageError::not_found());
         };
-        let (mut title, mut body) = script_row(conn, id)?;
+        let (mut title, mut body, mut form) = script_row(conn, id)?;
         let mut version_note = String::new();
         if let Some(snap) = code_snapshot(conn, g.code_id, id)? {
             version_note = format!("Version {}, as of {}", snap.version, snap.day);
             title = snap.title;
             body = snap.body;
+            form = Form::of(snap.is_bit);
         }
         let expires: String = conn.query_row(
             "SELECT expires_at FROM guest_codes WHERE id = ?1",
@@ -127,7 +131,8 @@ async fn g_scripts_id_comment(
             script_id: id,
             code_id: g.code_id,
             title,
-            script_html: fountain::render_html(&fountain::parse(&body), RenderOpts { cues: false }),
+            script_html: fountain::render_html(&form.parse(&body), RenderOpts { cues: false }),
+            bit: form.is_bit(),
             expires,
             version_note,
             nav: Nav {
@@ -266,6 +271,8 @@ struct SessionGroup {
     outdated: bool,
     /// The snapshot rendered as HTML; empty for a session with no snapshot.
     snapshot_html: String,
+    /// The snapshot was a bit when it was taken (drawn as regular text).
+    snapshot_bit: bool,
 }
 
 impl SessionGroup {
@@ -307,8 +314,8 @@ async fn sketch_scripts_id_comments(
     Path(id): Path<i64>,
 ) -> PageResult {
     let tpl = state.db.with(|conn| -> PageResult<OwnerTpl> {
-        let (title, body) = script_row(conn, id)?;
-        let (groups, more) = sessions(conn, id, &body, None, SESSIONS_PAGE)?;
+        let (title, body, form) = script_row(conn, id)?;
+        let (groups, more) = sessions(conn, id, form, &body, None, SESSIONS_PAGE)?;
         Ok(OwnerTpl {
             page: page.at("/sketch/board", "Comments"),
             script_id: id,
@@ -329,8 +336,8 @@ async fn owner_more(
 ) -> ApiResult<Response> {
     let limit = p.limit(SESSIONS_PAGE, SESSIONS_MAX);
     let (groups, more) = state.db.with(|conn| -> ApiResult<_> {
-        let (_, body) = script_row(conn, id)?;
-        Ok(sessions(conn, id, &body, p.cursor().as_ref(), limit)?)
+        let (_, body, form) = script_row(conn, id)?;
+        Ok(sessions(conn, id, form, &body, p.cursor().as_ref(), limit)?)
     })?;
     Ok(Html(OwnerMoreTpl { groups, more }.render()?).into_response())
 }
@@ -340,6 +347,7 @@ async fn owner_more(
 fn sessions(
     conn: &Connection,
     id: i64,
+    form: Form,
     body: &str,
     after: Option<&Cursor>,
     limit: i64,
@@ -349,7 +357,7 @@ fn sessions(
             conn.query_row("SELECT version FROM scripts WHERE id = ?1", [id], |r| {
                 r.get(0)
             })?;
-        let text = visible_text(body);
+        let text = visible_text(form, body);
         let (at, sid) = after.map_or(("~".to_string(), i64::MAX), |c| {
             (c.key(0).to_string(), c.id)
         });
@@ -378,7 +386,8 @@ fn sessions(
         };
         let mut st = conn.prepare_cached(
             "SELECT s.id, s.author, s.submitted_at, c.id, c.quote, c.text, c.resolved_at IS NOT NULL,
-                    c.start_offset, c.end_offset, c.snapshot_id, n.version, n.created_at, n.body
+                    c.start_offset, c.end_offset, c.snapshot_id, n.version, n.created_at, n.body,
+                    n.is_bit
              FROM comments c JOIN comment_sessions s ON s.id = c.session_id
              LEFT JOIN script_snapshots n ON n.id = c.snapshot_id
              WHERE c.script_id = ?1
@@ -405,13 +414,15 @@ fn sessions(
                     r.get::<_, Option<i64>>(10)?,
                     r.get::<_, Option<String>>(11)?,
                     r.get::<_, Option<String>>(12)?,
+                    r.get::<_, Option<bool>>(13)?.unwrap_or(false),
                 ))
             },
         )?;
         let mut groups: Vec<SessionGroup> = Vec::new();
         let mut last = None;
         for row in rows {
-            let (sid, author, at, mut c, snap_id, snap_version, snap_at, snap_body) = row?;
+            let (sid, author, at, mut c, snap_id, snap_version, snap_at, snap_body, snap_bit) =
+                row?;
             c.changed = snap_id.is_none() && !text.contains(&c.quote);
             if last != Some(sid) {
                 let (version_note, outdated, snapshot_html) =
@@ -419,7 +430,10 @@ fn sessions(
                         (Some(v), Some(at), Some(b)) => (
                             format!("on version {v} ({})", day_of(&at)),
                             live_version > v,
-                            fountain::render_html(&fountain::parse(&b), RenderOpts { cues: false }),
+                            fountain::render_html(
+                                &Form::of(snap_bit).parse(&b),
+                                RenderOpts { cues: false },
+                            ),
                         ),
                         _ => (String::new(), false, String::new()),
                     };
@@ -435,6 +449,7 @@ fn sessions(
                     version_note,
                     outdated,
                     snapshot_html,
+                    snapshot_bit: snap_bit,
                 });
             }
             let g = groups.last_mut().expect("group");

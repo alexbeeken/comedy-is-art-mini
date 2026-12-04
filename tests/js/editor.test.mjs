@@ -173,3 +173,22 @@ test('type inference while typing', () => {
   assert.equal(E.inferType('INT. something', 'dialogue'), 'dialogue');
   assert.equal(E.inferType('anything', 'character'), 'character');
 });
+
+test('a bit: Add cue puts a [[CUE: ]] line of its own at the caret', () => {
+  // empty text: the cue alone, caret between the space and ]]
+  assert.deepEqual(E.addCue('', 0), { text: '[[CUE: ]]', caret: 7 });
+  // at the end of a line: a new line before it, nothing after
+  assert.deepEqual(E.addCue('Hello', 5), { text: 'Hello\n[[CUE: ]]', caret: 13 });
+  // at the start of a line after a newline: no extra newline before, one after
+  assert.deepEqual(E.addCue('One\nTwo', 4), { text: 'One\n[[CUE: ]]\nTwo', caret: 11 });
+  // mid-line: the line is split around the cue
+  assert.deepEqual(E.addCue('ab', 1), { text: 'a\n[[CUE: ]]\nb', caret: 9 });
+  // at the very start
+  assert.deepEqual(E.addCue('Text', 0), { text: '[[CUE: ]]\nText', caret: 7 });
+  // out-of-range carets are clamped
+  assert.equal(E.addCue('x', 99).text, 'x\n[[CUE: ]]');
+  assert.equal(E.addCue('x', -3).text, '[[CUE: ]]\nx');
+  const r = E.addCue('Line one', 8);
+  const typed = r.text.slice(0, r.caret) + 'Lights down' + r.text.slice(r.caret);
+  assert.equal(typed, 'Line one\n[[CUE: Lights down]]');
+});

@@ -12,7 +12,7 @@ use crate::app::AppState;
 use crate::core::activity::{self, Kind};
 use crate::core::auth::{access, GuestKind, Owner, Viewer};
 use crate::core::error::{ApiError, ApiResult, PageResult};
-use crate::core::fountain;
+use crate::core::fountain::{self, Form};
 use crate::core::limits;
 use crate::core::page::{render, Page};
 use crate::core::time;
@@ -29,6 +29,8 @@ struct Script {
     title: String,
     body: String,
     is_final: bool,
+    /// Script or bit; a bit has one part, `fountain::ME`, and every line is it.
+    form: Form,
 }
 
 /// Loads the script if `who` may use the memorizer on it. Owners may open any live script
@@ -44,11 +46,12 @@ fn load(conn: &Connection, who: &Viewer, id: i64) -> ApiResult<Script> {
             title: t.title,
             body: t.body,
             is_final: true,
+            form: Form::of(t.is_bit),
         });
     }
     let s = conn
         .query_row(
-            "SELECT title, body, col = 'ready' FROM scripts
+            "SELECT title, body, col = 'ready', is_bit FROM scripts
              WHERE id = ?1 AND archived_at IS NULL AND col <> 'ideas'",
             [id],
             |r| {
@@ -56,6 +59,7 @@ fn load(conn: &Connection, who: &Viewer, id: i64) -> ApiResult<Script> {
                     title: r.get(0)?,
                     body: r.get(1)?,
                     is_final: r.get(2)?,
+                    form: Form::of(r.get(3)?),
                 })
             },
         )
@@ -105,6 +109,8 @@ struct PageTpl {
     page: Page,
     title: String,
     ready: bool,
+    /// A bit: there is no part to choose; it is always `fountain::ME`.
+    bit: bool,
     parts: Vec<String>,
     part: String,
     lines_url: String,
@@ -117,11 +123,16 @@ fn build(page: Page, state: &AppState, who: Viewer, id: i64) -> PageResult {
     let (s, parts, part) = state.db.with(|conn| -> ApiResult<_> {
         let s = load(conn, &who, id)?;
         let parts = if s.is_final {
-            fountain::parts(&s.body)
+            s.form.parts(&s.body)
         } else {
             Vec::new()
         };
-        let part = default_part(conn, &who, id, &parts);
+        // A bit never asks who you are: every line is yours.
+        let part = if s.form.is_bit() {
+            fountain::ME.to_string()
+        } else {
+            default_part(conn, &who, id, &parts)
+        };
         Ok((s, parts, part))
     })?;
     let owner = who == Viewer::Owner;
@@ -129,6 +140,7 @@ fn build(page: Page, state: &AppState, who: Viewer, id: i64) -> PageResult {
         page: page.at("", "Memorizer"),
         title: s.title,
         ready: s.is_final,
+        bit: s.form.is_bit(),
         parts,
         part,
         lines_url: format!("/api/memorizer/{id}/lines"),
@@ -168,11 +180,13 @@ async fn lines(
     state.db.with(|conn| {
         let s = load(conn, &who, id)?;
         require_final(&s)?;
-        let lines: Vec<Value> = fountain::dialogue(&s.body)
+        let lines: Vec<Value> = s
+            .form
+            .dialogue(&s.body)
             .into_iter()
             .map(|l| json!({ "part": l.part, "text": l.text }))
             .collect();
-        let mut out = json!({ "parts": fountain::parts(&s.body), "lines": lines });
+        let mut out = json!({ "parts": s.form.parts(&s.body), "lines": lines });
         if who == Viewer::Owner {
             let mut st = conn.prepare(
                 "SELECT part, target, chunk FROM memorizer_progress WHERE script_id = ?1",
@@ -214,11 +228,13 @@ async fn save_progress(
     state.db.with(|conn| {
         let s = load(conn, &Viewer::Owner, id)?;
         require_final(&s)?;
-        let parts = fountain::parts(&s.body);
+        let parts = s.form.parts(&s.body);
         if !parts.contains(&b.part) {
             return Err(ApiError::invalid("That part is not in this script."));
         }
-        let mine = fountain::dialogue(&s.body)
+        let mine = s
+            .form
+            .dialogue(&s.body)
             .iter()
             .filter(|l| l.part == b.part)
             .count() as i64;

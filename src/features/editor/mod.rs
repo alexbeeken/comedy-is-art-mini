@@ -1,8 +1,9 @@
 //! Script editor modal, save API, print and export (SPEC section 7, "editor").
 //!
 //! The modal ships the Fountain body to `static/js/editor.js`, which turns it into
-//! typed blocks and back. The server only stores Fountain text and reads it with
-//! `core::fountain`.
+//! typed blocks and back. The server only stores the text and reads it with
+//! `core::fountain`, in the card's form: a script (Fountain) or a bit (plain text, edited
+//! in a textarea).
 
 use askama::Template;
 use axum::extract::{Path, Query, State};
@@ -17,7 +18,7 @@ use crate::app::AppState;
 use crate::core::activity::{self, Kind};
 use crate::core::auth::Owner;
 use crate::core::error::{ApiError, ApiResult, PageResult};
-use crate::core::fountain::{self, ElementKind, RenderOpts};
+use crate::core::fountain::{self, ElementKind, Form, RenderOpts};
 use crate::core::limits;
 use crate::core::page::{asset, render};
 use crate::core::theme::ActiveTheme;
@@ -44,6 +45,7 @@ struct Script {
     version: i64,
     days: i64,
     comments: i64,
+    form: Form,
 }
 
 impl Script {
@@ -52,7 +54,11 @@ impl Script {
     }
 
     fn pages(&self) -> usize {
-        fountain::page_count(&fountain::parse(&self.body))
+        self.form.page_count(&self.body)
+    }
+
+    fn is_bit(&self) -> bool {
+        self.form.is_bit()
     }
 
     fn meta(&self) -> String {
@@ -82,7 +88,8 @@ fn load(conn: &rusqlite::Connection, id: i64) -> rusqlite::Result<Script> {
     conn.query_row(
         "SELECT s.id, s.title, s.body, s.col, s.version,
            (SELECT count(*) FROM script_days d WHERE d.script_id = s.id),
-           (SELECT count(*) FROM comments c WHERE c.script_id = s.id AND c.resolved_at IS NULL)
+           (SELECT count(*) FROM comments c WHERE c.script_id = s.id AND c.resolved_at IS NULL),
+           s.is_bit
          FROM scripts s WHERE s.id = ?1 AND s.archived_at IS NULL AND s.col <> 'ideas'",
         [id],
         |r| {
@@ -94,6 +101,7 @@ fn load(conn: &rusqlite::Connection, id: i64) -> rusqlite::Result<Script> {
                 version: r.get(4)?,
                 days: r.get(5)?,
                 comments: r.get(6)?,
+                form: Form::of(r.get(7)?),
             })
         },
     )
@@ -107,6 +115,7 @@ struct ModalTpl {
     s: Script,
     title_max: usize,
     cue_max: usize,
+    script_max: usize,
 }
 
 async fn modal(_: Owner, State(st): State<AppState>, Path(id): Path<i64>) -> Response {
@@ -118,6 +127,7 @@ async fn modal(_: Owner, State(st): State<AppState>, Path(id): Path<i64>) -> Res
         s,
         title_max: limits::TITLE,
         cue_max: limits::CUE,
+        script_max: limits::SCRIPT,
     };
     match tpl.render() {
         Ok(html) => Html(html).into_response(),
@@ -153,24 +163,25 @@ async fn save(
         }
         None => None,
     };
-    let elements = fountain::parse(&req.body);
-    if elements
-        .iter()
-        .any(|e| e.kind == ElementKind::Cue && e.text.chars().count() > limits::CUE)
-    {
-        return Err(ApiError::invalid("A cue must be at most 255 characters."));
-    }
-    let pages = fountain::page_count(&elements);
-    let (version, days) = st.db.with(|conn| -> ApiResult<(i64, i64)> {
+    let (version, days, pages) = st.db.with(|conn| -> ApiResult<(i64, i64, usize)> {
         let tx = conn.transaction()?;
-        let (version, old_body): (i64, String) = tx.query_row(
-            "SELECT version, body FROM scripts WHERE id = ?1 AND archived_at IS NULL AND col <> 'ideas'",
+        let (version, old_body, is_bit): (i64, String, bool) = tx.query_row(
+            "SELECT version, body, is_bit FROM scripts WHERE id = ?1 AND archived_at IS NULL AND col <> 'ideas'",
             [id],
-            |r| Ok((r.get(0)?, r.get(1)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )?;
         if version != req.base_version {
             return Err(ApiError::conflict(STALE));
         }
+        // Read in the card's own form: a bit's cues are its `[[CUE: …]]` lines too.
+        let elements = Form::of(is_bit).parse(&req.body);
+        if elements
+            .iter()
+            .any(|e| e.kind == ElementKind::Cue && e.text.chars().count() > limits::CUE)
+        {
+            return Err(ApiError::invalid("A cue must be at most 255 characters."));
+        }
+        let pages = fountain::page_count(&elements);
         tx.execute(
             "UPDATE scripts SET body = ?1, title = COALESCE(?2, title), version = version + 1,
                updated_at = ?3
@@ -191,7 +202,7 @@ async fn save(
             |r| r.get(0),
         )?;
         tx.commit()?;
-        Ok((version + 1, days))
+        Ok((version + 1, days, pages))
     })?;
     Ok(Json(
         json!({ "version": version, "pages": pages, "days": days }),
@@ -213,6 +224,8 @@ struct PrintTpl {
     day: String,
     cues: bool,
     id: i64,
+    /// A bit: the pages are drawn as regular text.
+    bit: bool,
     pages: Vec<PrintPage>,
     script_css: String,
     editor_css: String,
@@ -237,7 +250,7 @@ async fn print(
     let s = st.db.with(|conn| load(conn, id))?;
     let cues = q.cues.as_deref() != Some("0");
     let opts = RenderOpts { cues };
-    let elements = fountain::parse(&s.body);
+    let elements = s.form.parse(&s.body);
     let pages = fountain::paginate(&elements)
         .into_iter()
         .map(|p| PrintPage {
@@ -251,6 +264,7 @@ async fn print(
         title: s.title,
         cues,
         id: s.id,
+        bit: s.form.is_bit(),
         pages,
         script_css: asset("css/script.css"),
         editor_css: asset("css/editor.css"),
@@ -298,9 +312,16 @@ fn export_text(title: &str, body: &str) -> String {
     }
 }
 
+/// A script downloads as `<slug>.fountain` with a title page added; a bit as `<slug>.txt`,
+/// its text as it is.
 async fn export(_: Owner, State(st): State<AppState>, Path(id): Path<i64>) -> PageResult {
     let s = st.db.with(|conn| load(conn, id))?;
-    let disposition = format!("attachment; filename=\"{}.fountain\"", file_name(&s.title));
+    let (ext, text) = if s.is_bit() {
+        ("txt", s.body.clone())
+    } else {
+        ("fountain", export_text(&s.title, &s.body))
+    };
+    let disposition = format!("attachment; filename=\"{}.{ext}\"", file_name(&s.title));
     Ok((
         [
             (
@@ -309,7 +330,7 @@ async fn export(_: Owner, State(st): State<AppState>, Path(id): Path<i64>) -> Pa
             ),
             (header::CONTENT_DISPOSITION, disposition),
         ],
-        export_text(&s.title, &s.body),
+        text,
     )
         .into_response())
 }

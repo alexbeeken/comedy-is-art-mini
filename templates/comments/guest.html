@@ -1,5 +1,5 @@
 {% extends "guest_base.html" %}
-{% block head %}<link rel="stylesheet" href="{{ page.asset("css/comments.css") }}">{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ page.asset("css/script.css") }}"><link rel="stylesheet" href="{{ page.asset("css/comments.css") }}">{% endblock %}
 {% block scripts %}<script defer src="{{ page.asset("js/comments.js") }}"></script>{% endblock %}
 {% block bar %}<b data-ui="guest-bar-title" data-ui-kind="region">Comedy is Art</b><span data-ui="guest-bar-item" data-ui-kind="region">Guest: cowriter</span>{% if !expires.is_empty() %}<span data-ui="guest-bar-item" data-ui-kind="region">Code expires {{ expires }}</span>{% endif %}<span data-ui="guest-bar-item" data-ui-kind="region">Script {{ nav.n }} of {{ nav.of }}</span>{% if !version_note.is_empty() %}<span data-ui="guest-bar-item" data-ui-kind="region">{{ version_note }}</span>{% endif %}{% match nav.prev %}{% when Some with (p) %}<a href="/g/scripts/{{ p }}/comment" data-ui="guest-bar-link" data-ui-kind="region">Previous</a>{% when None %}{% endmatch %}{% match nav.next %}{% when Some with (n) %}<a href="/g/scripts/{{ n }}/comment" data-ui="guest-bar-link" data-ui-kind="region">Next</a>{% when None %}{% endmatch %}{% endblock %}
 {% block content %}
@@ -8,7 +8,7 @@
   <h1 class="cwtitle" data-ui="page-header" data-ui-kind="region">{{ title }}</h1>
   <input class="field" id="cw-name" maxlength="60" placeholder="Your name (optional)" aria-label="Your name, optional" data-ui="field" data-ui-kind="shared">
   <div class="cwgrid" data-ui="layout" data-ui-kind="shared">
-    <div class="desk" data-ui="script-desk" data-ui-kind="shared"><div class="page" id="cw-page" data-ui="script-page" data-ui-kind="shared" data-variant="comment">{{ script_html|safe }}</div></div>
+    <div class="desk" data-ui="script-desk" data-ui-kind="shared"><div class="page{% if bit %} bit{% endif %}" id="cw-page" data-ui="script-page" data-ui-kind="shared" data-variant="comment"{% if bit %} data-state="bit"{% endif %}>{{ script_html|safe }}</div></div>
     <div data-ui="layout" data-ui-kind="shared">
       <h5 class="sec" data-ui="section-heading" data-ui-kind="shared">Your comments</h5>
       <div class="cw-actions" data-ui="layout" data-ui-kind="shared">

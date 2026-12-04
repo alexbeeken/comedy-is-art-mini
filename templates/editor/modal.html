@@ -1,11 +1,25 @@
-<div class="ed" id="script-editor" data-id="{{ s.id }}" data-version="{{ s.version }}" data-col="{{ s.col }}" data-days="{{ s.days }}" data-cue-max="{{ cue_max }}" data-ui="script-editor" data-ui-kind="unique">
+<div class="ed{% if s.is_bit() %} ed-bit{% endif %}" id="script-editor" data-id="{{ s.id }}" data-version="{{ s.version }}" data-col="{{ s.col }}" data-days="{{ s.days }}" data-cue-max="{{ cue_max }}" data-form="{% if s.is_bit() %}bit{% else %}script{% endif %}" data-ui="script-editor" data-ui-kind="unique"{% if s.is_bit() %} data-state="bit"{% endif %}>
   <div class="mhead ed-head" data-ui="modal-head" data-ui-kind="shared">
     <input class="ed-title" id="ed-title" value="{{ s.title }}" data-max="{{ title_max }}" required aria-label="Script title" data-ui="script-title-input" data-ui-kind="unique">
+    <div class="seg ed-form" role="group" aria-label="Form" data-ui="segmented" data-ui-kind="shared">
+      <button type="button" data-ed-form="script" aria-pressed="{{ !s.is_bit() }}" title="A formatted script: scenes, characters, dialogue" data-ui="segmented-option" data-ui-kind="shared">Script</button>
+      <button type="button" data-ed-form="bit" aria-pressed="{{ s.is_bit() }}" title="A bit: one person talking, written as ordinary text" data-ui="segmented-option" data-ui-kind="shared">Bit</button>
+    </div>
     <span class="meta" data-ed-meta data-ui="meta" data-ui-kind="shared">{{ s.meta() }}</span>
     <span class="meta" data-save-status role="status" data-ui="save-status" data-ui-kind="shared" data-state="saved">Saved</span>
     <button type="button" class="btn ed-fsx" data-ed-exit data-ui="button" data-ui-kind="shared">× Exit full screen</button>
   </div>
   <p class="banner ed-banner" data-ed-banner role="alert" hidden data-ui="banner" data-ui-kind="shared"><span data-ed-banner-text data-ui="layout" data-ui-kind="shared"></span> <button type="button" class="btn" data-ed-reload hidden data-ui="button" data-ui-kind="shared">Reload</button></p>
+  {% if s.is_bit() %}
+  <div class="desk ed-desk ed-bit-desk" data-ui="script-desk" data-ui-kind="shared" data-variant="editor bit">
+    <textarea class="field ed-bit-text" id="ed-bit-text" data-ed-text data-max="{{ script_max }}" spellcheck="true" aria-label="The bit" aria-describedby="ed-bit-hint" data-ui="bit-text" data-ui-kind="unique">
+{{ s.body }}</textarea>
+  </div>
+  <div class="ctl ed-bit-tools" data-ui="layout" data-ui-kind="shared">
+    <button type="button" class="btn" data-ed-bitcue data-ui="button" data-ui-kind="shared">Add cue</button>
+    <p class="meta" id="ed-bit-hint" data-ui="meta" data-ui-kind="shared">Plain text: each line is a paragraph. A cue is a line of its own written <code data-ui="layout" data-ui-kind="shared">[[CUE: what happens]]</code>; Add cue puts one where the cursor is.</p>
+  </div>
+  {% else %}
   <div class="els ed-types" role="toolbar" aria-label="Line type" data-ui="line-type-bar" data-ui-kind="unique">
     <button type="button" data-type="scene" data-ui="line-type" data-ui-kind="unique" data-variant="scene">Scene</button>
     <button type="button" data-type="action" data-ui="line-type" data-ui-kind="unique" data-variant="action">Action</button>
@@ -21,6 +35,7 @@
     <div class="page ed-page" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Script. Tab changes the line type; Escape leaves the script." spellcheck="true" data-ed-page data-ui="script-page" data-ui-kind="shared" data-variant="editor"></div>
   </div>
   <textarea hidden data-ed-src aria-hidden="true" data-ui="layout" data-ui-kind="shared">{{ s.body }}</textarea>
+  {% endif %}
   <div class="ctl ed-ctl" data-ui="layout" data-ui-kind="shared">
     <details class="ed-print" data-ui="print-menu" data-ui-kind="unique">
       <summary class="btn" data-ui="button" data-ui-kind="shared">Print</summary>
