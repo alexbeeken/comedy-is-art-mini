@@ -625,10 +625,10 @@ struct ManageMoreTpl {
     more: Option<String>,
 }
 
-/// The question list: own questions first, newest first. The seed alone is about 300,
-/// so a page holds 400 (the whole list for most installs).
-const MANAGE_PAGE: i64 = 400;
-const MANAGE_MAX: i64 = 500;
+/// The question list: own questions first, newest first. The seed alone is about 400,
+/// so a page holds 500 (the whole list for most installs).
+const MANAGE_PAGE: i64 = 500;
+const MANAGE_MAX: i64 = 600;
 
 fn manage_rows(
     conn: &Connection,

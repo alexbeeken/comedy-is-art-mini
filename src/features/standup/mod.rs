@@ -14,6 +14,7 @@ use serde_json::{json, Value};
 use crate::app::AppState;
 use crate::core::activity::{self, Kind};
 use crate::core::auth::Owner;
+use crate::core::bundles::{self, GroupQuery, Grouping, Span, SpanQuery};
 use crate::core::error::{ApiError, ApiResult, PageResult};
 use crate::core::limits;
 use crate::core::page::{render, Page};
@@ -29,6 +30,7 @@ pub fn router() -> Router<AppState> {
         .route("/standup/ideas", get(ideas_redirect))
         .route("/standup/board", get(board_page))
         .route("/standup/board/more", get(board_more))
+        .route("/standup/board/bundle", get(board_bundle))
         .route("/ideas/more", get(wall_more))
         .route("/ideas/earlier", get(earlier_more))
         .route("/standup/stickies/{id}/modal", get(modal))
@@ -445,6 +447,11 @@ struct Column {
     /// (`data-unloaded` and `data-hidden`, so `CIA.board` keeps the count true).
     counts: stars::Counts,
     more: Option<String>,
+    /// Grouped by date: today's stickies in full, then `piles` (see `core::bundles`).
+    bundled: bool,
+    /// Today's date, shown above today's stickies of a bundled column that has some.
+    today: Option<String>,
+    piles: Vec<bundles::Pile>,
 }
 
 #[derive(Template)]
@@ -453,6 +460,8 @@ struct BoardTpl {
     page: Page,
     /// Only starred stickies are shown.
     only: bool,
+    /// The grouping is Bundles rather than Show all.
+    bundles: bool,
     columns: Vec<Column>,
 }
 
@@ -488,31 +497,77 @@ fn column_page(
     Ok((rows.into_iter().map(Row::view).collect(), more))
 }
 
+/// The stickies of one bundle span of a column (today onwards, or one earlier day).
+fn bundle_cards(
+    conn: &Connection,
+    src: &bundles::Source,
+    span: &Span,
+    after: Option<&Cursor>,
+    limit: i64,
+) -> rusqlite::Result<(Vec<StickyView>, Option<String>)> {
+    let (rows, more) = src.cards(
+        conn,
+        &format!("SELECT {COLS}, position FROM stickies"),
+        span,
+        after,
+        limit,
+        |r| Ok((r.get(7)?, r.get(0)?, Row::from_sql(r)?)),
+    )?;
+    Ok((rows.into_iter().map(Row::view).collect(), more))
+}
+
+fn bundle_source(key: &'static str, only: bool) -> bundles::Source<'static> {
+    bundles::Source {
+        table: "stickies",
+        day_expr: "day",
+        path: "/standup/board/bundle",
+        col: key,
+        starred: only,
+        today: time::today_date(),
+    }
+}
+
 async fn board_page(
     _: Owner,
     State(state): State<AppState>,
     page: Page,
     jar: CookieJar,
     Query(show): Query<ShowQuery>,
+    Query(group): Query<GroupQuery>,
 ) -> PageResult {
     let filter = Filter::read(&jar, "standup", &show);
+    let grouping = Grouping::read(&jar, "standup", &group);
     let only = filter.on;
     let columns = state.db.with(|conn| -> rusqlite::Result<_> {
         let mut cols = Vec::new();
         for key in BOARD_COLS {
-            let (stickies, more) = column_page(conn, key, only, None, COLUMN_PAGE)?;
             let (total, starred): (i64, i64) = conn.query_row(
                 "SELECT count(*), COALESCE(sum(starred), 0) FROM stickies
                   WHERE col = ?1 AND archived_at IS NULL",
                 [key],
                 |r| Ok((r.get(0)?, r.get(1)?)),
             )?;
+            let shown = if only { starred } else { total };
+            let bundled = grouping.on && shown > bundles::THRESHOLD;
+            let (stickies, more, piles) = if bundled {
+                let src = bundle_source(key, only);
+                let (stickies, more) =
+                    bundle_cards(conn, &src, &Span::From(src.today), None, bundles::DAY_PAGE)?;
+                (stickies, more, src.piles(conn)?)
+            } else {
+                let (stickies, more) = column_page(conn, key, only, None, COLUMN_PAGE)?;
+                (stickies, more, Vec::new())
+            };
             cols.push(Column {
                 key,
                 label: col_label(key),
                 counts: stars::counts(total, starred, stickies.len() as i64, only),
+                today: (bundled && !stickies.is_empty())
+                    .then(|| bundles::day_label(time::today_date())),
                 stickies,
                 more,
+                bundled,
+                piles,
             });
         }
         Ok(cols)
@@ -520,9 +575,51 @@ async fn board_page(
     render(&BoardTpl {
         page: page.at("/standup/board", "Board"),
         only,
+        bundles: grouping.on,
         columns,
     })
-    .map(|res| filter.remember(res))
+    .map(|res| grouping.remember(filter.remember(res)))
+}
+
+enum BundleBody {
+    Piles(Vec<bundles::Pile>),
+    Stickies(Vec<StickyView>, Option<String>),
+}
+
+/// `GET /standup/board/bundle?col=joke&day=2026-12-02` (or `month=2026-11`, or
+/// `from=…&after=…` for more of today): what an opened pile shows (HTML). A month gives
+/// its day piles, a day its stickies.
+async fn board_bundle(
+    _: Owner,
+    State(state): State<AppState>,
+    Query(q): Query<ColumnQuery>,
+    Query(f): Query<StarredQuery>,
+    Query(s): Query<SpanQuery>,
+    Query(p): Query<PageQuery>,
+) -> ApiResult<Response> {
+    let Some(key) = BOARD_COLS.into_iter().find(|c| *c == q.col) else {
+        return Err(ApiError::invalid("Unknown column."));
+    };
+    let Some(span) = s.span() else {
+        return Err(ApiError::invalid("Unknown bundle."));
+    };
+    let limit = p.limit(bundles::DAY_PAGE, bundles::DAY_MAX);
+    let src = bundle_source(key, f.only());
+    let body = state.db.with(|conn| -> rusqlite::Result<_> {
+        Ok(match span {
+            Span::Month(first) => BundleBody::Piles(src.month(conn, first)?),
+            _ => {
+                let (stickies, more) = bundle_cards(conn, &src, &span, p.cursor().as_ref(), limit)?;
+                BundleBody::Stickies(stickies, more)
+            }
+        })
+    })?;
+    Ok(match body {
+        BundleBody::Piles(piles) => Html(bundles::PilesTpl { piles }.render()?).into_response(),
+        BundleBody::Stickies(stickies, more) => {
+            Html(ColumnMoreTpl { stickies, more }.render()?).into_response()
+        }
+    })
 }
 
 #[derive(Template)]

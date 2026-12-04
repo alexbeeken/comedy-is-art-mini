@@ -124,6 +124,7 @@ const ROUTES: &[(&str, &str, For)] = &[
     ("GET", "/standup/ideas", For::Owner),
     ("GET", "/standup/board", For::Owner),
     ("GET", "/standup/board/more", For::Owner),
+    ("GET", "/standup/board/bundle", For::Owner),
     ("GET", "/ideas/more", For::Owner),
     ("GET", "/ideas/earlier", For::Owner),
     ("GET", "/standup/stickies/{id}/modal", For::Owner),
@@ -135,6 +136,7 @@ const ROUTES: &[(&str, &str, For)] = &[
     // scripts (the sketch board)
     ("GET", "/sketch/board", For::Owner),
     ("GET", "/sketch/board/more", For::Owner),
+    ("GET", "/sketch/board/bundle", For::Owner),
     ("GET", "/sketch/pitches", For::Owner),
     ("GET", "/sketch/scripts", For::Owner),
     ("GET", "/sketch/notes/{id}/modal", For::Owner),

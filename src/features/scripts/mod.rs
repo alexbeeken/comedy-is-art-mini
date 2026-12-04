@@ -19,6 +19,7 @@ use serde_json::json;
 use crate::app::AppState;
 use crate::core::activity::{self, Kind};
 use crate::core::auth::Owner;
+use crate::core::bundles::{self, GroupQuery, Grouping, Span, SpanQuery};
 use crate::core::error::{ApiError, ApiResult, PageResult};
 use crate::core::fountain;
 use crate::core::limits;
@@ -66,6 +67,7 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/sketch/board", get(sketch_board))
         .route("/sketch/board/more", get(board_more))
+        .route("/sketch/board/bundle", get(board_bundle))
         .route("/sketch/pitches", get(old_board))
         .route("/sketch/scripts", get(old_board))
         .route("/sketch/notes/{id}/modal", get(note_modal))
@@ -146,6 +148,40 @@ struct Column {
     /// (`data-unloaded` and `data-hidden`, so `CIA.board` keeps the count true).
     counts: stars::Counts,
     more: Option<String>,
+    /// Grouped by date: today's cards in full, then `piles` (see `core::bundles`).
+    bundled: bool,
+    /// Today's date, shown above today's cards of a bundled column that has some.
+    today: Option<String>,
+    piles: Vec<bundles::Pile>,
+}
+
+/// The date a card is filed under in Bundles: the one its label shows.
+const DAY_EXPR: &str =
+    "COALESCE(CASE WHEN col = 'ideas' THEN NULL ELSE finalized_day END, first_draft_day)";
+
+fn bundle_source(key: &'static str, only: bool) -> bundles::Source<'static> {
+    bundles::Source {
+        table: "scripts",
+        day_expr: DAY_EXPR,
+        path: "/sketch/board/bundle",
+        col: key,
+        starred: only,
+        today: time::today_date(),
+    }
+}
+
+/// The cards of one bundle span of a column (today onwards, or one earlier day).
+fn bundle_cards(
+    conn: &Connection,
+    src: &bundles::Source,
+    span: &Span,
+    after: Option<&Cursor>,
+    limit: i64,
+) -> rusqlite::Result<(Vec<Card>, Option<String>)> {
+    let select = SELECT.replace("\n     FROM scripts s", ", s.position\n     FROM scripts s");
+    src.cards(conn, &select, span, after, limit, |r| {
+        Ok((r.get(9)?, r.get(0)?, card_from_row(r)?))
+    })
 }
 
 /// Board columns: first page size and the most a client may ask for.
@@ -221,25 +257,81 @@ fn column_page(
     Ok((cards, more))
 }
 
-fn load_board(conn: &Connection, only: bool) -> rusqlite::Result<Vec<Column>> {
+fn load_board(conn: &Connection, only: bool, grouped: bool) -> rusqlite::Result<Vec<Column>> {
     let mut cols = Vec::new();
     for key in COLS {
-        let (cards, more) = column_page(conn, key, only, None, COLUMN_PAGE)?;
         let (total, starred): (i64, i64) = conn.query_row(
             "SELECT count(*), COALESCE(sum(starred), 0) FROM scripts
               WHERE col = ?1 AND archived_at IS NULL",
             [key],
             |r| Ok((r.get(0)?, r.get(1)?)),
         )?;
+        let shown = if only { starred } else { total };
+        let bundled = grouped && shown > bundles::THRESHOLD;
+        let (cards, more, piles) = if bundled {
+            let src = bundle_source(key, only);
+            let (cards, more) =
+                bundle_cards(conn, &src, &Span::From(src.today), None, bundles::DAY_PAGE)?;
+            (cards, more, src.piles(conn)?)
+        } else {
+            let (cards, more) = column_page(conn, key, only, None, COLUMN_PAGE)?;
+            (cards, more, Vec::new())
+        };
         cols.push(Column {
             key,
             label: col_label(key),
             counts: stars::counts(total, starred, cards.len() as i64, only),
+            today: (bundled && !cards.is_empty()).then(|| bundles::day_label(time::today_date())),
             cards,
             more,
+            bundled,
+            piles,
         });
     }
     Ok(cols)
+}
+
+enum BundleBody {
+    Piles(Vec<bundles::Pile>),
+    Cards(Vec<Card>, Option<String>),
+}
+
+/// `GET /sketch/board/bundle?col=legs&day=2026-12-02` (or `month=2026-11`, or
+/// `from=…&after=…` for more of today): what an opened pile shows (HTML). A month gives
+/// its day piles, a day its cards.
+async fn board_bundle(
+    _: Owner,
+    State(st): State<AppState>,
+    Query(q): Query<ColumnQuery>,
+    Query(f): Query<StarredQuery>,
+    Query(s): Query<SpanQuery>,
+    Query(p): Query<PageQuery>,
+) -> ApiResult<Response> {
+    let Some(key) = COLS.into_iter().find(|c| *c == q.col) else {
+        return Err(ApiError::invalid(
+            "Column must be ideas, legs, drafts or ready.",
+        ));
+    };
+    let Some(span) = s.span() else {
+        return Err(ApiError::invalid("Unknown bundle."));
+    };
+    let limit = p.limit(bundles::DAY_PAGE, bundles::DAY_MAX);
+    let src = bundle_source(key, f.only());
+    let body = st.db.with(|conn| -> rusqlite::Result<_> {
+        Ok(match span {
+            Span::Month(first) => BundleBody::Piles(src.month(conn, first)?),
+            _ => {
+                let (cards, more) = bundle_cards(conn, &src, &span, p.cursor().as_ref(), limit)?;
+                BundleBody::Cards(cards, more)
+            }
+        })
+    })?;
+    Ok(match body {
+        BundleBody::Piles(piles) => Html(bundles::PilesTpl { piles }.render()?).into_response(),
+        BundleBody::Cards(cards, more) => {
+            Html(ColumnMoreTpl { cards, more }.render()?).into_response()
+        }
+    })
 }
 
 #[derive(Template)]
@@ -280,6 +372,8 @@ struct BoardTpl {
     page: Page,
     /// Only starred cards are shown.
     only: bool,
+    /// The grouping is Bundles rather than Show all.
+    bundles: bool,
     columns: Vec<Column>,
     max: usize,
 }
@@ -296,17 +390,20 @@ async fn sketch_board(
     State(st): State<AppState>,
     jar: CookieJar,
     Query(show): Query<ShowQuery>,
+    Query(group): Query<GroupQuery>,
 ) -> PageResult {
     let filter = Filter::read(&jar, "sketch", &show);
+    let grouping = Grouping::read(&jar, "sketch", &group);
     let only = filter.on;
-    let columns = st.db.with(|conn| load_board(conn, only))?;
+    let columns = st.db.with(|conn| load_board(conn, only, grouping.on))?;
     render(&BoardTpl {
         page: page.at("/sketch/board", "Board"),
         only,
+        bundles: grouping.on,
         columns,
         max: limits::NOTE,
     })
-    .map(|res| filter.remember(res))
+    .map(|res| grouping.remember(filter.remember(res)))
 }
 
 /// The Pitches and Scripts boards became the one board.

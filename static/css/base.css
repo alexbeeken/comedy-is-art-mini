@@ -93,6 +93,37 @@ a { color: var(--color-accent); }
 .col { display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 60px; }
 .col h5 { margin: 0; font-size: 0.8rem; font-weight: var(--heading-weight); display: flex; justify-content: space-between; padding-bottom: 6px; border-bottom: var(--rule-width) var(--border-style) var(--color-ink); }
 .col h5 span { color: var(--color-muted); font-weight: 400; }
+/* Bundles: a column grouped by date. Today's cards, then one pile per earlier day of this
+   month and per earlier month. A pile is a button: two tilted sheets behind a face
+   (::after), a band with the day or month, and the count in a round badge where a
+   sticky has its star. Opened, the pile becomes just its band above what it holds. */
+.boardbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px; }
+.groupby { margin: 4px 0 12px; }
+.groupby label { display: inline-flex; align-items: center; gap: 8px; font-size: 0.86rem; }
+.groupby .field { width: auto; }
+.bundle-today { margin: 0; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 0.75rem; font-weight: 700; }
+.bundle-today .meta { font-size: inherit; font-weight: 400; }
+/* (.col > .bundle outranks the button reset, so the pile keeps the hand font) */
+.col > .bundle { position: relative; isolation: isolate; display: flex; flex-direction: column; align-items: stretch; justify-content: center; gap: 6px; min-height: 104px; margin: 2px 0; padding: 0; border: 0; background: none; color: var(--sticky-text); font-family: var(--font-hand); font-size: 0.86rem; line-height: 1.3; text-align: center; cursor: pointer; }
+.bundle::before, .bundle::after, .bundle-sheet { content: ""; position: absolute; inset: 0; z-index: -2; background-color: var(--color-sticky); background-image: var(--sticky-image); border: var(--line-width) var(--border-style) var(--color-sticky-meta); border-radius: var(--radius-md); box-shadow: var(--shadow-sticky); }
+.bundle::before { rotate: 2.4deg; }
+.bundle-sheet { rotate: -1.6deg; }
+.bundle::after { z-index: -1; }
+.bundle[data-variant~="month"] { min-height: 112px; margin: 6px 0; }
+.bundle[data-variant~="month"]::before { rotate: 4deg; }
+.bundle[data-variant~="month"] .bundle-sheet { rotate: -3deg; }
+.bundle-label { margin: 0 -4px; padding: 6px 10px; background: var(--color-surface); color: var(--color-ink); font-family: var(--font-heading); font-weight: var(--heading-weight); border-top: var(--line-width) var(--border-style) var(--color-ink); border-bottom: var(--line-width) var(--border-style) var(--color-ink); overflow-wrap: anywhere; }
+.bundle[data-variant~="month"] .bundle-label { background: var(--color-ink); color: var(--color-on-ink); }
+.bundle-days { font-size: 0.7rem; color: var(--color-sticky-meta); }
+.bundle-count { position: absolute; top: 6px; right: 6px; box-sizing: border-box; min-width: 24px; height: 24px; padding: 0 6px; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radius-pill); background: var(--color-highlight); color: var(--color-on-highlight); font-size: 0.8rem; line-height: 1; font-variant-numeric: tabular-nums; }
+.bundle:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring-ink); outline-offset: 2px; }
+.bundle[data-state~="loading"] { opacity: 0.6; cursor: progress; }
+.bundle[aria-expanded="true"] { min-height: 0; margin: 0; flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; background: var(--color-surface); color: var(--color-ink); border: var(--border-width) var(--border-style) var(--color-ink); border-radius: var(--radius-sm); text-align: left; }
+.bundle[aria-expanded="true"]::before, .bundle[aria-expanded="true"]::after, .bundle[aria-expanded="true"] .bundle-sheet, .bundle[aria-expanded="true"] .bundle-days { display: none; }
+.bundle[aria-expanded="true"] .bundle-label { margin: 0; padding: 0; background: none; color: inherit; border: 0; }
+.bundle[aria-expanded="true"] .bundle-count { position: static; flex: none; }
+.bundle[data-variant~="month"][aria-expanded="true"] { margin-top: 6px; background: var(--color-ink); color: var(--color-on-ink); }
+.col > .nested { margin-left: 10px; }
 /* CIA.board */
 .board .sticky[data-id] { cursor: grab; user-select: none; }
 .board .sticky.dragging { position: fixed; z-index: 20; pointer-events: none; box-shadow: var(--shadow-drag); cursor: grabbing; }
@@ -122,7 +153,17 @@ dialog.modal::backdrop { background: var(--color-scrim); }
 .ctl .sp { flex: 1; }
 .counter { font-size: 0.78rem; color: var(--color-muted); font-variant-numeric: tabular-nums; }
 .counter.full { color: var(--color-ink); font-weight: 700; }
-[data-save-status] { font-size: 0.82rem; color: var(--color-muted); }
+/* Save status: a round badge before the words. Green check: saved. Yellow dots: saving
+   (from the first keystroke until the save lands). Red cross: the save failed. */
+[data-save-status] { position: relative; display: inline-flex; align-items: center; min-height: 22px; padding-left: 28px; font-size: 0.82rem; color: var(--color-muted); }
+[data-save-status]::before, [data-save-status]::after { content: ""; position: absolute; left: 0; top: 50%; width: 22px; height: 22px; margin-top: -11px; }
+[data-save-status]::before { border-radius: var(--radius-pill); background-color: var(--color-ok); }
+[data-save-status]::after { background-color: var(--color-surface); -webkit-mask: url(../save-ok.svg) center / 18px no-repeat; mask: url(../save-ok.svg) center / 18px no-repeat; }
+[data-save-status][data-state~="saving"]::before { background-color: var(--color-highlight); }
+[data-save-status][data-state~="saving"]::after { background-color: var(--color-on-highlight); -webkit-mask-image: url(../save-busy.svg); mask-image: url(../save-busy.svg); }
+[data-save-status][data-state~="error"] { color: var(--color-danger); }
+[data-save-status][data-state~="error"]::before { background-color: var(--color-danger); }
+[data-save-status][data-state~="error"]::after { -webkit-mask-image: url(../save-error.svg); mask-image: url(../save-error.svg); }
 
 /* cut and edit */
 .score { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 24px; font-variant-numeric: tabular-nums; }

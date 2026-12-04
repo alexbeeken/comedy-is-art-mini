@@ -444,6 +444,9 @@
   padding: 16px 12px 11px;
   border-radius: 2px 2px 2px 2px / 2px 2px 2px 2px;
   border-bottom-right-radius: 16px 6px;
+  /* the note hangs from its tape: it tilts about the tape's centre (the tape is 19px tall
+     and starts 8px above the note, so its middle sits 1.5px down) */
+  transform-origin: 50% 1.5px;
 }
 [data-theme="notebook"] [data-ui="sticky"]:nth-child(4n+1) { --sticky-rotate: -1.6deg; --nb-tape: 3deg; }
 [data-theme="notebook"] [data-ui="sticky"]:nth-child(4n+2) { --sticky-rotate: 1.2deg; --nb-tape: -4deg; }
@@ -465,7 +468,9 @@
   width: 62px;
   height: 19px;
   margin-left: -31px;
-  rotate: var(--nb-tape, -3deg);
+  /* the tape is stuck to the page: it takes back most of the note's tilt, so when the note
+     swings the tape turns only 30% as far */
+  rotate: calc(var(--nb-tape, -3deg) - var(--sticky-rotate) * 0.7);
   background: url(assets/tape.svg) center / 100% 100% no-repeat;
   pointer-events: none;
 }
@@ -487,6 +492,23 @@
 [data-theme="notebook"] [data-ui="sticky-meta"] { font-family: var(--font-hand); font-size: 0.92rem; }
 [data-theme="notebook"] [data-ui="badge"] { font-family: var(--font-hand); font-weight: 400; font-size: 0.85rem; background: #B3261E; color: #FFFFFF; rotate: 6deg; padding: 1px 9px 0; z-index: 1; }
 [data-theme="notebook"] [data-ui="board"] { padding-left: 6px; padding-top: 14px; }
+/* bundles: a stack of stickies held by a paper band (a month's band is cover blue) */
+[data-theme="notebook"] [data-ui="bundle"] { font-size: 1rem; }
+[data-theme="notebook"] [data-ui="bundle"]::before,
+[data-theme="notebook"] [data-ui="bundle"]::after,
+[data-theme="notebook"] [data-ui="bundle-sheet"] { border: 0; border-radius: 2px; box-shadow: 0 1px 2px rgba(60, 45, 10, 0.4); }
+[data-theme="notebook"] [data-ui="bundle"]::after { border-radius: 2px 2px 16px 2px / 2px 2px 6px 2px; box-shadow: 0 1px 2px rgba(60, 45, 10, 0.3), 0 10px 14px -8px rgba(60, 45, 10, 0.5); }
+[data-theme="notebook"] [data-ui="bundle-label"] { border: 0; padding: 6px 12px 3px; font-size: 1.05rem; box-shadow: 0 1px 2px rgba(60, 45, 10, 0.4); rotate: -1deg; }
+[data-theme="notebook"] [data-ui="bundle"][data-variant~="month"] [data-ui="bundle-label"] { background: var(--nb-cover); color: var(--nb-cover-ink); font-size: 1.12rem; box-shadow: 0 1px 2px rgba(15, 25, 40, 0.5); rotate: 1deg; }
+[data-theme="notebook"] [data-ui="bundle-meta"] { font-size: 0.92rem; }
+[data-theme="notebook"] [data-ui="bundle-count"] { background: #FFD633; box-shadow: 0 0 0 1px rgba(60, 45, 10, 0.22); font-size: 1rem; }
+[data-theme="notebook"] [data-ui="bundle"][aria-expanded="true"] { border-width: 2px; box-shadow: 2px 2px 0 rgba(31, 42, 61, 0.85); padding: 4px 12px 2px; }
+[data-theme="notebook"] [data-ui="bundle"][aria-expanded="true"] [data-ui="bundle-label"] { padding: 0; background: none; color: inherit; box-shadow: none; rotate: none; }
+[data-theme="notebook"] [data-ui="bundle"][data-variant~="month"][aria-expanded="true"] { background: var(--nb-cover); color: var(--nb-cover-ink); border-color: #1B2F44; box-shadow: 2px 2px 0 #1B2F44; }
+[data-theme="notebook"] [data-ui="bundle-today"] { font-family: var(--font-heading); font-size: 1rem; }
+[data-theme="notebook"] [data-ui="bundle-today"] [data-ui="meta"] { font-family: var(--font-hand); }
+[data-theme="notebook"] [data-ui="save-status"] { font-family: var(--font-hand); font-size: 1rem; }
+[data-theme="notebook"] [data-ui="save-status"][data-state~="saving"]::before { background-color: #FFD633; }
 [data-theme="notebook"] [data-ui="idea-wall"] { gap: 18px 14px; padding: 8px 4px 4px; }
 [data-theme="notebook"] [data-ui="drop-placeholder"] { border: 2px dashed #9FB4CC; border-radius: 4px; }
 [data-theme="notebook"] [data-ui="board-column"][data-state~="over"] [data-ui="board-column-heading"] { background-color: rgba(255, 228, 94, 0.55); }
@@ -776,6 +798,7 @@
 
 @media (prefers-reduced-motion: no-preference) {
   [data-theme="notebook"] [data-ui="sticky"] { transition: rotate 0.15s ease-out, box-shadow 0.15s ease-out; }
+  [data-theme="notebook"] [data-ui="sticky"]::before { transition: rotate 0.15s ease-out; }
   [data-theme="notebook"] [data-ui="nav-link"] { transition: margin-left 0.12s ease-out; }
 }
 

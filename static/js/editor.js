@@ -494,7 +494,11 @@
     function setStatusLater(text) {
       window.setTimeout(function () {
         var el = root.querySelector('[data-save-status]');
-        if (el) { el.textContent = text; }
+        if (el) {
+          el.textContent = text;
+          ['saved', 'saving'].forEach(function (k) { CIA.state(el, k, false); });
+          CIA.state(el, 'error', true);
+        }
       }, 0);
     }
 
@@ -540,7 +544,7 @@
       if (latest === sending) { unstash(); } else { stash(); }
     }
 
-    var autosave = CIA.autosave(save, 3000);
+    var autosave = CIA.autosave(save, 2000);
 
     /* ------------------------------------------------ type row */
 

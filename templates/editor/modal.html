@@ -2,7 +2,7 @@
   <div class="mhead ed-head" data-ui="modal-head" data-ui-kind="shared">
     <input class="ed-title" id="ed-title" value="{{ s.title }}" data-max="{{ title_max }}" required aria-label="Script title" data-ui="script-title-input" data-ui-kind="unique">
     <span class="meta" data-ed-meta data-ui="meta" data-ui-kind="shared">{{ s.meta() }}</span>
-    <span class="meta" data-save-status role="status" data-ui="save-status" data-ui-kind="shared">Saved</span>
+    <span class="meta" data-save-status role="status" data-ui="save-status" data-ui-kind="shared" data-state="saved">Saved</span>
     <button type="button" class="btn ed-fsx" data-ed-exit data-ui="button" data-ui-kind="shared">× Exit full screen</button>
   </div>
   <p class="banner ed-banner" data-ed-banner role="alert" hidden data-ui="banner" data-ui-kind="shared"><span data-ed-banner-text data-ui="layout" data-ui-kind="shared"></span> <button type="button" class="btn" data-ed-reload hidden data-ui="button" data-ui-kind="shared">Reload</button></p>

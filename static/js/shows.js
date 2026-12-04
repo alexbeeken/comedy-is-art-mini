@@ -46,8 +46,8 @@
         var rf = show.querySelector('[data-rename-form]');
         rf.hidden = false;
         rf.elements.name.focus();
-      } else if (e.target.closest('[data-rename-cancel]')) {
-        show.querySelector('[data-rename-form]').hidden = true;
+      } else if (e.target.closest('[data-rename-done]')) {
+        doneRename(show.querySelector('[data-rename-form]'));
       } else if (e.target.closest('[data-delete]')) {
         var del = e.target.closest('[data-delete]');
         if (!del.dataset.armed) {
@@ -108,14 +108,33 @@
       }, 200);
     });
 
+    /* The name and date save by themselves two seconds after the last change; Done (or
+       Enter) saves what is pending and shows the show under its new name. */
+    function saver(rf) {
+      if (!rf.ciaSave) {
+        var show = rf.closest('.show');
+        rf.ciaSave = CIA.autosave(function () {
+          var name = rf.elements.name.value.trim();
+          if (!name) { return Promise.reject(new Error('Give the show a name first.')); }
+          return CIA.api('PATCH', '/api/shows/' + show.dataset.show, { name: name, show_day: rf.elements.day.value || null });
+        }, 2000, rf.querySelector('[data-save-status]'));
+      }
+      return rf.ciaSave;
+    }
+    function doneRename(rf) {
+      if (!rf.ciaSave) { rf.hidden = true; return; }
+      if (!rf.elements.name.value.trim()) { fail(new Error('Give the show a name first.')); return; }
+      Promise.resolve(rf.ciaSave.flush()).then(reload);
+    }
+    root.addEventListener('input', function (e) {
+      var rf = e.target.closest('[data-rename-form]');
+      if (rf) { saver(rf)(); }
+    });
     root.addEventListener('submit', function (e) {
       var rf = e.target.closest('[data-rename-form]');
       if (!rf) { return; }
       e.preventDefault();
-      var show = rf.closest('.show');
-      var name = rf.elements.name.value.trim();
-      if (!name) { fail(new Error('Give the show a name first.')); return; }
-      CIA.api('PATCH', '/api/shows/' + show.dataset.show, { name: name, show_day: rf.elements.day.value || null }).then(reload, fail);
+      doneRename(rf);
     });
 
     function reorder(show, focusLine) {

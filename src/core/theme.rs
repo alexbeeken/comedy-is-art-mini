@@ -20,7 +20,7 @@ use crate::app::AppState;
 use crate::core::auth::Public;
 
 /// The theme a fresh install uses.
-pub const DEFAULT: &str = "minimal";
+pub const DEFAULT: &str = "notebook";
 
 /// The `settings` key holding the active theme's name.
 pub const SETTING_KEY: &str = "theme";
@@ -563,7 +563,7 @@ mod tests {
         assert!(!exists("Minimal"));
         let t = ActiveTheme::resolve("no-such-theme");
         assert_eq!(t.name, DEFAULT);
-        assert!(t.version.starts_with("minimal-"));
+        assert!(t.version.starts_with(&format!("{DEFAULT}-")));
         assert!(list().iter().any(|i| i.name == DEFAULT));
     }
 }
