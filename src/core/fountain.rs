@@ -96,10 +96,11 @@ fn has_upper(s: &str) -> bool {
 }
 
 fn is_scene(line: &str) -> bool {
-    let l = line.to_ascii_lowercase();
-    ["int.", "ext.", "est.", "i/e."]
-        .iter()
-        .any(|p| l.starts_with(p))
+    ["int.", "ext.", "est.", "i/e."].iter().any(|p| {
+        line.as_bytes()
+            .get(..p.len())
+            .is_some_and(|h| h.eq_ignore_ascii_case(p.as_bytes()))
+    })
 }
 
 const TITLE_KEYS: [&str; 9] = [
@@ -183,6 +184,21 @@ impl Form {
     /// Pages the text fills.
     pub fn page_count(self, src: &str) -> usize {
         page_count(&self.parse(src))
+    }
+
+    /// A script's page count from its stored `pages`; counted from `body` when none is
+    /// stored (callers select `body` only in that case).
+    pub fn pages_or_count(stored: Option<i64>, is_bit: bool, body: Option<&str>) -> usize {
+        match stored {
+            Some(n) => n.max(0) as usize,
+            None => Self::of(is_bit).page_count(body.unwrap_or("")),
+        }
+    }
+
+    /// The value of `scripts.pages` for a script past Ideas with this text and form. Every
+    /// statement that writes `body` or `is_bit` stores this, so the rule lives here.
+    pub fn stored_pages(is_bit: bool, body: &str) -> i64 {
+        Self::of(is_bit).page_count(body) as i64
     }
 }
 
@@ -369,26 +385,26 @@ fn element_lines(e: &Element) -> usize {
     wrapped_lines(&e.text, width)
 }
 
-/// Splits elements into pages of about 55 lines.
-pub fn paginate(elements: &[Element]) -> Vec<Page> {
-    let mut pages: Vec<Page> = Vec::new();
-    let mut cur: Vec<Element> = Vec::new();
+/// Lays the elements out in pages of about 55 lines and calls `page` with each page's
+/// range of `elements` (a page break never sits inside a range). Always at least one page
+/// (an empty range when there is nothing to show). Nothing is cloned here.
+fn layout(elements: &[Element], mut page: impl FnMut(std::ops::Range<usize>)) {
+    let mut start = 0usize; // first element of the page being filled
+    let mut end = 0usize; // one past its last element
+    let mut pages = 0usize;
     let mut used = 0usize;
-    let flush = |cur: &mut Vec<Element>, pages: &mut Vec<Page>| {
-        pages.push(Page {
-            number: pages.len() as u32 + 1,
-            elements: std::mem::take(cur),
-        });
-    };
     let mut i = 0;
     while i < elements.len() {
         let e = &elements[i];
         if is_break(e) {
-            if !cur.is_empty() {
-                flush(&mut cur, &mut pages);
+            if end > start {
+                page(start..end);
+                pages += 1;
                 used = 0;
             }
             i += 1;
+            start = i;
+            end = i;
             continue;
         }
         // A character label travels with the element that follows it.
@@ -403,24 +419,40 @@ pub fn paginate(elements: &[Element]) -> Vec<Page> {
         };
         let group = &elements[i..i + take];
         let body: usize = group.iter().map(element_lines).sum::<usize>() + (take - 1);
-        if !cur.is_empty() && used + 1 + body > PAGE_LINES {
-            flush(&mut cur, &mut pages);
+        let filled = end > start;
+        if filled && used + 1 + body > PAGE_LINES {
+            page(start..end);
+            pages += 1;
+            start = i;
             used = body;
         } else {
-            used += body + usize::from(!cur.is_empty());
+            used += body + usize::from(filled);
         }
-        cur.extend(group.iter().cloned());
         i += take;
+        end = i;
     }
-    if !cur.is_empty() || pages.is_empty() {
-        flush(&mut cur, &mut pages);
+    if end > start || pages == 0 {
+        page(start..end);
     }
+}
+
+/// Splits elements into pages of about 55 lines.
+pub fn paginate(elements: &[Element]) -> Vec<Page> {
+    let mut pages: Vec<Page> = Vec::new();
+    layout(elements, |r| {
+        pages.push(Page {
+            number: pages.len() as u32 + 1,
+            elements: elements[r].to_vec(),
+        });
+    });
     pages
 }
 
-/// Number of pages the elements fill.
+/// Number of pages the elements fill (the same layout as `paginate`, without copying).
 pub fn page_count(elements: &[Element]) -> usize {
-    paginate(elements).len().max(1)
+    let mut n = 0;
+    layout(elements, |_| n += 1);
+    n.max(1)
 }
 
 fn escape(s: &str, out: &mut String) {

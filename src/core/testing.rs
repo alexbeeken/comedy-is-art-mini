@@ -203,9 +203,17 @@ impl TestApp {
                 let today = time::today();
                 let finalized = (stage == "final").then_some(&today);
                 conn.execute(
-                    "INSERT INTO scripts (title, body, stage, first_draft_day, finalized_day, created_at, updated_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)",
-                    (title, body, stage, &today, finalized, &now),
+                    "INSERT INTO scripts (title, body, stage, first_draft_day, finalized_day, created_at, updated_at, pages)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6, ?7)",
+                    (
+                        title,
+                        body,
+                        stage,
+                        &today,
+                        finalized,
+                        &now,
+                        crate::core::fountain::Form::stored_pages(false, body),
+                    ),
                 )?;
                 Ok(conn.last_insert_rowid())
             })

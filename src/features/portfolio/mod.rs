@@ -61,17 +61,17 @@ fn load_list(
         (c.key(0).to_string(), c.id)
     });
     let mut stmt = conn.prepare_cached(&format!(
-        "SELECT s.id, s.title, s.finalized_day, s.body,
-            (SELECT count(*) FROM script_days d WHERE d.script_id = s.id), s.is_bit
+        "SELECT s.id, s.title, s.finalized_day, CASE WHEN s.pages IS NULL THEN s.body END,
+            (SELECT count(*) FROM script_days d WHERE d.script_id = s.id), s.is_bit, s.pages
          FROM scripts s WHERE {WHERE} AND (ifnull(s.finalized_day, ''), s.id) < (?1, ?2)
          ORDER BY s.finalized_day DESC, s.id DESC LIMIT ?3"
     ))?;
     let mut rows: Vec<(String, Entry)> = stmt
         .query_map(rusqlite::params![day, id, limit + 1], |r| {
             let finalized: Option<String> = r.get(2)?;
-            let body: String = r.get(3)?;
+            let body: Option<String> = r.get(3)?;
             let bit: bool = r.get(5)?;
-            let pages = Form::of(bit).page_count(&body);
+            let pages = Form::pages_or_count(r.get(6)?, bit, body.as_deref());
             let days: i64 = r.get(4)?;
             Ok((
                 finalized.clone().unwrap_or_default(),

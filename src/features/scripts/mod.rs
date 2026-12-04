@@ -189,7 +189,7 @@ fn bundle_cards(
 ) -> rusqlite::Result<(Vec<Card>, Option<String>)> {
     let select = SELECT.replace("\n     FROM scripts s", ", s.position\n     FROM scripts s");
     src.cards(conn, &select, span, after, limit, |r| {
-        Ok((r.get(10)?, r.get(0)?, card_from_row(r)?))
+        Ok((r.get(11)?, r.get(0)?, card_from_row(r)?))
     })
 }
 
@@ -197,15 +197,24 @@ fn bundle_cards(
 const COLUMN_PAGE: i64 = 30;
 const COLUMN_MAX: i64 = 100;
 
-const SELECT: &str = "SELECT s.id, s.col, s.title, s.body, s.first_draft_day, s.finalized_day,
+/// `s.text` is what a card needs of the body: the start of a note (its title and excerpt;
+/// the whole note when its first line is longer than `NOTE_HEAD`), the whole body of a
+/// script only when `pages` is not stored yet, else NULL.
+const SELECT: &str = "SELECT s.id, s.col, s.title,
+        CASE WHEN s.col = 'ideas' THEN
+               CASE WHEN instr(substr(s.body, 1, 2000), char(10)) = 0 THEN s.body
+                    ELSE substr(s.body, 1, 2000) END
+             WHEN s.pages IS NULL THEN s.body END,
+        s.first_draft_day, s.finalized_day,
         s.in_portfolio, (SELECT count(*) FROM script_days d WHERE d.script_id = s.id),
-        s.starred, s.is_bit
+        s.starred, s.is_bit, s.pages
      FROM scripts s";
 
 fn card_from_row(r: &rusqlite::Row) -> rusqlite::Result<Card> {
     let col: String = r.get(1)?;
     let title: String = r.get(2)?;
-    let body: String = r.get(3)?;
+    let body: Option<String> = r.get(3)?;
+    let body = body.unwrap_or_default();
     let first: String = r.get(4)?;
     let finalized: Option<String> = r.get(5)?;
     let note = col == "ideas";
@@ -226,7 +235,7 @@ fn card_from_row(r: &rusqlite::Row) -> rusqlite::Result<Card> {
         pages: if note {
             0
         } else {
-            Form::of(is_bit).page_count(&body)
+            Form::pages_or_count(r.get(10)?, is_bit, Some(&body))
         },
         col,
         date_label,
@@ -256,7 +265,7 @@ fn column_page(
 ) -> rusqlite::Result<(Vec<Card>, Option<String>)> {
     let select = SELECT.replace("\n     FROM scripts s", ", s.position\n     FROM scripts s");
     let (cards, next) = paging::board_page(conn, &select, key, only, after, limit, |r| {
-        Ok((r.get(10)?, r.get(0)?, card_from_row(r)?))
+        Ok((r.get(11)?, r.get(0)?, card_from_row(r)?))
     })?;
     let more = next.map(|c| {
         let mut params = vec![("col", key)];
@@ -587,10 +596,10 @@ async fn move_card(
     };
     st.db.with(|conn| -> ApiResult<()> {
         let tx = conn.transaction()?;
-        let (old, title, body): (String, String, String) = tx.query_row(
-            "SELECT col, title, body FROM scripts WHERE id = ?1 AND archived_at IS NULL",
+        let (old, title, body, is_bit): (String, String, String, bool) = tx.query_row(
+            "SELECT col, title, body, is_bit FROM scripts WHERE id = ?1 AND archived_at IS NULL",
             [id],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
         )?;
         let from = col_index(&old).unwrap_or(to);
         if from.abs_diff(to) > 1 {
@@ -623,8 +632,15 @@ async fn move_card(
                 }
                 tx.execute(
                     "UPDATE scripts SET is_note = 0, stage = 'first', title = ?1, body = ?2,
-                       position = ?3, updated_at = ?4 WHERE id = ?5",
-                    (title, rest, position, &now, id),
+                       position = ?3, updated_at = ?4, pages = ?5 WHERE id = ?6",
+                    (
+                        title,
+                        rest,
+                        position,
+                        &now,
+                        Form::stored_pages(is_bit, rest),
+                        id,
+                    ),
                 )?;
                 activity::log(&tx, Kind::ScriptStarted, Some(id))?;
             }
@@ -636,7 +652,7 @@ async fn move_card(
                     ));
                 }
                 tx.execute(
-                    "UPDATE scripts SET is_note = 1, stage = 'first', title = '', body = ?1,
+                    "UPDATE scripts SET is_note = 1, stage = 'first', title = '', body = ?1, pages = NULL,
                        position = ?2, updated_at = ?3 WHERE id = ?4",
                     (&text, position, &now, id),
                 )?;
@@ -715,7 +731,7 @@ async fn set_bit(
     Path(id): Path<i64>,
     Json(req): Json<BitReq>,
 ) -> ApiResult<Json<serde_json::Value>> {
-    let (version, body) = st.db.with(|conn| -> ApiResult<(i64, String)> {
+    let (version, pages) = st.db.with(|conn| -> ApiResult<(i64, i64)> {
         let tx = conn.transaction()?;
         let row: Option<(i64, bool, String)> = tx
             .query_row(
@@ -731,21 +747,24 @@ async fn set_bit(
         if version != req.base_version {
             return Err(ApiError::conflict(crate::features::editor::STALE));
         }
+        // The form changes how the text is read, so it changes the page count.
+        let pages = Form::stored_pages(req.on, &body);
         if is_bit == req.on {
-            return Ok((version, body));
+            return Ok((version, pages));
         }
         tx.execute(
-            "UPDATE scripts SET is_bit = ?1, version = version + 1, updated_at = ?2 WHERE id = ?3",
-            (req.on, time::now_utc(), id),
+            "UPDATE scripts SET is_bit = ?1, pages = ?2, version = version + 1, updated_at = ?3
+             WHERE id = ?4",
+            (req.on, pages, time::now_utc(), id),
         )?;
         tx.commit()?;
-        Ok((version + 1, body))
+        Ok((version + 1, pages))
     })?;
     Ok(Json(json!({
         "id": id,
         "is_bit": req.on,
         "version": version,
-        "pages": Form::of(req.on).page_count(&body),
+        "pages": pages,
     })))
 }
 
@@ -822,6 +841,32 @@ async fn archive(
         return Err(ApiError::not_found());
     }
     Ok(Json(json!({ "id": id })))
+}
+
+/// Runs once at startup after migrations: stores `pages` for every script that has none
+/// yet (rows from before migration 350). Idempotent: with nothing to do it reads no bodies.
+pub fn startup(state: &AppState) {
+    if let Err(e) = state.db.with(backfill_pages) {
+        eprintln!("could not store script page counts: {e}");
+    }
+}
+
+fn backfill_pages(conn: &mut Connection) -> rusqlite::Result<()> {
+    let todo: Vec<(i64, bool, String)> = conn
+        .prepare("SELECT id, is_bit, body FROM scripts WHERE pages IS NULL AND col <> 'ideas'")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    if todo.is_empty() {
+        return Ok(());
+    }
+    let tx = conn.transaction()?;
+    for (id, is_bit, body) in todo {
+        tx.execute(
+            "UPDATE scripts SET pages = ?1 WHERE id = ?2",
+            (Form::stored_pages(is_bit, &body), id),
+        )?;
+    }
+    tx.commit()
 }
 
 #[cfg(test)]
