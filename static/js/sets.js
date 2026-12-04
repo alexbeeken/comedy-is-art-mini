@@ -2,6 +2,82 @@
 (function () {
   'use strict';
 
+  /* ---- Pure logic (also loaded by node tests). Mirrors src/features/sets/mod.rs so a local
+     change shows what the server would render: 150 words a minute, rounded to the second. */
+  var WPM = 150;
+  function secondsFor(words) { return Math.floor((words * 60 + WPM / 2) / WPM); }
+  function clock(secs) { var s = secs % 60; return Math.floor(secs / 60) + ':' + (s < 10 ? '0' : '') + s; }
+  function retotal(set) {
+    set.words = set.items.reduce(function (n, j) { return n + j.words; }, 0);
+    set.seconds = secondsFor(set.words);
+    set.time = clock(set.seconds);
+    return set;
+  }
+  function idsOf(set) { return set.items.map(function (i) { return i.id; }); }
+  /* ids after moving `id` one step (delta -1 up, +1 down); null at either end */
+  function movedIds(ids, id, delta) {
+    var at = ids.indexOf(id), to = at + delta;
+    if (at === -1 || to < 0 || to >= ids.length) { return null; }
+    var out = ids.slice();
+    out.splice(to, 0, out.splice(at, 1)[0]);
+    return out;
+  }
+  /* ids after dropping `id` onto `target` (takes target's place); null if nothing changes */
+  function droppedIds(ids, id, target) {
+    if (id === target || ids.indexOf(id) === -1 || ids.indexOf(target) === -1) { return null; }
+    var out = ids.filter(function (i) { return i !== id; });
+    out.splice(out.indexOf(target), 0, id);
+    return out;
+  }
+  function findSet(data, id) {
+    for (var i = 0; i < data.sets.length; i++) { if (data.sets[i].id === id) { return data.sets[i]; } }
+    return null;
+  }
+  function orderItems(set, ids) {
+    var by = {};
+    set.items.forEach(function (j) { by[j.id] = j; });
+    set.items = ids.map(function (i) { return by[i]; });
+    return set;
+  }
+  function inAnySet(data, id) {
+    return data.sets.some(function (s) { return s.items.some(function (j) { return j.id === id; }); });
+  }
+  /* Add a joke to a set's end; keeps the picker's `sets` lists and the backlog right. */
+  function addJoke(data, setId, joke) {
+    var set = findSet(data, setId);
+    if (!set || set.items.some(function (j) { return j.id === joke.id; })) { return false; }
+    var copy = {};
+    Object.keys(joke).forEach(function (k) { if (k !== 'sets') { copy[k] = joke[k]; } });
+    set.items.push(copy);
+    retotal(set);
+    data.jokes.forEach(function (j) {
+      if (j.id === joke.id && j.sets.indexOf(setId) === -1) { j.sets.push(setId); }
+    });
+    data.backlog = data.backlog.filter(function (j) { return j.id !== joke.id; });
+    return true;
+  }
+  /* Take a joke out of a set. Returns { index, orphan } (orphan: it is now in no set, so it
+     belongs in the backlog, whose order only the server knows), or null if it was not there. */
+  function removeJoke(data, setId, id) {
+    var set = findSet(data, setId);
+    if (!set) { return null; }
+    var index = idsOf(set).indexOf(id);
+    if (index === -1) { return null; }
+    set.items.splice(index, 1);
+    retotal(set);
+    data.jokes.forEach(function (j) {
+      if (j.id === id) { j.sets = j.sets.filter(function (s) { return s !== setId; }); }
+    });
+    return { index: index, orphan: !inAnySet(data, id) };
+  }
+
+  var SetsLogic = {
+    secondsFor: secondsFor, clock: clock, retotal: retotal, idsOf: idsOf, movedIds: movedIds,
+    droppedIds: droppedIds, orderItems: orderItems, addJoke: addJoke, removeJoke: removeJoke
+  };
+  if (typeof module === 'object' && module.exports) { module.exports = SetsLogic; }
+  if (typeof document === 'undefined') { return; }
+
   var root = document.getElementById('sets');
   if (!root) { return; }
   var data = { sets: [], jokes: [], backlog: [] };
@@ -32,21 +108,53 @@
     return CIA.api(method, url, body).then(load, function (e) { fail(e); return load(); });
   }
 
-  function reorder(set, ids) { call('PUT', '/api/sets/' + set.id + '/order', { ids: ids }); }
+  /* Local changes are shown first, then sent one after another (so the server sees them in
+     order). Any failure shows its message and reloads the truth. */
+  var pending = Promise.resolve();
+  function send(fn) {
+    pending = pending.then(fn).then(null, function (e) { fail(e); return load(); });
+    return pending;
+  }
+
+  function reorder(set, ids, focus) {
+    SetsLogic.orderItems(set, ids);
+    renderSet(set, focus);
+    send(function () { return CIA.api('PUT', '/api/sets/' + set.id + '/order', { ids: ids }); });
+  }
 
   function move(set, id, delta) {
-    var ids = set.items.map(function (i) { return i.id; });
-    var at = ids.indexOf(id), to = at + delta;
-    if (to < 0 || to >= ids.length) { return; }
-    ids.splice(to, 0, ids.splice(at, 1)[0]);
-    reorder(set, ids);
+    var ids = SetsLogic.movedIds(SetsLogic.idsOf(set), id, delta);
+    if (ids) { reorder(set, ids, { joke: id, act: delta < 0 ? 'up' : 'down' }); }
   }
 
   function dropOn(set, target) {
-    if (!dragging || dragging.set !== set.id || dragging.id === target) { return; }
-    var ids = set.items.map(function (i) { return i.id; }).filter(function (i) { return i !== dragging.id; });
-    ids.splice(ids.indexOf(target), 0, dragging.id);
-    reorder(set, ids);
+    if (!dragging || dragging.set !== set.id) { return; }
+    var ids = SetsLogic.droppedIds(SetsLogic.idsOf(set), dragging.id, target);
+    var moved = dragging.id;
+    dragging = null; /* the dragged row is replaced, so its dragend may never fire */
+    if (ids) { reorder(set, ids, { joke: moved, act: 'up' }); }
+  }
+
+  function addTo(set, joke) {
+    if (!SetsLogic.addJoke(data, set.id, joke)) { return; }
+    renderSet(set, { act: 'search' });
+    renderBacklog();
+    send(function () { return CIA.api('POST', '/api/sets/' + set.id + '/items', { sticky_id: joke.id }); });
+  }
+
+  function removeFrom(set, id) {
+    var r = SetsLogic.removeJoke(data, set.id, id);
+    if (!r) { return; }
+    renderSet(set, { index: r.index, act: 'remove' });
+    send(function () {
+      return CIA.api('DELETE', '/api/sets/' + set.id + '/items/' + id).then(function () {
+        if (!r.orphan) { return; }
+        /* the joke is back in the backlog: only the server knows where in its order */
+        return CIA.api('GET', '/api/sets').then(function (d) {
+          data.backlog = d.backlog; data.backlog_next = d.backlog_next; renderBacklog();
+        });
+      });
+    });
   }
 
   /* Shorthand belongs to the joke: update every box for it, and the cached data. */
@@ -101,13 +209,17 @@
     li.appendChild(ui(el('span', 'st', j.text), 'set-item-text', 'unique'));
     li.appendChild(shorthandBox(j));
     li.appendChild(ui(el('span', 'meta', meta(j)), 'meta', 'shared'));
+    li.dataset.id = String(j.id);
     var up = btn('Up', function () { move(set, j.id, -1); });
+    up.dataset.act = 'up';
     up.setAttribute('aria-label', 'Move up');
     up.disabled = idx === 0;
     var down = btn('Down', function () { move(set, j.id, 1); });
+    down.dataset.act = 'down';
     down.setAttribute('aria-label', 'Move down');
     down.disabled = idx === set.items.length - 1;
-    var rm = btn('Remove', function () { call('DELETE', '/api/sets/' + set.id + '/items/' + j.id); });
+    var rm = btn('Remove', function () { removeFrom(set, j.id); });
+    rm.dataset.act = 'remove';
     li.appendChild(up); li.appendChild(down); li.appendChild(rm);
     return li;
   }
@@ -125,7 +237,7 @@
       li.dataset.id = j.id;
       li.appendChild(ui(el('span', 'st', j.text), 'set-item-text', 'unique'));
       li.appendChild(ui(el('span', 'meta', meta(j)), 'meta', 'shared'));
-      li.appendChild(btn('Add', function () { call('POST', '/api/sets/' + set.id + '/items', { sticky_id: j.id }); }));
+      li.appendChild(btn('Add', function () { addTo(set, j); }));
       return li;
     }
     function none() { list.appendChild(ui(el('li', 'meta', 'No matching jokes.'), 'empty-state', 'shared')); }
@@ -166,6 +278,7 @@
 
   function setBlock(set) {
     var sec = ui(el('section', 'set'), 'set', 'unique');
+    sec.dataset.set = String(set.id);
     var head = ui(el('div', 'set-head'), 'set-head', 'unique');
     head.appendChild(ui(el('h2', 'sec', set.name), 'section-heading', 'shared'));
     head.appendChild(ui(el('span', 'set-total', set.time), 'set-total', 'unique'));
@@ -187,6 +300,7 @@
     head.appendChild(del);
     sec.appendChild(head);
     var list = ui(el('ul', 'set-list'), 'set-list', 'unique');
+    list.dataset.items = '';
     if (!set.items.length) { list.appendChild(ui(el('li', 'meta', 'No jokes yet.'), 'empty-state', 'shared')); }
     set.items.forEach(function (j, i) { list.appendChild(itemRow(set, j, i)); });
     sec.appendChild(list);
@@ -194,25 +308,54 @@
     return sec;
   }
 
+  function backlogItem(j) {
+    var li = ui(el('li', 'set-item'), 'set-item', 'unique', 'backlog');
+    li.dataset.id = j.id;
+    li.appendChild(ui(el('span', 'st', j.text), 'set-item-text', 'unique'));
+    li.appendChild(ui(el('span', 'meta', meta(j)), 'meta', 'shared'));
+    return li;
+  }
+
+  function renderBacklog() {
+    var bl = document.getElementById('backlog-list');
+    bl.textContent = '';
+    if (!data.backlog.length) { bl.appendChild(ui(el('li', 'meta', 'Nothing in the backlog.'), 'empty-state', 'shared')); }
+    data.backlog.forEach(function (j) { bl.appendChild(backlogItem(j)); });
+    /* the backlog shows 30 at a time (issue #85) */
+    var more = CIA.moreButton(data.backlog_next, backlogItem);
+    if (more) { bl.appendChild(more); }
+  }
+
+  /* Rebuild one set in place (the rest of the page, scroll position and other sets' typed
+     text are untouched) and put focus back: `focus` is { joke, act } for a button on that
+     joke's row (or the other move button if that one is now disabled), { index, act: 'remove' }
+     for the row that took a removed joke's place, or { act: 'search' } for the picker. */
+  function renderSet(set, focus) {
+    var old = root.querySelector('section.set[data-set="' + set.id + '"]');
+    var sec = setBlock(set);
+    if (old) { old.replaceWith(sec); } else { root.appendChild(sec); }
+    if (!focus) { return; }
+    var target = null;
+    var rows = sec.querySelectorAll('[data-items] > li[data-id]');
+    if (focus.act === 'up' || focus.act === 'down') {
+      var row = sec.querySelector('[data-items] > li[data-id="' + focus.joke + '"]');
+      if (row) {
+        target = row.querySelector('[data-act="' + focus.act + '"]');
+        if (!target || target.disabled) { target = row.querySelector('[data-act="' + (focus.act === 'up' ? 'down' : 'up') + '"]'); }
+      }
+    } else if (focus.act === 'remove' && rows.length) {
+      target = rows[Math.min(focus.index, rows.length - 1)].querySelector('[data-act="remove"]');
+    }
+    if (!target || target.disabled) { target = sec.querySelector('input[type=search]'); }
+    if (target) { target.focus(); }
+  }
+
   function render() {
     var focus = document.activeElement;
     var keep = focus && focus.type === 'search' ? focus.getAttribute('aria-label') : null;
     root.textContent = '';
     data.sets.forEach(function (s) { root.appendChild(setBlock(s)); });
-    var bl = document.getElementById('backlog-list');
-    bl.textContent = '';
-    if (!data.backlog.length) { bl.appendChild(ui(el('li', 'meta', 'Nothing in the backlog.'), 'empty-state', 'shared')); }
-    var backlogItem = function (j) {
-      var li = ui(el('li', 'set-item'), 'set-item', 'unique', 'backlog');
-      li.dataset.id = j.id;
-      li.appendChild(ui(el('span', 'st', j.text), 'set-item-text', 'unique'));
-      li.appendChild(ui(el('span', 'meta', meta(j)), 'meta', 'shared'));
-      return li;
-    };
-    data.backlog.forEach(function (j) { bl.appendChild(backlogItem(j)); });
-    /* the backlog shows 30 at a time (issue #85) */
-    var more = CIA.moreButton(data.backlog_next, backlogItem);
-    if (more) { bl.appendChild(more); }
+    renderBacklog();
     if (keep) {
       var again = Array.prototype.find.call(root.querySelectorAll('input[type=search]'), function (i) {
         return i.getAttribute('aria-label') === keep;
