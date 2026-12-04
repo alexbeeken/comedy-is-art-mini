@@ -2,6 +2,7 @@
 
 use rusqlite::Connection;
 
+use crate::core::db;
 use crate::core::time;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,7 +36,8 @@ impl Kind {
 
 /// Records `kind` for today. Idempotent per `(day, kind, ref_id)`.
 pub fn log(conn: &Connection, kind: Kind, ref_id: Option<i64>) -> rusqlite::Result<()> {
-    conn.execute(
+    db::run(
+        conn,
         "INSERT OR IGNORE INTO activity (day, at, kind, ref_id) VALUES (?1, ?2, ?3, ?4)",
         (time::today(), time::now_utc(), kind.as_str(), ref_id),
     )?;

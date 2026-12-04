@@ -10,6 +10,8 @@ pub mod reset_code;
 use std::net::SocketAddr;
 use std::path::Path;
 
+use axum::serve::ListenerExt;
+
 use crate::app::{self, AppState, Config};
 use crate::core::db::{create_private_file, Db};
 
@@ -59,6 +61,19 @@ pub fn serve(config: Config) -> CliResult {
             "Comedy is Art listening on http://{bind}, public URL {}/",
             state.config.public_url
         );
+        let optimize_db = state.db.clone();
+        tokio::spawn(async move {
+            // Once a day: let SQLite refresh planner statistics. The lock is held briefly.
+            let day = std::time::Duration::from_secs(24 * 60 * 60);
+            let mut tick = tokio::time::interval_at(tokio::time::Instant::now() + day, day);
+            loop {
+                tick.tick().await;
+                let _ = optimize_db.with(|conn| conn.execute_batch("PRAGMA optimize;"));
+            }
+        });
+        let listener = listener.tap_io(|tcp| {
+            let _ = tcp.set_nodelay(true);
+        });
         axum::serve(
             listener,
             app::router(state).into_make_service_with_connect_info::<SocketAddr>(),

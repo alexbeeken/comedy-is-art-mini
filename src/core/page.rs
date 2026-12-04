@@ -25,6 +25,7 @@ use rust_embed::Embed;
 
 use crate::app::AppState;
 use crate::core::auth::Owner;
+use crate::core::db;
 use crate::core::error::{PageError, PageResult};
 use crate::core::theme::ActiveTheme;
 
@@ -243,7 +244,8 @@ impl FromRequestParts<AppState> for Page {
             .and_then(|c| Mode::parse(c.value()))
             .unwrap_or_default();
         let goal: Option<String> = state.db.with(|conn| {
-            conn.query_row(
+            db::one(
+                conn,
                 "SELECT value FROM settings WHERE key = 'daily_goal_minutes'",
                 [],
                 |r| r.get(0),

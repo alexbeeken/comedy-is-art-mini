@@ -15,6 +15,7 @@ use serde_json::{json, Value};
 
 use crate::app::AppState;
 use crate::core::auth::Owner;
+use crate::core::db;
 use crate::core::error::{ApiError, ApiResult};
 use crate::core::time::{fmt_utc, parse_utc};
 
@@ -117,21 +118,21 @@ fn secs(a: DateTime<Utc>, b: DateTime<Utc>) -> i64 {
 }
 
 fn running_row(conn: &Connection) -> rusqlite::Result<Option<Running>> {
-    let row = conn
-        .query_row(
-            "SELECT id, started_at, last_heartbeat_at, focus FROM timer_sessions
+    let row = db::one(
+        conn,
+        "SELECT id, started_at, last_heartbeat_at, focus FROM timer_sessions
              WHERE ended_at IS NULL ORDER BY id DESC LIMIT 1",
-            [],
-            |r| {
-                Ok((
-                    r.get::<_, i64>(0)?,
-                    r.get::<_, String>(1)?,
-                    r.get::<_, String>(2)?,
-                    r.get::<_, String>(3)?,
-                ))
-            },
-        )
-        .optional()?;
+        [],
+        |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, String>(3)?,
+            ))
+        },
+    )
+    .optional()?;
     Ok(row.and_then(|(id, s, h, focus)| {
         Some(Running {
             id,
@@ -213,7 +214,8 @@ fn normalize<Tz: TimeZone>(
 }
 
 fn goal_minutes(conn: &Connection) -> i64 {
-    conn.query_row(
+    db::one(
+        conn,
         "SELECT value FROM settings WHERE key = 'daily_goal_minutes'",
         [],
         |r| r.get::<_, String>(0),
