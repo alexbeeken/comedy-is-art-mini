@@ -205,6 +205,12 @@ The owner nav, top to bottom: `nav-list` holds Home and the shared pages (`nav-l
 | `board-column` | shared | A board column. | stand-up board, sketch board | the column key: observation, joke, tightened, done, ideas, legs, drafts, ready | over (drag target) |
 | `board-column-count` | shared | Count in a column heading. | stand-up board, sketch board |  |  |
 | `board-column-heading` | shared | Ruled heading of a column. | stand-up board, sketch board |  |  |
+| `bundle` | shared | A pile of a column's older cards (Bundles grouping): a button that loads what it holds when opened. | stand-up board, sketch board | day, month | open, loading; `[aria-expanded="true"]` when open |
+| `bundle-count` | shared | Round badge with the number of cards in a pile. | stand-up board, sketch board |  |  |
+| `bundle-label` | shared | The band across a pile with its day or month. | stand-up board, sketch board |  |  |
+| `bundle-meta` | shared | Small line under a month pile's band ("5 days"). | stand-up board, sketch board |  |  |
+| `bundle-sheet` | shared | A tilted sheet behind a pile's face (decoration). | stand-up board, sketch board |  |  |
+| `bundle-today` | shared | "Today" line above today's cards in a bundled column. | stand-up board, sketch board |  |  |
 | `button` | shared | Button or button-styled link. | unbuilt modals, archive, comments, any page (core.js), memorizer, questions, sets, tape view, owner layout (timer.js), sign-in, long code, setup, calendar, routine, cowriter comments, owner comments, script editor, Google settings, guest home, guest codes, guest script, home, games, warm-ups, suggestions, portfolio, portfolio reader, manage questions, random words, sketch board, note modal, settings, shows, tech view, sticky modal, tape | primary, small, large, danger (space separated, use `~=`) | disabled via `:disabled` |
 | `caption` | shared | Small caption next to controls. | games, warm-ups |  |  |
 | `checkbox` | shared | A checkbox. | owner layout (timer.js), calendar, guest codes, memorizer, sketch board |  |  |
@@ -264,7 +270,7 @@ The owner nav, top to bottom: `nav-list` holds Home and the shared pages (`nav-l
 | `record-list` | shared | Ruled list of records (guest codes, guest scripts, parts). | guest home, guest codes | cast-parts, pick, unavailable (cowriter scripts that are ideas again) |  |
 | `record-row` | shared | A row in a record list. | guest home, guest codes |  | ended, unavailable |
 | `record-title` | shared | Main text of a record row. | guest home, guest codes |  |  |
-| `save-status` | shared | "Saved HH:MM" / "Editing..." status. | script editor, sticky modal, note modal |  |  |
+| `save-status` | shared | Autosave status: a round badge and the words "Saved" / "Saving…" / "Not saved, retrying". | script editor, sticky modal, note modal, shows |  | saved, saving, error |
 | `script-cue-label` | shared | The "Cue n" label of a cue line. | script pages, script editor |  |  |
 | `script-desk` | shared | Grey desk behind script pages. | cowriter comments, owner comments, script editor, guest script, tech view | editor, tech |  |
 | `script-line` | shared | One line of a script. | script pages, script editor | scene, action, character, dialogue, parenthetical, transition, cue | dragging (cue) |

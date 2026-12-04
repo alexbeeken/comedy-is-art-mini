@@ -209,7 +209,7 @@ async fn notes_are_created_and_saved_verbatim_up_to_the_limit() {
     let m = c.get(&format!("/sketch/notes/{id}/modal")).await;
     assert_eq!(m.status, 200);
     assert!(m.body.contains("<textarea") && m.body.contains("indented line"));
-    assert!(m.body.contains("data-max=\"100000\"") && m.body.contains("data-note-save"));
+    assert!(m.body.contains("data-max=\"100000\"") && !m.body.contains("data-note-save"));
     // a script is not a note: no note modal, no note save; a note has no script editor
     let s_id = app.add_script("A script", "first", "");
     assert_eq!(

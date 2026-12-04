@@ -28,7 +28,7 @@
  *                                     in its body. Fires 'cia:more-loaded' (detail.added) on the list.
  * CIA.moreButton(path, render)     -> the same button for a JSON list: CIA.api('GET', path) must return
  *                                     { items, next }; render(item) makes each element. null when !path.
- * CIA.autosave(fn, ms = 3000)      -> debounced saver; call it after each change; .flush() saves now
+ * CIA.autosave(fn, ms = 2000, statusEl)      -> debounced saver; call it after each change; .flush() saves now
  * CIA.counter(input, max)          -> "n / max" near the limit, enforces maxlength
  * CIA.fmtDay('2026-12-01')         -> '12-01-26'
  * CIA.notice(text)                 -> in-page message (role=alert) that fades after a few seconds
@@ -57,7 +57,6 @@
 (function () {
   'use strict';
 
-  function pad(n) { return (n < 10 ? '0' : '') + n; }
 
   /* ------------------------------------------------------------ theme tags (docs/THEMING.md) */
 
@@ -222,6 +221,90 @@
       return h ? (h.firstChild && h.firstChild.nodeType === 3 ? h.firstChild.textContent : h.textContent).trim() : col.dataset.col;
     };
 
+    /* Bundles (core::bundles): a bundled column shows today's cards, then piles. A pile is a
+       button that fetches its contents when opened: a month opens into day piles, a day
+       into cards. What a pile holds sits right after it in the column, each node tagged
+       data-in="<the keys of the piles it is inside>", so closing it removes exactly those. */
+    var grouped = root.dataset.group === 'bundles';
+    function isCard(n) { return n.matches('.sticky[data-id]'); }
+    function tagIn(nodes, value) {
+      var nested = value.split(' ').some(function (k) { return k.length === 7; });
+      nodes.forEach(function (n) { n.dataset.in = value; n.classList.toggle('nested', nested); });
+    }
+    function inside(btn) {
+      var key = btn.dataset.bundleKey, out = [], n = btn.nextElementSibling;
+      while (n && n.dataset.in && n.dataset.in.split(' ').indexOf(key) >= 0) { out.push(n); n = n.nextElementSibling; }
+      return out;
+    }
+    function unloaded(col, delta) {
+      var left = Math.max(0, (Number(col.dataset.unloaded) || 0) + delta);
+      if (left) { col.dataset.unloaded = left; } else { delete col.dataset.unloaded; }
+    }
+    async function openBundle(btn) {
+      if (btn.dataset.busy) { return; }
+      btn.dataset.busy = '1';
+      state(btn, 'loading', true);
+      try {
+        var res = await fetch(url(btn.dataset.bundle), { credentials: 'same-origin', headers: { 'X-CIA': '1', 'Accept': 'text/html' } });
+        if (!res.ok) { throw new Error('Could not open it (' + res.status + ')'); }
+        var t = document.createElement('template');
+        t.innerHTML = await res.text();
+        var nodes = Array.prototype.slice.call(t.content.children);
+        tagIn(nodes, (btn.dataset.in ? btn.dataset.in + ' ' : '') + btn.dataset.bundleKey);
+        var col = btn.parentNode, anchor = btn.nextSibling;
+        nodes.forEach(function (n) { col.insertBefore(n, anchor); });
+        btn.setAttribute('aria-expanded', 'true');
+        state(btn, 'open', true);
+        unloaded(col, -nodes.filter(isCard).length);
+        nodes.forEach(function (n) { widths(n); counters(n); });
+        wire();
+        updateCounts();
+      } catch (err) {
+        notice(err && err.message ? err.message : 'Could not open it.');
+      } finally {
+        delete btn.dataset.busy;
+        state(btn, 'loading', false);
+      }
+    }
+    function closeBundle(btn) {
+      var gone = inside(btn);
+      gone.forEach(function (n) { n.remove(); });
+      unloaded(btn.parentNode, gone.filter(isCard).length);
+      btn.setAttribute('aria-expanded', 'false');
+      state(btn, 'open', false);
+      updateCounts();
+    }
+    root.addEventListener('click', function (e) {
+      var b = e.target.closest('.bundle[data-bundle]');
+      if (!b || !root.contains(b)) { return; }
+      if (b.getAttribute('aria-expanded') === 'true') { closeBundle(b); } else { openBundle(b); }
+    });
+    /* A card that moved belongs under another date group or inside a pile: fetch the board
+       again and reopen the piles that were open. */
+    function reload() {
+      var open = Array.prototype.map.call(root.querySelectorAll('.bundle[aria-expanded="true"]'), function (b) {
+        return [b.closest('.col[data-col]').dataset.col, b.dataset.bundleKey];
+      });
+      return fetch(location.href, { credentials: 'same-origin', headers: { 'Accept': 'text/html' } }).then(function (res) {
+        if (!res.ok) { throw new Error('reload'); }
+        return res.text();
+      }).then(function (html) {
+        var fresh = new DOMParser().parseFromString(html, 'text/html').getElementById(root.id);
+        if (!fresh) { throw new Error('reload'); }
+        root.replaceChildren.apply(root, Array.prototype.slice.call(fresh.children).map(function (n) { return document.importNode(n, true); }));
+        widths(root);
+        counters(root);
+        wire();
+        updateCounts();
+        return open.reduce(function (p, o) {
+          return p.then(function () {
+            var b = root.querySelector('.col[data-col="' + o[0] + '"] > .bundle[data-bundle-key="' + o[1] + '"]');
+            return b ? openBundle(b) : null;
+          });
+        }, Promise.resolve());
+      }).catch(function () { location.reload(); });
+    }
+
     /* The true total: the cards in the DOM plus the ones not loaded yet. */
     function updateCounts() {
       cols().forEach(function (c) {
@@ -261,6 +344,7 @@
       if (!opts.onMove) { return; }
       Promise.resolve()
         .then(function () { return opts.onMove(sticky.dataset.id, col.dataset.col, place.before, place); })
+        .then(function () { if (grouped) { reload(); } })
         .catch(function (err) {
           fromCol.insertBefore(sticky, fromNext && fromNext.parentNode === fromCol ? fromNext : null);
           updateCounts();
@@ -331,8 +415,13 @@
       var col = e.target.closest && e.target.closest('.col[data-col]');
       if (col) {
         var got = e.detail.added.filter(function (n) { return n.matches('.sticky[data-id]'); }).length;
-        var left = e.detail.next ? Math.max(0, (Number(col.dataset.unloaded) || 0) - got) : 0;
+        /* a bundled column still has its piles to load after the last page of a group */
+        var left = e.detail.next || col.hasAttribute('data-bundled') ? Math.max(0, (Number(col.dataset.unloaded) || 0) - got) : 0;
         if (left) { col.dataset.unloaded = left; } else { delete col.dataset.unloaded; }
+        /* more cards of an opened pile belong to that pile too */
+        var fresh = e.detail.added.concat(e.detail.next ? [e.detail.next] : []);
+        var prev = fresh[0] && fresh[0].previousElementSibling;
+        if (prev && prev.dataset.in && !prev.matches('.bundle')) { tagIn(fresh, prev.dataset.in); }
       }
       wire();
       updateCounts();
@@ -415,7 +504,7 @@
     root.ownerDocument.addEventListener('pointerup', function (e) { end(e, false); });
     root.ownerDocument.addEventListener('pointercancel', function (e) { end(e, true); });
 
-    return { refresh: function () { wire(); updateCounts(); } };
+    return { refresh: function () { if (grouped) { reload(); } else { wire(); updateCounts(); } } };
   }
 
   /* ------------------------------------------------------------ Show more (issue #85) */
@@ -497,10 +586,19 @@
     var d = dialog();
     return (d && d.open && d.querySelector('[data-save-status]')) || document.querySelector('[data-save-status]');
   }
-  function setStatus(text) { var el = statusEl(); if (el) { el.textContent = text; } }
+  /* kind: 'saved' (green check), 'saving' (yellow dots) or 'error' (red cross); the badge is
+     drawn by CSS from data-state, the text is what a screen reader hears. */
+  function setStatus(kind, text, own) {
+    var el = own || statusEl();
+    if (!el) { return; }
+    el.textContent = text;
+    ['saved', 'saving', 'error'].forEach(function (k) { state(el, k, k === kind); });
+  }
 
-  function autosave(fn, ms) {
-    ms = ms || 3000;
+  /* `own`: the status element to update, for a page with several savers (else the open
+     modal's, else the page's first). */
+  function autosave(fn, ms, own) {
+    ms = ms || 2000;
     var timer = null, busy = false, again = false;
     async function run() {
       timer = null;
@@ -508,10 +606,10 @@
       busy = true;
       try {
         await fn();
-        var now = new Date();
-        setStatus('Saved ' + pad(now.getHours()) + ':' + pad(now.getMinutes()));
+        /* typed again while it was saving: still not all saved */
+        if (!again && !timer) { setStatus('saved', 'Saved', own); }
       } catch (e) {
-        setStatus('Could not save, retrying');
+        setStatus('error', 'Not saved, retrying', own);
         again = false;
         busy = false;
         timer = setTimeout(run, ms);
@@ -521,7 +619,7 @@
       if (again) { again = false; run(); }
     }
     function trigger() {
-      setStatus('Editing…');
+      setStatus('saving', 'Saving…', own);
       clearTimeout(timer);
       timer = setTimeout(run, ms);
     }
@@ -685,6 +783,12 @@
   document.addEventListener('cia:modal-opened', function (e) {
     widths(e.detail.dialog);
     counters(e.detail.dialog);
+  });
+
+  /* a select that is its form's only control (the board's Group menu) submits on change */
+  document.addEventListener('change', function (e) {
+    var s = e.target.closest && e.target.closest('select[data-autosubmit]');
+    if (s && s.form) { s.form.submit(); }
   });
 
   window.CIA = {

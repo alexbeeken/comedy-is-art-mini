@@ -154,7 +154,7 @@
         throw er;
       });
     }
-    var autosave = CIA.autosave(save, 3000);
+    var autosave = CIA.autosave(save, 2000);
     box.addEventListener('input', function () { autosave(); });
     box.addEventListener('keydown', function (e) {
       if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
@@ -162,11 +162,6 @@
         autosave();
         autosave.flush();
       }
-    });
-    ed.querySelector('[data-note-save]').addEventListener('click', function () {
-      autosave();
-      autosave.flush();
-      box.focus();
     });
     function onClosed(ev) {
       if (!/^\/sketch\/notes\/\d+\/modal$/.test((ev.detail && ev.detail.url) || '')) { return; }

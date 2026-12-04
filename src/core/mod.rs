@@ -4,6 +4,7 @@ pub mod activity;
 pub mod auth;
 pub mod backup_status;
 pub mod base;
+pub mod bundles;
 pub mod db;
 pub mod error;
 pub mod fountain;

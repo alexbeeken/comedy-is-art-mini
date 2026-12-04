@@ -26,7 +26,7 @@
   <form class="srow rename" data-rename-form hidden data-ui="form" data-ui-kind="shared">
     <input class="field" name="name" value="{{ s.name }}" maxlength="{{ max }}" aria-label="Show name" required data-ui="field" data-ui-kind="shared">
     <input class="field date" name="day" type="date" value="{{ s.day }}" aria-label="Show date, optional" data-ui="field" data-ui-kind="shared" data-variant="date">
-    <button type="submit" class="btn sm primary" data-ui="button" data-ui-kind="shared" data-variant="small primary">Save</button>
-    <button type="button" class="btn sm" data-rename-cancel data-ui="button" data-ui-kind="shared" data-variant="small">Cancel</button>
+    <span class="meta" data-save-status role="status" data-ui="save-status" data-ui-kind="shared" data-state="saved">Saved</span>
+    <button type="button" class="btn sm" data-rename-done data-ui="button" data-ui-kind="shared" data-variant="small">Done</button>
   </form>
 </div>

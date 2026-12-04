@@ -1,11 +1,10 @@
 <div id="note-editor" data-id="{{ id }}" data-version="{{ version }}" data-ui="note-editor" data-ui-kind="unique">
-  <div class="mhead" data-ui="modal-head" data-ui-kind="shared"><h4 data-ui="modal-title" data-ui-kind="shared">Idea</h4><button type="button" class="star" data-star="/api/scripts/{{ id }}/star" aria-pressed="{{ starred }}" aria-label="Star" title="Star (S)" data-ui="star" data-ui-kind="shared"></button><span class="meta" data-ui="meta" data-ui-kind="shared">{{ day }}</span><span class="meta" data-save-status role="status" data-ui="save-status" data-ui-kind="shared">Saved</span></div>
+  <div class="mhead" data-ui="modal-head" data-ui-kind="shared"><h4 data-ui="modal-title" data-ui-kind="shared">Idea</h4><button type="button" class="star" data-star="/api/scripts/{{ id }}/star" aria-pressed="{{ starred }}" aria-label="Star" title="Star (S)" data-ui="star" data-ui-kind="shared"></button><span class="meta" data-ui="meta" data-ui-kind="shared">{{ day }}</span><span class="meta" data-save-status role="status" data-ui="save-status" data-ui-kind="shared" data-state="saved">Saved</span></div>
   <textarea class="field note-text" id="note-text" data-max="{{ max }}" aria-label="Idea text" aria-describedby="note-hint" data-ui="field" data-ui-kind="shared" data-variant="note">{{ text }}</textarea>
-  <p class="meta" id="note-hint" data-ui="meta" data-ui-kind="shared">Enter starts a new line. Save with the button or Cmd/Ctrl+Enter. Moved to Legs, the first line becomes the script's title and the rest its text.</p>
+  <p class="meta" id="note-hint" data-ui="meta" data-ui-kind="shared">Enter starts a new line. It saves by itself two seconds after you stop typing; Cmd/Ctrl+Enter saves now. Moved to Legs, the first line becomes the script's title and the rest its text.</p>
   <p class="meta" data-note-error role="alert" hidden data-ui="form-error" data-ui-kind="shared"></p>
   <div class="ctl" data-ui="layout" data-ui-kind="shared">
     <span class="sp" data-ui="layout" data-ui-kind="shared"></span>
-    <button type="button" class="btn" data-close data-ui="button" data-ui-kind="shared">Close</button>
-    <button type="button" class="btn primary" data-note-save data-ui="button" data-ui-kind="shared" data-variant="primary">Save</button>
+    <button type="button" class="btn primary" data-close data-ui="button" data-ui-kind="shared" data-variant="primary">Close</button>
   </div>
 </div>
