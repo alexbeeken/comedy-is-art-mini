@@ -192,3 +192,50 @@ test('a bit: Add cue puts a [[CUE: ]] line of its own at the caret', () => {
   const typed = r.text.slice(0, r.caret) + 'Lights down' + r.text.slice(r.caret);
   assert.equal(typed, 'Line one\n[[CUE: Lights down]]');
 });
+
+test('lazy: computes only on get after a touch, and counts changes', () => {
+  let calls = 0;
+  let value = 'a';
+  const l = E.lazy(() => { calls++; return value; });
+  assert.equal(l.rev(), 0);
+  assert.equal(calls, 0); // nothing is read until asked
+  assert.equal(l.get(), 'a');
+  assert.equal(l.get(), 'a');
+  assert.equal(calls, 1); // cached while untouched
+  value = 'b';
+  l.touch(); l.touch(); l.touch();
+  assert.equal(calls, 1); // touching reads nothing
+  assert.equal(l.rev(), 3);
+  assert.equal(l.get(), 'b');
+  assert.equal(calls, 2);
+  // a save compares revisions: unchanged since it was sent means nothing is owed
+  const sent = l.rev();
+  assert.equal(l.rev() === sent, true);
+  l.touch();
+  assert.equal(l.rev() === sent, false);
+});
+
+test('coalesce: many calls before the frame run once; now() runs at once', () => {
+  let ran = 0;
+  const queue = [];
+  const f = E.coalesce((cb) => queue.push(cb), () => { ran++; });
+  f(); f(); f();
+  assert.equal(queue.length, 1);
+  assert.equal(ran, 0);
+  queue.shift()();
+  assert.equal(ran, 1);
+  f();
+  assert.equal(queue.length, 1); // a new frame may be asked for after the first ran
+  f.now();
+  assert.equal(ran, 2);
+});
+
+test('fitsKeepalive counts UTF-8 bytes against the 64 KiB cap', () => {
+  assert.equal(E.fitsKeepalive('x'.repeat(1000)), true);
+  assert.equal(E.fitsKeepalive('x'.repeat(60000)), true);
+  assert.equal(E.fitsKeepalive('x'.repeat(60001)), false);
+  assert.equal(E.fitsKeepalive('é'.repeat(30000)), true); // 2 bytes each
+  assert.equal(E.fitsKeepalive('é'.repeat(30001)), false);
+  assert.equal(E.fitsKeepalive('😀'.repeat(15000)), true); // 4 bytes each
+  assert.equal(E.fitsKeepalive('😀'.repeat(15001)), false);
+});

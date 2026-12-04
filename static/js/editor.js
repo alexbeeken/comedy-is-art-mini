@@ -8,6 +8,9 @@
  *   onEnter(type, text)  -> { type, next } for the Enter key
  *   cycleType(type, dir) -> the next type for Tab (dir 1) / Shift+Tab (dir -1)
  *   addCue(text, at)     -> { text, caret } for a bit's "Add cue" (a [[CUE: ]] line at `at`)
+ *   lazy(compute)        -> { touch(), rev(), get() }: a value recomputed on get() only after touch()
+ *   coalesce(schedule, fn) -> fn that runs at most once per schedule() callback; .now() runs it at once
+ *   fitsKeepalive(json)  -> true when the body is small enough for a fetch with keepalive (64 KiB cap)
  * Types: scene, action, character, dialogue, parenthetical, transition, cue.
  */
 (function () {
@@ -223,11 +226,49 @@
     return { text: before + pre + CUE_OPEN + ']]' + post + after, caret: before.length + pre.length + CUE_OPEN.length };
   }
 
+  /* A value that is expensive to read (the whole script). touch() on every change is O(1);
+   * get() recomputes only if touched since the last get(). rev() goes up on each touch, so
+   * "has anything changed since I sent that?" is a number comparison. */
+  function lazy(compute) {
+    var rev = 0, at = -1, value;
+    return {
+      touch: function () { rev++; },
+      rev: function () { return rev; },
+      get: function () {
+        if (at !== rev) { value = compute(); at = rev; }
+        return value;
+      }
+    };
+  }
+
+  /* Wraps fn so that many calls before `schedule`'s callback run it once. */
+  function coalesce(schedule, fn) {
+    var waiting = false;
+    function f() {
+      if (waiting) { return; }
+      waiting = true;
+      schedule(function () { waiting = false; fn(); });
+    }
+    f.now = function () { fn(); };
+    return f;
+  }
+
+  /* Browsers refuse a keepalive request whose body is over 64 KiB (counted in bytes). */
+  function fitsKeepalive(json) {
+    var s = String(json), n = 0;
+    for (var i = 0; i < s.length; i++) {
+      var c = s.charCodeAt(i);
+      if (c < 0x80) { n += 1; } else if (c < 0x800) { n += 2; }
+      else if (c >= 0xd800 && c < 0xdc00) { n += 4; i++; } else { n += 3; }
+    }
+    return n <= 60000; /* headroom under 65536 */
+  }
+
   var Editor = {
     TYPES: TYPES, CLASS: CLASS,
     parse: parse, serialize: serialize, classify: classify,
     inferType: inferType, onEnter: onEnter, cycleType: cycleType, cleanCue: cleanCue,
-    addCue: addCue
+    addCue: addCue, lazy: lazy, coalesce: coalesce, fitsKeepalive: fitsKeepalive
   };
 
   if (typeof module === 'object' && module.exports) { module.exports = Editor; }
@@ -289,12 +330,16 @@
     var banner = root.querySelector('[data-ed-banner]');
     var conflict = false;
     var unsaved = false;    /* a change the server has not taken yet */
-    var latest = null;      /* { title, body } as of the last change */
+    var inflight = null;    /* the save request being sent, so two never race on one base_version */
+
+    /* The text is read from the page only when a save or a stash needs it: a change just
+     * touches this (rev goes up), and the body is serialised on the next get(). */
+    var text = lazy(function () { return view.body(); });
 
     /* ------------------------------------------------ change handling + saving */
 
     function changed(noRecord, kind) {
-      latest = { title: titleEl.value.trim(), body: view.body() };
+      text.touch();
       unsaved = true;
       if (!noRecord) { view.record(kind || 'edit'); }
       if (!conflict) { autosave(); }
@@ -302,8 +347,8 @@
 
     function stash() {
       var s = storage();
-      if (!s || !latest) { return; }
-      try { s.setItem(storeKey(id), JSON.stringify({ base_version: version, title: latest.title, body: latest.body })); } catch (e) { /* full */ }
+      if (!s || !unsaved) { return; }
+      try { s.setItem(storeKey(id), JSON.stringify({ base_version: version, title: titleEl.value.trim(), body: text.get() })); } catch (e) { /* full */ }
     }
 
     function unstash() { var s = storage(); if (s) { try { s.removeItem(storeKey(id)); } catch (e) { /* ignore */ } } }
@@ -325,18 +370,23 @@
       }, 0);
     }
 
-    async function save() {
-      if (conflict || !latest) { return; }
-      var sending = latest;
-      var payload = { body: sending.body, base_version: version };
-      if (sending.title) { payload.title = sending.title; }
+    /* One PUT. `keepalive` (page hiding) lets it finish after the page is gone; it never
+     * throws and is skipped when the body is too big, since the text is stashed anyway. */
+    async function send(keepalive) {
+      var sentRev = text.rev();
+      var title = titleEl.value.trim();
+      var payload = { body: text.get(), base_version: version };
+      if (title) { payload.title = title; }
+      var json = JSON.stringify(payload);
+      if (keepalive && !fitsKeepalive(json)) { return; }
       var res;
       try {
         res = await fetch(CIA.url('/api/scripts/' + id), {
           method: 'PUT',
           credentials: 'same-origin',
           headers: { 'X-CIA': '1', 'Accept': 'application/json', 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
+          body: json,
+          keepalive: !!keepalive
         });
       } catch (err) {
         stash();
@@ -364,8 +414,31 @@
       root.dataset.version = String(version);
       meta.textContent = (COLS[col] || 'Script') + ' · edited on ' + data.days + (data.days === 1 ? ' day' : ' days') + ' · ' + data.pages + (data.pages === 1 ? ' page' : ' pages');
       if (!conflict) { banner.hidden = true; }
-      if (latest === sending) { unsaved = false; unstash(); } else { stash(); }
+      if (text.rev() === sentRev) { unsaved = false; unstash(); } else { stash(); }
     }
+
+    async function save() {
+      if (inflight) { try { await inflight; } catch (e) { /* its own caller reports it */ } }
+      if (conflict || !unsaved) { return; } /* nothing new since the last save */
+      var p = send(false);
+      inflight = p;
+      try { await p; } finally { if (inflight === p) { inflight = null; } }
+    }
+
+    /* The page is going away or hidden (phones may never fire beforeunload): keep the text
+     * in sessionStorage and send it now with keepalive. It goes out with the current
+     * base_version, so a stale one gets a 409 and overwrites nothing; on success `version`
+     * moves on, so the next save is not falsely stale. If a save is already in flight, that
+     * one is left to finish and only the stash is made. */
+    function leaving() {
+      if (!unsaved) { return; }
+      stash();
+      if (conflict || inflight) { return; }
+      var p = send(true);
+      inflight = p;
+      p.catch(function () { /* stashed; the page may be gone */ }).then(function () { if (inflight === p) { inflight = null; } });
+    }
+    function onHide() { if (document.visibilityState === 'hidden') { leaving(); } }
 
     var autosave = CIA.autosave(save, 2000);
 
@@ -670,7 +743,7 @@
           e.preventDefault();
           if (root.classList.contains('fs')) { setFull(false); return; }
           rememberCaret();
-          placeAddButton();
+          placeAddButton.now(); /* it must be shown before it can take focus */
           addBtn.focus();
           return;
         }
@@ -793,13 +866,16 @@
         return saved ? saved.index : page.children.length - 1;
       }
 
-      function placeAddButton() {
+      function placeAddButtonNow() {
+        if (!root.isConnected) { return; }
         var el = current && current.parentNode === page ? current : null;
         if (!el) { addBtn.hidden = true; return; }
         addBtn.hidden = false;
         var d = desk.getBoundingClientRect(), r = el.getBoundingClientRect();
         addBtn.style.top = (r.bottom - d.top + desk.scrollTop) + 'px';
       }
+      /* two layout reads: at most once per frame however many selection changes and keys. */
+      var placeAddButton = coalesce(window.requestAnimationFrame.bind(window), placeAddButtonNow);
 
       addBtn.addEventListener('mousedown', function (e) { e.preventDefault(); });
       addBtn.addEventListener('click', function () { insertCue(currentIndex() + 1); });
@@ -939,7 +1015,7 @@
           if (focusCue) { focusCue.focus(); }
           else if (c) { setCaret(c.index, c.offset); }
           else { page.focus(); }
-          placeAddButton();
+          placeAddButton.now();
         },
         cleanup: function () {
           document.removeEventListener('selectionchange', onSelection);
@@ -1052,21 +1128,24 @@
       document.removeEventListener('cia:modal-closed', onClosed);
       view.cleanup();
       window.removeEventListener('beforeunload', onUnload);
+      window.removeEventListener('pagehide', leaving);
+      document.removeEventListener('visibilitychange', onHide);
       dialog.removeEventListener('cancel', onCancel);
       dialog.classList.remove('ed-fs');
       flag(dialog, 'fullscreen', false);
       if (autosave.pending()) { stash(); autosave.flush(); }
     }
-    function onUnload() { if (autosave.pending()) { stash(); } }
+    function onUnload() { stash(); }
     document.addEventListener('cia:modal-closed', onClosed);
     window.addEventListener('beforeunload', onUnload);
+    window.addEventListener('pagehide', leaving);
+    document.addEventListener('visibilitychange', onHide);
 
     /* ------------------------------------------------ start */
 
     var s = storage(), kept = null;
     try { kept = s && JSON.parse(s.getItem(storeKey(id)) || 'null'); } catch (err) { kept = null; }
     view.start();
-    latest = { title: titleEl.value.trim(), body: view.body() };
     view.record('init');
     if (kept && kept.base_version === version && typeof kept.body === 'string') {
       view.load(kept.body);
