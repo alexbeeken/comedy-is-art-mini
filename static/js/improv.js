@@ -235,6 +235,8 @@
     } else {
       return;
     }
+    /* start fetching now so the first shuffle is instant; a failure is retried on click */
+    loadDeck().catch(function () {});
     if (root.querySelector('[data-start]')) { countdown(root); }
   }
 

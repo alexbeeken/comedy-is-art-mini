@@ -1,6 +1,27 @@
 (function () {
   'use strict';
 
+  /* ---- Pure logic (also loaded by node tests); wording matches templates/shows/_show.html. */
+  function plural(n, word) { return n + ' ' + word + (n === 1 ? '' : 's'); }
+  /* "3 pages" -> 3 (0 if it is not that) */
+  function pagesIn(text) { var m = /^\s*(\d+) pages?\s*$/.exec(text || ''); return m ? parseInt(m[1], 10) : 0; }
+  function sumPages(texts) { return texts.reduce(function (n, t) { return n + pagesIn(t); }, 0); }
+  /* the run sheet's total row: a page is a minute */
+  function totalLabels(pages) {
+    return { title: 'Running time, about ' + plural(pages, 'minute'), len: plural(pages, 'page') };
+  }
+  /* ids that stay after taking one out */
+  function without(ids, id) { return ids.filter(function (i) { return i !== id; }); }
+  /* a poll runs only while the tab is showing */
+  function shouldPoll(hidden) { return !hidden; }
+
+  var ShowsLogic = {
+    plural: plural, pagesIn: pagesIn, sumPages: sumPages, totalLabels: totalLabels,
+    without: without, shouldPoll: shouldPoll
+  };
+  if (typeof module === 'object' && module.exports) { module.exports = ShowsLogic; }
+  if (typeof document === 'undefined') { return; }
+
   function pad(n) { return (n < 10 ? '0' : '') + n; }
   function reload() { window.location.reload(); }
 
@@ -29,8 +50,7 @@
       if (!show) { return; }
       var id = show.dataset.show;
       if (e.target.closest('[data-remove]')) {
-        var line = e.target.closest('.line');
-        CIA.api('DELETE', '/api/shows/' + id + '/scripts/' + line.dataset.script).then(reload, fail);
+        removeLine(show, e.target.closest('.line'));
       } else if (e.target.closest('[data-add]')) {
         var sel = show.querySelector('[data-add-select]');
         if (!sel.value) { return; }
@@ -40,8 +60,11 @@
         var up = !!e.target.closest('[data-up]');
         var other = up ? ln.previousElementSibling : ln.nextElementSibling;
         if (!other || !other.classList.contains('line')) { return; }
+        track(show);
         if (up) { ln.parentNode.insertBefore(ln, other); } else { ln.parentNode.insertBefore(other, ln); }
-        reorder(show, ln);
+        renumber(show);
+        e.target.closest('button').focus();
+        reorder(show);
       } else if (e.target.closest('[data-rename]')) {
         var rf = show.querySelector('[data-rename-form]');
         rf.hidden = false;
@@ -137,9 +160,68 @@
       doneRename(rf);
     });
 
-    function reorder(show, focusLine) {
-      var ids = Array.prototype.map.call(show.querySelectorAll('.line'), function (l) { return parseInt(l.dataset.script, 10); });
-      CIA.api('POST', '/api/shows/' + show.dataset.show + '/reorder', { script_ids: ids }).then(reload, fail);
+    /* A show's lines are changed on the page first and sent after. `confirmed` is the order
+       the server has; if a request fails the page goes back to it and says why. Requests for
+       one show go one after another, and once one fails the rest queued behind it are dropped. */
+    function track(show) {
+      if (!show.ciaTrack) {
+        var lines = {};
+        var ids = Array.prototype.map.call(show.querySelectorAll('.line'), function (l) {
+          lines[l.dataset.script] = l;
+          return parseInt(l.dataset.script, 10);
+        });
+        show.ciaTrack = { confirmed: ids, lines: lines, chain: Promise.resolve(), epoch: 0 };
+      }
+      return show.ciaTrack;
+    }
+    function lineIds(show) {
+      return Array.prototype.map.call(show.querySelectorAll('.line'), function (l) { return parseInt(l.dataset.script, 10); });
+    }
+    function renumber(show) {
+      var lines = show.querySelectorAll('.line');
+      Array.prototype.forEach.call(lines, function (l, i) { l.querySelector('.n').textContent = String(i + 1); });
+      var pages = ShowsLogic.sumPages(Array.prototype.map.call(lines, function (l) { return l.querySelector('.len').textContent; }));
+      var tot = show.querySelector('.tot');
+      var label = ShowsLogic.totalLabels(pages);
+      tot.querySelector('.len').textContent = label.len;
+      tot.children[1].textContent = label.title;
+    }
+    function restore(show) {
+      var t = show.ciaTrack;
+      var tot = show.querySelector('.tot');
+      Array.prototype.forEach.call(show.querySelectorAll('.line'), function (l) { l.remove(); });
+      t.confirmed.forEach(function (id) { tot.parentNode.insertBefore(t.lines[id], tot); });
+      renumber(show);
+    }
+    function queue(show, request, confirm) {
+      var t = track(show);
+      var epoch = t.epoch;
+      t.chain = t.chain.then(function () {
+        if (t.epoch !== epoch) { return; }
+        return request().then(function () { t.confirmed = confirm(t.confirmed); }, function (e) {
+          t.epoch += 1;
+          restore(show);
+          fail(e);
+        });
+      });
+    }
+    function reorder(show) {
+      var ids = lineIds(show);
+      queue(show, function () {
+        return CIA.api('POST', '/api/shows/' + show.dataset.show + '/reorder', { script_ids: ids });
+      }, function () { return ids; });
+    }
+    function removeLine(show, line) {
+      track(show);
+      var id = parseInt(line.dataset.script, 10);
+      var next = line.nextElementSibling && line.nextElementSibling.classList.contains('line') ? line.nextElementSibling : line.previousElementSibling;
+      line.remove();
+      renumber(show);
+      var focus = next && next.classList.contains('line') ? next.querySelector('[data-remove]') : show.querySelector('[data-add-select], [data-add-search]');
+      if (focus) { focus.focus(); }
+      queue(show, function () {
+        return CIA.api('DELETE', '/api/shows/' + show.dataset.show + '/scripts/' + id);
+      }, function (c) { return ShowsLogic.without(c, id); });
     }
 
     root.addEventListener('dragstart', function (e) {
@@ -162,11 +244,13 @@
       var line = e.target.closest('.line');
       if (!dragging || !line || line.parentNode !== dragging.parentNode) { return; }
       e.preventDefault();
-      if (line !== dragging) {
-        var after = dragging.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING;
-        line.parentNode.insertBefore(dragging, after ? line.nextElementSibling : line);
-      }
-      reorder(line.closest('.show'), line);
+      if (line === dragging) { return; }
+      var dropped = line.closest('.show');
+      track(dropped);
+      var after = dragging.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING;
+      line.parentNode.insertBefore(dragging, after ? line.nextElementSibling : line);
+      renumber(dropped);
+      reorder(dropped);
     });
     root.addEventListener('dragend', function () {
       if (dragging) { dragging.classList.remove('drag'); CIA.state(dragging, 'dragging', false); }
@@ -215,7 +299,8 @@
     pages.forEach(function (p) { loaded[p.dataset.script] = parseInt(p.dataset.version, 10); });
     var bar = document.getElementById('tech-stale');
     document.getElementById('tech-refresh').addEventListener('click', reload);
-    window.setInterval(function () {
+    function poll() {
+      if (!ShowsLogic.shouldPoll(document.hidden)) { return; }
       CIA.api('GET', '/api/shows/' + tech.dataset.show + '/versions').then(function (v) {
         var changed = Object.keys(loaded).some(function (id) { return v[id] !== undefined && v[id] !== loaded[id]; });
         if (changed && bar.hidden) {
@@ -225,6 +310,9 @@
           bar.hidden = false;
         }
       }, function () { /* keep the page as it is */ });
-    }, 30000);
+    }
+    window.setInterval(poll, 30000);
+    /* a tab that was hidden checks once as soon as it is shown again */
+    document.addEventListener('visibilitychange', poll);
   }
 })();
