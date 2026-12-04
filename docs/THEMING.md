@@ -138,6 +138,7 @@ The `--deco-*` slots are `content` values, so an image there is inline by defaul
    ```json
    { "name": "<name>", "label": "Shown in Settings", "description": "One line.", "dark": false }
    ```
+   Optional: `"preload": ["hand.woff2"]` lists fonts from `assets/` that every page preloads (`<link rel="preload" as="font" crossorigin>` before the stylesheets, with the same `?v=` URL the stylesheet requests, so the font is fetched once and is there at first paint). List only the fonts the first screen uses (a regular and a heading face, not every weight). Names must be plain `.woff2` files that exist in `assets/`; anything else is ignored. Themes using system fonts leave it out.
    `dark` says whether the theme defines a dark palette. With `false`, put only a light `:root` block in `theme.css`: the app never assumes dark tokens exist, so your light palette shows even when the system is dark. Set `color-scheme: light` in that block so form controls match.
 3. In `theme.css`, set every token in section 2. The structure CSS reads all of them and a missing one falls back to the CSS initial value (often transparent or zero), so start from Minimal's full list and change values.
 4. Restyle anything further with `data-ui` selectors (section 4). Your rules load last; for rules the structure CSS writes with two classes, match its specificity, for example `[data-ui="button"][data-variant~="primary"]`.

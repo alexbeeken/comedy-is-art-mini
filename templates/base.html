@@ -12,7 +12,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ page.title }} · Comedy is Art</title>
 <link rel="icon" type="image/svg+xml" href="{{ page.asset("favicon.svg") }}">
-<link rel="stylesheet" href="{{ page.asset("css/base.css") }}">
+{% for u in page.theme.preload_urls() %}<link rel="preload" as="font" type="font/woff2" crossorigin href="{{ u }}">
+{% endfor %}<link rel="stylesheet" href="{{ page.asset("css/base.css") }}">
 <link rel="stylesheet" href="{{ page.asset("css/timer.css") }}">
 {% block head %}{% endblock %}
 <link rel="stylesheet" href="{{ page.theme_css() }}">
@@ -47,7 +48,7 @@
         </div>
       </details>
       {% endfor %}
-      <div id="timer-slot" data-mode="{{ page.mode.as_str() }}" data-goal="{{ page.goal_minutes }}" data-ui="timer-slot" data-ui-kind="region"></div>
+      <div id="timer-slot" data-mode="{{ page.mode.as_str() }}" data-goal="{{ page.goal_minutes }}"{% if let Some(t) = page.timer_json %} data-timer="{{ t }}"{% endif %} data-ui="timer-slot" data-ui-kind="region"></div>
       <a href="/settings"{% if page.is_active("/settings") %} class="on" aria-current="page" data-state="current"{% endif %} data-ui="nav-link" data-ui-kind="region" data-variant="settings">Settings</a>
     </div>
   </nav>

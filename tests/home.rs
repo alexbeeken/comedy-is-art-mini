@@ -23,11 +23,14 @@ fn session(app: &TestApp, d: &str, focus: &str, seconds: i64) {
 
 fn running(app: &TestApp, d: &str, secs_ago: i64) {
     let started = time::fmt_utc(Utc::now() - Duration::seconds(secs_ago));
+    // A live session heartbeats every minute; one silent for 5 minutes is closed by the
+    // timer (every owner page now settles it before rendering, as GET /api/timer did).
+    let beat = time::fmt_utc(Utc::now());
     app.db().with(|c| {
         c.execute(
             "INSERT INTO timer_sessions (day, started_at, last_heartbeat_at, focus)
-             VALUES (?1, ?2, ?2, 'sketch')",
-            (d, started),
+             VALUES (?1, ?2, ?3, 'sketch')",
+            (d, started, beat),
         )
         .unwrap();
     });
