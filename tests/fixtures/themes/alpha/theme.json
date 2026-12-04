@@ -1,1 +1,1 @@
-{ "name": "alpha", "label": "Alpha", "description": "Fixture theme with a dark palette.", "dark": true }
+{ "name": "alpha", "label": "Alpha", "description": "Fixture theme with a dark palette.", "dark": true, "preload": ["face.woff2", "../beta/assets/only-beta.svg", "dot.svg", "missing.woff2", "a/b.woff2"] }

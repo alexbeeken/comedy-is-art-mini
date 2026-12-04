@@ -499,3 +499,19 @@ call('PUT', '/api/y'); x.href = '/z'; recall('DELETE', '/api/w');
         [true, false, false, true, true, false, false, true, false, false, false]
     );
 }
+
+#[tokio::test]
+async fn font_preloads_carry_the_base_path() {
+    let app = TestApp::with_base(BASE);
+    let v = comedy_is_art::core::theme::ActiveTheme::resolve("notebook").version;
+    let owner = app.owner();
+    let guest = app.guest(comedy_is_art::core::auth::GuestKind::Cowriter, None, &[]);
+    for body in [owner.get("/").await.body, guest.get("/g").await.body] {
+        for f in ["patrick-hand.woff2", "kalam-bold.woff2"] {
+            let link = format!(
+                "<link rel=\"preload\" as=\"font\" type=\"font/woff2\" crossorigin href=\"{BASE}/theme/assets/{f}?v={v}\">"
+            );
+            assert!(body.contains(&link), "{link}");
+        }
+    }
+}
