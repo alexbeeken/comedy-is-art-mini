@@ -62,7 +62,8 @@
         after_id: place.after ? Number(place.after) : null,
         top: place.top
       })
-        .then(function () { return refresh(id); });
+        /* a grouped board reloads itself after a move, fresh card included */
+        .then(function () { return root.dataset.group === 'bundles' ? null : refresh(id); });
     }
   });
 
@@ -96,31 +97,65 @@
     });
   });
 
+  /* A script's card is refreshed after its editor closes, only if something was saved
+     ('cia:saved' from the editor's autosave; the last save may land after the close). */
+  var SCRIPT_MODAL = /^\/sketch\/scripts\/(\d+)\/modal$/;
+  var saved = {};
+  document.addEventListener('cia:saved', function (e) {
+    var m = SCRIPT_MODAL.exec((e.detail && e.detail.url) || '');
+    if (!m) { return; }
+    var d = document.getElementById('modal');
+    if (d && d.open && d.dataset.url === e.detail.url) { saved[m[1]] = true; } else { refresh(m[1]); }
+  });
   document.addEventListener('cia:modal-closed', function (e) {
-    var m = /^\/sketch\/scripts\/(\d+)\/modal$/.exec((e.detail && e.detail.url) || '');
-    if (m) { refresh(m[1]); }
+    var m = SCRIPT_MODAL.exec((e.detail && e.detail.url) || '');
+    if (m && saved[m[1]]) {
+      delete saved[m[1]];
+      refresh(m[1]);
+    }
   });
 
   /* ------------------------------------------------ add box (one line; notes are edited in the modal) */
 
   var form = document.getElementById('note-add');
   var input = document.getElementById('note-new');
+  /* The box clears and a provisional sticky shows at once (data-state="pending", no data-id:
+     the board cannot drag, open, star or archive it); the POSTs go one at a time, in order,
+     and each sticky is swapped for the server's card when it is saved. */
+  var sending = CIA.queue(), inflight = 0;
   form.addEventListener('submit', function (e) {
     e.preventDefault();
     var text = input.value.trim();
-    if (!text) { fail(new Error('Write an idea first.')); return; }
-    CIA.api('POST', '/api/sketch/notes', { text: text }).then(function (r) {
-      input.value = '';
-      input.dispatchEvent(new Event('input'));
-      err.hidden = true;
-      var ph = CIA.ui(document.createElement('div'), 'sticky', 'shared', 'pitch');
-      ph.className = 'sticky';
+    /* a second Enter on the box that was just cleared is not a mistake worth a message */
+    if (!text) { if (!inflight) { fail(new Error('Write an idea first.')); } return; }
+    input.value = '';
+    input.dispatchEvent(new Event('input'));
+    err.hidden = true;
+    var ph = CIA.ui(document.createElement('div'), 'sticky', 'shared', 'pitch');
+    ph.className = 'sticky';
+    CIA.state(ph, 'pending', true);
+    ph.append(CIA.ui(document.createElement('span'), 'sticky-text', 'shared'));
+    ph.firstChild.className = 's-title';
+    ph.firstChild.textContent = text;
+    var col = root.querySelector('.col[data-col="ideas"]');
+    col.insertBefore(ph, col.querySelector(':scope > .sticky[data-id], :scope > [data-more]'));
+    inflight += 1;
+    sending.push(function () { return CIA.api('POST', '/api/sketch/notes', { text: text }); }).then(function (r) {
+      inflight -= 1;
       ph.dataset.id = r.id;
-      var col = root.querySelector('.col[data-col="ideas"]');
-      var first = col.querySelector(':scope > .sticky[data-id], :scope > [data-more]');
-      col.insertBefore(ph, first);
+      ph.dataset.col = 'ideas';
+      CIA.state(ph, 'pending', false);
       return refresh(r.id);
-    }).catch(fail);
+    }, function (er) {
+      inflight -= 1;
+      ph.remove();
+      fail(er);
+      /* nothing is lost: the text comes back, unless something new is being typed */
+      if (!input.value) {
+        input.value = text;
+        input.dispatchEvent(new Event('input'));
+      }
+    });
   });
 
   /* ------------------------------------------------ note modal */

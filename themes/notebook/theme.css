@@ -459,6 +459,8 @@
 [data-theme="notebook"] [data-ui="sticky"][data-state~="dragging"] { --sticky-rotate: 0deg; }
 [data-theme="notebook"] [data-ui="idea-wall"] [data-ui="sticky"]:hover { box-shadow: 0 1px 1px rgba(60, 45, 10, 0.16), 0 14px 18px -8px rgba(60, 45, 10, 0.55); }
 [data-theme="notebook"] [data-ui="sticky"][data-state~="dragging"] { box-shadow: var(--shadow-drag); }
+/* not stuck down yet: flat, until the server has it */
+[data-theme="notebook"] [data-ui="sticky"][data-state~="pending"] { --sticky-rotate: 0deg; box-shadow: none; }
 /* a strip of tape across the top */
 [data-theme="notebook"] [data-ui="sticky"]::before {
   content: "";
@@ -517,6 +519,7 @@
 
 [data-theme="notebook"] [data-ui="modal"] { border: 0; border-radius: 3px; }
 [data-theme="notebook"] [data-ui="modal"][data-state~="fullscreen"] { background-image: none; }
+[data-theme="notebook"] [data-ui="modal"][data-state~="loading"] [data-ui="meta"] { font-family: var(--font-hand); font-size: 1.1rem; }
 [data-theme="notebook"] [data-ui="timer-panel"] { border: 0; }
 /* on phones base.css stretches the nav timer bar with flex: 1, which also catches the panel bar */
 [data-theme="notebook"] [data-ui="timer-panel"] [data-ui="progress-track"] { flex: none; align-self: stretch; }

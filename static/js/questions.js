@@ -79,7 +79,7 @@
       list.prepend(g);
     }
     var e = ui(el('div', 'qa'), 'log-entry', 'shared', 'answer');
-    e.dataset.id = id;
+    if (id !== null) { e.dataset.id = id; }
     var b = ui(el('button', 'ans', text), 'log-entry-text', 'shared');
     b.type = 'button';
     b.setAttribute('aria-expanded', 'false');
@@ -102,7 +102,8 @@
     count.textContent = n + (n === 1 ? ' answer' : ' answers');
     wireEntry(e);
     var empty = $('q-empty');
-    if (empty) { empty.remove(); }
+    if (empty) { empty.hidden = true; }
+    return e;
   }
 
   document.querySelectorAll('#q-list .qa').forEach(wireEntry);
@@ -113,30 +114,63 @@
     });
   });
 
-  /* ---- answering */
-  var answer = $('q-answer');
-  function buttons(disabled) {
-    document.querySelectorAll('#q-ctl button').forEach(function (x) { x.disabled = disabled; });
+  /* Undoes addEntry for an answer the server did not take. */
+  function dropEntry(e) {
+    var g = e.closest('details[data-day]');
+    e.remove();
+    if (!g) { return; }
+    if (!g.querySelector('.qa')) {
+      g.remove();
+      var empty = $('q-empty');
+      if (empty && !$('q-list').querySelector('.qa')) { empty.hidden = false; }
+      return;
+    }
+    var count = g.querySelector('summary .meta');
+    var n = Math.max(0, (parseInt(count.textContent, 10) || 0) - 1);
+    count.textContent = n + (n === 1 ? ' answer' : ' answers');
   }
+
+  /* ---- answering: the box clears and the entry shows at once (data-state="pending", its
+     buttons off until the server has it); the POSTs go one at a time, in order. */
+  var answer = $('q-answer');
+  var sending = CIA.queue(), inflight = 0;
   document.querySelectorAll('[data-save]').forEach(function (b) {
     b.addEventListener('click', function () {
       var text = answer.value.trim(), kind = b.dataset.save, h = $('q-text');
-      if (!text) { msg('Write an answer first.'); answer.focus(); return; }
+      if (!text) {
+        if (!inflight) { msg('Write an answer first.'); }
+        answer.focus();
+        return;
+      }
       if (!h.dataset.id) { return; }
-      var qtext = h.textContent;
-      buttons(true);
-      CIA.api('POST', '/api/questions/answers', { question_id: Number(h.dataset.id), text: text, save: kind })
-        .then(function (r) {
-          addEntry(r.id, qtext, text, kind);
-          answer.value = '';
+      var qid = Number(h.dataset.id), qtext = h.textContent;
+      answer.value = '';
+      answer.dispatchEvent(new Event('input'));
+      answer.focus();
+      var entry = addEntry(null, qtext, text, kind);
+      CIA.state(entry, 'pending', true);
+      entry.querySelectorAll('button').forEach(function (x) { x.disabled = true; });
+      inflight += 1;
+      sending.push(function () {
+        return CIA.api('POST', '/api/questions/answers', { question_id: qid, text: text, save: kind });
+      }).then(function (r) {
+        inflight -= 1;
+        entry.dataset.id = r.id;
+        CIA.state(entry, 'pending', false);
+        entry.querySelectorAll('button').forEach(function (x) { x.disabled = false; });
+        setCount(r.answered_today);
+        /* the question stays: one question can inspire many answers ("Different question" moves on) */
+        msg(NOTE[kind]);
+      }, function (e) {
+        inflight -= 1;
+        dropEntry(entry);
+        msg(e.message);
+        /* nothing is lost: the text comes back, unless something new is being typed */
+        if (!answer.value) {
+          answer.value = text;
           answer.dispatchEvent(new Event('input'));
-          setCount(r.answered_today);
-          /* the question stays: one question can inspire many answers ("Different question" moves on) */
-          msg(NOTE[kind]);
-          answer.focus();
-        })
-        .catch(function (e) { msg(e.message); })
-        .then(function () { buttons(false); });
+        }
+      });
     });
   });
 
@@ -192,20 +226,33 @@
       }
     });
 
+    /* The box clears and the count goes up at once; the POSTs go one at a time, in order.
+       One the server does not take comes off the count and back into the box. */
+    var showAdded = function () {
+      $('w-count').textContent = added + ' added this visit';
+      $('w-added').hidden = added === 0;
+    };
+    var wsending = CIA.queue();
     var save = function () {
-      var text = wtext.value.trim();
+      var text = wtext.value.trim(), k = kind;
       if (!text) { return; }
       msg('');
-      CIA.api('POST', '/api/standup/stickies', { kind: kind, text: text })
-        .then(function () {
-          added += 1;
-          wtext.value = '';
+      wtext.value = '';
+      wtext.dispatchEvent(new Event('input'));
+      wtext.focus();
+      added += 1;
+      showAdded();
+      wsending.push(function () {
+        return CIA.api('POST', '/api/standup/stickies', { kind: k, text: text });
+      }).catch(function (e) {
+        added -= 1;
+        showAdded();
+        msg(e.message);
+        if (!wtext.value) {
+          wtext.value = text;
           wtext.dispatchEvent(new Event('input'));
-          wtext.focus();
-          $('w-count').textContent = added + ' added this visit';
-          $('w-added').hidden = false;
-        })
-        .catch(function (e) { msg(e.message); });
+        }
+      });
     };
     wform.addEventListener('submit', function (e) { e.preventDefault(); save(); });
     wtext.addEventListener('keydown', function (e) {
