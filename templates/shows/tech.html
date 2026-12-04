@@ -1,5 +1,5 @@
 {% extends "guest_base.html" %}
-{% block head %}<link rel="stylesheet" href="{{ page.asset("css/shows.css") }}">{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ page.asset("css/script.css") }}"><link rel="stylesheet" href="{{ page.asset("css/shows.css") }}">{% endblock %}
 {% block scripts %}<script defer src="{{ page.asset("js/shows.js") }}"></script>{% endblock %}
 {% block bar %}<b data-ui="guest-bar-title" data-ui-kind="region">{{ show_name }}</b><span data-ui="guest-bar-item" data-ui-kind="region">Tech view</span>{% if owner %}<a href="/sketch/shows" data-ui="guest-bar-link" data-ui-kind="region">Back to shows</a>{% endif %}<span id="tech-sketch" data-ui="guest-bar-item" data-ui-kind="region"></span>{% endblock %}
 {% block content %}
@@ -16,7 +16,7 @@
   <p class="meta" id="tech-cues" data-ui="tech-cues" data-ui-kind="unique"></p>
   <div class="desk" data-ui="script-desk" data-ui-kind="shared" data-variant="tech">
   {% for s in sketches %}{% let si = loop.index %}{% for p in s.pages %}
-    <div class="page" data-sketch="{{ si }}" data-title="{{ s.title }}{% if owner && s.not_ready %} · not ready{% endif %}" data-script="{{ s.id }}" data-version="{{ s.version }}" data-page="{{ loop.index }}" data-pages="{{ s.pages.len() }}" data-cues="{{ p.cues }}" hidden data-ui="script-page" data-ui-kind="shared" data-variant="tech">
+    <div class="page{% if s.bit %} bit{% endif %}" data-sketch="{{ si }}" data-title="{{ s.title }}{% if owner && s.not_ready %} · not ready{% endif %}" data-script="{{ s.id }}" data-version="{{ s.version }}" data-page="{{ loop.index }}" data-pages="{{ s.pages.len() }}" data-cues="{{ p.cues }}" hidden data-ui="script-page" data-ui-kind="shared" data-variant="tech"{% if s.bit %} data-state="bit"{% endif %}>
 {{ p.html|safe }}
     </div>
   {% endfor %}{% endfor %}

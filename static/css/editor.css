@@ -56,6 +56,17 @@ dialog.modal.ed-fs { max-width: none; width: 100vw; height: 100vh; height: 100dv
 .ed.fs .ed-desk { padding: 0; max-height: none; flex: 1; }
 .ed.fs .ed-page { font-size: 1.05rem; max-width: 46em; width: 100%; box-sizing: border-box; }
 
+/* ---------------------------------------------------------------- a bit */
+/* A bit is edited as plain text: one textarea in the body font that fills the desk
+   (like the note editor). */
+.ed-form { flex: none; }
+.ed-bit-desk { display: flex; flex-direction: column; }
+.ed .ed-bit-text { display: block; width: 100%; max-width: 44em; margin: 0 auto; box-sizing: border-box; min-height: min(56vh, 28em); resize: vertical; font-family: var(--font-body); font-size: 1rem; line-height: 1.55; padding: clamp(12px, 4%, 32px); }
+.ed-bit-tools { align-items: center; gap: 8px 12px; }
+.ed-bit-tools .meta { flex: 1 1 16em; margin: 0; }
+.ed-bit-tools code { overflow-wrap: anywhere; }
+.ed.fs .ed-bit-text { max-width: 46em; min-height: 0; flex: 1; resize: none; font-size: 1.05rem; }
+
 @media (max-width: 600px) {
   .ed-desk { max-height: 55vh; max-height: 55dvh; }
   .ed-addcue { left: 0; }
@@ -63,7 +74,7 @@ dialog.modal.ed-fs { max-width: none; width: 100vw; height: 100vh; height: 100dv
 
 /* touch: 16px text (a smaller one makes iOS zoom on focus), 40-44px targets */
 @media (max-width: 700px), (pointer: coarse) {
-  .ed .ed-page { font-size: 16px; }
+  .ed .ed-page, .ed .ed-bit-text { font-size: 16px; }
   .ed .ed-cue-text { font-size: 16px; min-height: 40px; }
   .ed-cue-del { min-width: 44px; min-height: 44px; }
   .ed-types button { min-height: 40px; padding: 0 8px; }

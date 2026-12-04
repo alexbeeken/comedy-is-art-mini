@@ -371,3 +371,151 @@ async fn every_route_needs_the_owner() {
     let body: String = scalar(&app, "SELECT body FROM scripts WHERE id = ?1", id);
     assert_eq!(body, "x");
 }
+
+// ------------------------------------------------------------------ bits (issue #103)
+
+const BIT: &str =
+    "So I bought a plant.\nINT. this is not a heading\n\n[[CUE: Lights down]]\nIt died.\n";
+
+fn make_bit(app: &TestApp, title: &str, stage: &str, body: &str) -> i64 {
+    let id = app.add_script(title, stage, body);
+    app.db().with(|c| {
+        c.execute("UPDATE scripts SET is_bit = 1 WHERE id = ?1", [id])
+            .unwrap()
+    });
+    id
+}
+
+#[tokio::test]
+async fn modal_offers_script_or_bit_and_a_bit_is_a_textarea() {
+    let app = TestApp::new();
+    let id = app.add_script("Plants", "first", BIT);
+    let r = app
+        .owner()
+        .get(&format!("/sketch/scripts/{id}/modal"))
+        .await;
+    assert_eq!(r.status, 200);
+    assert!(r.body.contains("data-form=\"script\""));
+    assert!(r
+        .body
+        .contains("data-ed-form=\"script\" aria-pressed=\"true\""));
+    assert!(r
+        .body
+        .contains("data-ed-form=\"bit\" aria-pressed=\"false\""));
+    assert!(r.body.contains("contenteditable=\"true\""));
+    assert!(!r.body.contains("data-ui=\"bit-text\""));
+
+    let id = make_bit(&app, "Plants <b>", "first", BIT);
+    let r = app
+        .owner()
+        .get(&format!("/sketch/scripts/{id}/modal"))
+        .await;
+    assert_eq!(r.status, 200);
+    for s in [
+        "data-form=\"bit\"",
+        "data-ed-form=\"script\" aria-pressed=\"false\"",
+        "data-ed-form=\"bit\" aria-pressed=\"true\"",
+        "value=\"Plants &#60;b&#62;\"",
+        "Legs · edited on 0 days · 1 page",
+        "data-save-status",
+        "data-ui=\"bit-text\"",
+        "data-max=\"100000\"",
+        "data-ed-bitcue",
+        "Add cue",
+        "[[CUE: what happens]]",
+        "Print",
+        "Export",
+        "Full screen",
+        "Comments (0)",
+        "Close",
+    ] {
+        assert!(r.body.contains(s), "missing {s}");
+    }
+    // the body goes in the textarea verbatim (escaped)
+    assert!(r.body.contains("So I bought a plant.\nINT. this is not a heading\n\n[[CUE: Lights down]]\nIt died.\n</textarea>"));
+    // no line types, no cue chip, no Courier page
+    for s in [
+        "cuechip",
+        ">Scene<",
+        "contenteditable",
+        "data-ed-page",
+        "data-ed-src",
+    ] {
+        assert!(!r.body.contains(s), "has {s}");
+    }
+    assert!(!r.body.contains("<script"));
+    assert!(!r.body.contains("style=\""));
+}
+
+#[tokio::test]
+async fn a_bit_saves_verbatim_and_its_cues_are_checked() {
+    let app = TestApp::new();
+    let id = make_bit(&app, "Plants", "first", "x");
+    let r = put(&app, id, json!({ "body": BIT, "base_version": 1 })).await;
+    assert_eq!(r.status, 200, "{}", r.body);
+    assert_eq!(r.json()["pages"], 1);
+    let body: String = scalar(&app, "SELECT body FROM scripts WHERE id = ?1", id);
+    assert_eq!(body, BIT);
+    let long_cue = format!("Hi\n[[CUE: {}]]\n", "x".repeat(256));
+    let r = put(&app, id, json!({ "body": long_cue, "base_version": 2 })).await;
+    assert_eq!(r.status, 422);
+    assert_eq!(r.json()["error"], "A cue must be at most 255 characters.");
+    let ok_cue = format!("Hi\n[[CUE: {}]]\n", "x".repeat(255));
+    assert_eq!(
+        put(&app, id, json!({ "body": ok_cue, "base_version": 2 }))
+            .await
+            .status,
+        200
+    );
+    // stale saves are refused the same way as for a script
+    assert_eq!(
+        put(&app, id, json!({ "body": "late", "base_version": 1 }))
+            .await
+            .status,
+        409
+    );
+}
+
+#[tokio::test]
+async fn a_bit_prints_as_regular_text_and_exports_as_txt() {
+    let app = TestApp::new();
+    let id = make_bit(&app, "Plant bit!", "final", BIT);
+    let r = app
+        .owner()
+        .get(&format!("/sketch/scripts/{id}/print?cues=1"))
+        .await;
+    assert_eq!(r.status, 200);
+    for s in [
+        "<h1 data-ui=\"print-title\" data-ui-kind=\"unique\">Plant bit!</h1>",
+        "<div class=\"page bit\" data-ui=\"script-page\" data-ui-kind=\"shared\" data-variant=\"print\" data-state=\"bit\">",
+        "<p class=\"action\" data-ui=\"script-line\" data-ui-kind=\"shared\" data-variant=\"action\">INT. this is not a heading</p>",
+        "<b data-ui=\"script-cue-label\" data-ui-kind=\"shared\">Cue 1</b>Lights down",
+        "<p class=\"pn\" data-ui=\"print-page-number\" data-ui-kind=\"unique\">1.</p>",
+        "Print without cues",
+    ] {
+        assert!(r.body.contains(s), "missing {s}");
+    }
+    assert!(!r.body.contains("class=\"scene\""));
+    let r = app
+        .owner()
+        .get(&format!("/sketch/scripts/{id}/print?cues=0"))
+        .await;
+    assert!(!r.body.contains("class=\"cue\""));
+    assert!(r.body.contains("It died."));
+    // a script's print page has no bit marker
+    let s = app.add_script("S", "first", SAMPLE);
+    let r = app.owner().get(&format!("/sketch/scripts/{s}/print")).await;
+    assert!(!r.body.contains("page bit") && !r.body.contains("data-state=\"bit\""));
+
+    let r = app
+        .owner()
+        .get(&format!("/sketch/scripts/{id}/export.fountain"))
+        .await;
+    assert_eq!(r.status, 200);
+    assert_eq!(
+        r.header("content-disposition"),
+        Some("attachment; filename=\"plant-bit.txt\"")
+    );
+    assert!(r.header("content-type").unwrap().starts_with("text/plain"));
+    assert_eq!(r.body, BIT);
+}

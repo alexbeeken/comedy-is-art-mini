@@ -203,3 +203,31 @@ async fn routes_reject_anon_and_guests() {
         assert!(tech.get(&path).await.is_denied(), "tech {path}");
     }
 }
+
+#[tokio::test]
+async fn a_bit_reads_as_regular_text() {
+    let app = TestApp::new();
+    let body = "MAUD\nSo I bought a plant.\n[[CUE: secret]]\nIt died.";
+    let id = app.add_script("Plants", "final", body);
+    flag_portfolio(&app, id);
+    exec(&app, "UPDATE scripts SET is_bit = 1 WHERE id = ?1", id);
+    let list = app.owner().get("/sketch/portfolio").await;
+    assert!(list.body.contains("Plants") && list.body.contains("1 page"));
+    let r = app.owner().get(&format!("/sketch/portfolio/{id}")).await;
+    assert_eq!(r.status, 200);
+    assert!(r.body.contains(
+        "<article class=\"script-read bit\" aria-label=\"Bit\" data-ui=\"script-reading\" data-ui-kind=\"unique\" data-state=\"bit\">"
+    ));
+    assert!(r.body.contains(
+        "<p class=\"action\" data-ui=\"script-line\" data-ui-kind=\"shared\" data-variant=\"action\">MAUD</p>"
+    ));
+    assert!(!r.body.contains("class=\"who\"") && !r.body.contains("secret"));
+    assert!(r.body.contains("1 page"));
+    // a script is unmarked
+    exec(&app, "UPDATE scripts SET is_bit = 0 WHERE id = ?1", id);
+    let r = app.owner().get(&format!("/sketch/portfolio/{id}")).await;
+    assert!(r
+        .body
+        .contains("<article class=\"script-read\" aria-label=\"Script\""));
+    assert!(r.body.contains("class=\"who\""));
+}

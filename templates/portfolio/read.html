@@ -8,7 +8,7 @@
   <a class="btn" href="/sketch/scripts/{{ e.id }}/print" data-ui="button" data-ui-kind="shared">Print</a>
   <a class="btn" href="/sketch/scripts/{{ e.id }}/export.fountain" data-ui="button" data-ui-kind="shared">Export</a>
 </p>
-<article class="script-read" aria-label="Script" data-ui="script-reading" data-ui-kind="unique">
+<article class="script-read{% if e.bit %} bit{% endif %}" aria-label="{% if e.bit %}Bit{% else %}Script{% endif %}" data-ui="script-reading" data-ui-kind="unique"{% if e.bit %} data-state="bit"{% endif %}>
 {{ body_html|safe }}
 </article>
 {% endblock %}

@@ -479,3 +479,91 @@ async fn guest_can_sign_out() {
     assert!(r.status.is_redirection());
     assert!(g.get("/g").await.is_denied());
 }
+
+// ------------------------------------------------------------------ bits (issue #103)
+
+#[tokio::test]
+async fn guests_read_a_bit_as_regular_text() {
+    let app = TestApp::new();
+    let body = "MAUD\nHello there.\n[[CUE: Lights]]\nIt died.\n";
+    let id = app.add_script("Plants", "final", body);
+    app.db().with(|c| {
+        c.execute("UPDATE scripts SET is_bit = 1 WHERE id = ?1", [id])
+            .unwrap()
+    });
+    let show = app.add_show("Show", &[id]);
+    // the cast picker offers the one part, ME
+    let html = app.owner().get("/sketch/guests").await.body;
+    assert!(html.contains("ME"), "{html}");
+    let res = create(
+        &app.owner(),
+        json!({"kind": "cowriter", "script_ids": [id]}),
+    )
+    .await;
+    let cowriter = app.guest_client(GuestCtx {
+        code_id: res["id"].as_i64().unwrap(),
+        kind: GuestKind::Cowriter,
+    });
+    for g in [
+        app.guest(GuestKind::Tech, Some(show), &[]),
+        app.guest(GuestKind::Cast, Some(show), &[]),
+        cowriter,
+    ] {
+        let r = g.get(&format!("/g/scripts/{id}")).await;
+        assert_eq!(r.status, 200);
+        assert!(r.body.contains(
+            "<div class=\"page bit\" data-ui=\"script-page\" data-ui-kind=\"shared\" data-variant=\"read\" data-state=\"bit\">"
+        ), "{}", r.body);
+        assert!(r.body.contains(
+            "<p class=\"action\" data-ui=\"script-line\" data-ui-kind=\"shared\" data-variant=\"action\">MAUD</p>"
+        ));
+        assert!(!r.body.contains("class=\"who\""));
+        assert!(r.body.contains("css/script.css"));
+    }
+}
+
+#[tokio::test]
+async fn a_cowriter_snapshot_keeps_the_form_it_was_shared_in() {
+    let app = TestApp::new();
+    let id = app.add_script("Court", "first", BODY);
+    let res = create(
+        &app.owner(),
+        json!({"kind": "cowriter", "script_ids": [id]}),
+    )
+    .await;
+    let g = app.guest_client(GuestCtx {
+        code_id: res["id"].as_i64().unwrap(),
+        kind: GuestKind::Cowriter,
+    });
+    let v: i64 = app.db().with(|c| {
+        c.query_row("SELECT version FROM scripts WHERE id = ?1", [id], |r| {
+            r.get(0)
+        })
+        .unwrap()
+    });
+    let r = app
+        .owner()
+        .api(
+            Method::POST,
+            &format!("/api/scripts/{id}/bit"),
+            Some(json!({ "on": true, "base_version": v })),
+        )
+        .await;
+    assert_eq!(r.status, 200);
+    let html = g.get(&format!("/g/scripts/{id}")).await.body;
+    assert!(html.contains("class=\"who\""), "{html}");
+    assert!(!html.contains("data-state=\"bit\""));
+    // a new code shares the bit as a bit
+    let res = create(
+        &app.owner(),
+        json!({"kind": "cowriter", "script_ids": [id]}),
+    )
+    .await;
+    let g2 = app.guest_client(GuestCtx {
+        code_id: res["id"].as_i64().unwrap(),
+        kind: GuestKind::Cowriter,
+    });
+    let html = g2.get(&format!("/g/scripts/{id}")).await.body;
+    assert!(html.contains("data-state=\"bit\""), "{html}");
+    assert!(!html.contains("class=\"who\""));
+}

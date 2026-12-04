@@ -1,7 +1,7 @@
 {% extends "guest_base.html" %}
 {% block head %}<link rel="stylesheet" href="{{ page.asset("css/memorizer.css") }}">{% endblock %}
 {% block scripts %}{% if ready %}<script defer src="{{ page.asset("js/memorizer.js") }}"></script>{% endif %}{% endblock %}
-{% block bar %}<b data-ui="guest-bar-title" data-ui-kind="region">Memorizer</b><span data-ui="guest-bar-item" data-ui-kind="region">{{ title }}</span>{% if ready %}<label data-ui="guest-bar-item" data-ui-kind="region">You are <select id="mem-me" class="field" aria-label="Your part" data-ui="field" data-ui-kind="shared"><option value=""{% if part.is_empty() %} selected{% endif %}>Choose…</option>{% for p in parts %}<option value="{{ p }}"{% if *p == part %} selected{% endif %}>{{ p }}</option>{% endfor %}</select></label>{% endif %}<a href="{{ exit_href }}" data-ui="guest-bar-link" data-ui-kind="region">Exit</a>{% endblock %}
+{% block bar %}<b data-ui="guest-bar-title" data-ui-kind="region">Memorizer</b><span data-ui="guest-bar-item" data-ui-kind="region">{{ title }}</span>{% if ready && !bit %}<label data-ui="guest-bar-item" data-ui-kind="region">You are <select id="mem-me" class="field" aria-label="Your part" data-ui="field" data-ui-kind="shared"><option value=""{% if part.is_empty() %} selected{% endif %}>Choose…</option>{% for p in parts %}<option value="{{ p }}"{% if *p == part %} selected{% endif %}>{{ p }}</option>{% endfor %}</select></label>{% endif %}<a href="{{ exit_href }}" data-ui="guest-bar-link" data-ui-kind="region">Exit</a>{% endblock %}
 {% block content %}
 {% if !ready %}
 <h1 class="dt" data-ui="page-header" data-ui-kind="region">{{ title }}</h1>

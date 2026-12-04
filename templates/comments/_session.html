@@ -3,7 +3,7 @@
     <div data-ui="day-group-body" data-ui-kind="shared">
     {% if !g.version_note.is_empty() %}
       <p class="meta" data-ui="meta" data-ui-kind="shared">{{ g.version_note }}{% if g.outdated %} · Your script has changed since this version{% endif %}</p>
-      <div class="desk" data-ui="script-desk" data-ui-kind="shared"><div class="page" data-snapshot data-ui="script-page" data-ui-kind="shared" data-variant="snapshot">{{ g.snapshot_html|safe }}</div></div>
+      <div class="desk" data-ui="script-desk" data-ui-kind="shared"><div class="page{% if g.snapshot_bit %} bit{% endif %}" data-snapshot data-ui="script-page" data-ui-kind="shared" data-variant="snapshot"{% if g.snapshot_bit %} data-state="bit"{% endif %}>{{ g.snapshot_html|safe }}</div></div>
     {% endif %}
     {% for c in g.comments %}
       <div class="qa" data-row data-id="{{ c.id }}" data-start="{{ c.start }}" data-end="{{ c.end }}" data-ui="log-entry" data-ui-kind="shared" data-variant="comment"{% if c.resolved %} data-state="resolved"{% endif %}>

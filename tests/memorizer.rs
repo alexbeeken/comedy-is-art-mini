@@ -261,3 +261,155 @@ async fn guests_cannot_write_progress() {
     });
     assert_eq!(n, 0);
 }
+
+// ------------------------------------------------------------------ bits (issue #103)
+
+const BIT: &str =
+    "So I bought a plant.\n\nMAUD\n(quietly)\n[[CUE: Lights down]]\nIt died.\n===\nThe end.\n";
+
+fn bit(app: &TestApp, stage: &str) -> i64 {
+    let id = app.add_script("Plants", stage, BIT);
+    app.db().with(|c| {
+        c.execute("UPDATE scripts SET is_bit = 1 WHERE id = ?1", [id])
+            .unwrap()
+    });
+    id
+}
+
+#[tokio::test]
+async fn a_bit_is_one_part_and_every_line_is_mine() {
+    let app = TestApp::new();
+    let id = bit(&app, "final");
+    let r = app.owner().get(&lines_url(id)).await;
+    assert_eq!(r.status, 200);
+    let j = r.json();
+    assert_eq!(j["parts"], json!(["ME"]));
+    assert_eq!(
+        j["lines"],
+        json!([
+            { "part": "ME", "text": "So I bought a plant." },
+            { "part": "ME", "text": "MAUD" },
+            { "part": "ME", "text": "(quietly)" },
+            { "part": "ME", "text": "It died." },
+            { "part": "ME", "text": "The end." },
+        ])
+    );
+    assert_eq!(j["progress"], json!({}));
+
+    // the page does not ask who you are: the part is ME from the start
+    let r = app
+        .owner()
+        .get(&format!("/sketch/scripts/{id}/memorize"))
+        .await;
+    assert_eq!(r.status, 200);
+    assert!(r.body.contains("data-part=\"ME\""));
+    assert!(!r.body.contains("You are") && !r.body.contains("id=\"mem-me\""));
+
+    // owner progress is stored under ME, up to the number of paragraphs
+    assert_eq!(put_progress(&app.owner(), id, "ME", 5, 2).await, 200);
+    assert_eq!(put_progress(&app.owner(), id, "ME", 6, 0).await, 422);
+    assert_eq!(put_progress(&app.owner(), id, "MAUD", 1, 0).await, 422);
+    let j = app.owner().get(&lines_url(id)).await.json();
+    assert_eq!(j["progress"]["ME"], json!({ "target": 5, "chunk": 2 }));
+
+    // a script page still asks
+    let s = final_script(&app);
+    let r = app
+        .owner()
+        .get(&format!("/sketch/scripts/{s}/memorize"))
+        .await;
+    assert!(r.body.contains("You are"));
+}
+
+#[tokio::test]
+async fn a_cast_guest_learns_a_bit_as_me() {
+    let app = TestApp::new();
+    let id = bit(&app, "final");
+    let show = app.add_show("Show", &[id]);
+    // the cast code may carry ME, or nothing; the memorizer uses ME either way
+    for part in [Some("ME"), None] {
+        let (code, _) = app.guest_code(
+            GuestKind::Cast,
+            Some(show),
+            &[id],
+            &comedy_is_art::core::time::fmt_utc(chrono::Utc::now() + chrono::Duration::days(30)),
+        );
+        app.db().with(|c| {
+            c.execute(
+                "UPDATE guest_code_scripts SET part = ?1 WHERE guest_code_id = ?2",
+                (part, code),
+            )
+            .unwrap()
+        });
+        let g = app.guest_client(comedy_is_art::core::auth::GuestCtx {
+            code_id: code,
+            kind: GuestKind::Cast,
+        });
+        let r = g.get(&format!("/g/scripts/{id}/memorize")).await;
+        assert_eq!(r.status, 200);
+        assert!(r.body.contains("data-part=\"ME\""), "{part:?}");
+        assert!(!r.body.contains("id=\"mem-me\""));
+        let j = g.get(&lines_url(id)).await.json();
+        assert_eq!(j["parts"], json!(["ME"]));
+        assert_eq!(j["lines"].as_array().unwrap().len(), 5);
+        assert!(j.get("progress").is_none());
+        assert_eq!(put_progress(&g, id, "ME", 1, 0).await, 403);
+    }
+
+    // the owner can make a cast code with part ME for a bit
+    let r = app
+        .owner()
+        .api(
+            Method::POST,
+            "/api/guests",
+            Some(json!({ "kind": "cast", "show_id": show,
+                         "parts": [{ "script_id": id, "part": "ME" }] })),
+        )
+        .await;
+    assert_eq!(r.status, 200, "{}", r.body);
+    let r = app
+        .owner()
+        .api(
+            Method::POST,
+            "/api/guests",
+            Some(json!({ "kind": "cast", "show_id": show,
+                         "parts": [{ "script_id": id, "part": "MAUD" }] })),
+        )
+        .await;
+    assert_eq!(r.status, 422);
+}
+
+#[tokio::test]
+async fn a_bit_moved_out_of_ready_keeps_its_form_for_the_cast() {
+    let app = TestApp::new();
+    let id = bit(&app, "final");
+    let show = app.add_show("Show", &[id]);
+    let g = app.guest(GuestKind::Cast, Some(show), &[]);
+    let r = app
+        .owner()
+        .api(
+            Method::POST,
+            &format!("/api/scripts/{id}/move"),
+            Some(json!({ "col": "drafts" })),
+        )
+        .await;
+    assert_eq!(r.status, 200);
+    // the live card becomes a script; the cast still learns the last Ready text as a bit
+    let v: i64 = app.db().with(|c| {
+        c.query_row("SELECT version FROM scripts WHERE id = ?1", [id], |r| {
+            r.get(0)
+        })
+        .unwrap()
+    });
+    let r = app
+        .owner()
+        .api(
+            Method::POST,
+            &format!("/api/scripts/{id}/bit"),
+            Some(json!({ "on": false, "base_version": v })),
+        )
+        .await;
+    assert_eq!(r.status, 200);
+    let j = g.get(&lines_url(id)).await.json();
+    assert_eq!(j["parts"], json!(["ME"]));
+}

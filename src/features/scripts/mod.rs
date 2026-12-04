@@ -21,7 +21,7 @@ use crate::core::activity::{self, Kind};
 use crate::core::auth::Owner;
 use crate::core::bundles::{self, GroupQuery, Grouping, Span, SpanQuery};
 use crate::core::error::{ApiError, ApiResult, PageResult};
-use crate::core::fountain;
+use crate::core::fountain::Form;
 use crate::core::limits;
 use crate::core::page::{render, Page};
 use crate::core::paging::{self, Cursor, PageQuery, Place};
@@ -77,6 +77,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/scripts/{id}/portfolio", post(portfolio))
         .route("/api/scripts/{id}/archive", post(archive))
         .route("/api/scripts/{id}/star", post(star))
+        .route("/api/scripts/{id}/bit", post(set_bit))
         .route("/api/scripts/{id}/card", get(card))
 }
 
@@ -93,6 +94,8 @@ struct Card {
     days: i64,
     in_portfolio: bool,
     starred: bool,
+    /// A bit rather than a formatted script (dormant while a note).
+    is_bit: bool,
 }
 
 impl Card {
@@ -116,8 +119,14 @@ impl Card {
         )
     }
 
+    /// "2 pages", or "bit · 2 pages" for a bit.
     fn pages_label(&self) -> String {
-        format!("{} {}", self.pages, plural(self.pages, "page"))
+        let pages = format!("{} {}", self.pages, plural(self.pages, "page"));
+        if self.is_bit {
+            format!("bit · {pages}")
+        } else {
+            pages
+        }
     }
 }
 
@@ -180,7 +189,7 @@ fn bundle_cards(
 ) -> rusqlite::Result<(Vec<Card>, Option<String>)> {
     let select = SELECT.replace("\n     FROM scripts s", ", s.position\n     FROM scripts s");
     src.cards(conn, &select, span, after, limit, |r| {
-        Ok((r.get(9)?, r.get(0)?, card_from_row(r)?))
+        Ok((r.get(10)?, r.get(0)?, card_from_row(r)?))
     })
 }
 
@@ -190,7 +199,7 @@ const COLUMN_MAX: i64 = 100;
 
 const SELECT: &str = "SELECT s.id, s.col, s.title, s.body, s.first_draft_day, s.finalized_day,
         s.in_portfolio, (SELECT count(*) FROM script_days d WHERE d.script_id = s.id),
-        s.starred
+        s.starred, s.is_bit
      FROM scripts s";
 
 fn card_from_row(r: &rusqlite::Row) -> rusqlite::Result<Card> {
@@ -200,6 +209,7 @@ fn card_from_row(r: &rusqlite::Row) -> rusqlite::Result<Card> {
     let first: String = r.get(4)?;
     let finalized: Option<String> = r.get(5)?;
     let note = col == "ideas";
+    let is_bit: bool = r.get(9)?;
     let date_label = match (note, finalized) {
         (true, _) => time::fmt_day(&first),
         (false, Some(d)) => format!("ready {}", time::fmt_day(&d)),
@@ -216,13 +226,14 @@ fn card_from_row(r: &rusqlite::Row) -> rusqlite::Result<Card> {
         pages: if note {
             0
         } else {
-            fountain::page_count(&fountain::parse(&body))
+            Form::of(is_bit).page_count(&body)
         },
         col,
         date_label,
         days: r.get(7)?,
         in_portfolio: r.get::<_, i64>(6)? == 1,
         starred: r.get(8)?,
+        is_bit,
     })
 }
 
@@ -245,7 +256,7 @@ fn column_page(
 ) -> rusqlite::Result<(Vec<Card>, Option<String>)> {
     let select = SELECT.replace("\n     FROM scripts s", ", s.position\n     FROM scripts s");
     let (cards, next) = paging::board_page(conn, &select, key, only, after, limit, |r| {
-        Ok((r.get(9)?, r.get(0)?, card_from_row(r)?))
+        Ok((r.get(10)?, r.get(0)?, card_from_row(r)?))
     })?;
     let more = next.map(|c| {
         let mut params = vec![("col", key)];
@@ -684,6 +695,58 @@ fn place(conn: &Connection, id: i64, col: &str, at: Place) -> rusqlite::Result<f
         Some(p) => Ok(p),
         None => Ok(paging::board_position(conn, "scripts", col, id, Place::End)?.unwrap_or(1.0)),
     }
+}
+
+// ------------------------------------------------------------------ script or bit
+
+#[derive(Deserialize)]
+struct BitReq {
+    on: bool,
+    base_version: i64,
+}
+
+/// `POST /api/scripts/{id}/bit` `{on, base_version}`: makes a script card a bit (plain text,
+/// one person) or a script again. `body` is untouched; only how it is read changes, so
+/// `version` and `updated_at` move on (open guest pages see "edited since"). No edit day,
+/// no activity. Setting the form it already has changes nothing.
+async fn set_bit(
+    _: Owner,
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+    Json(req): Json<BitReq>,
+) -> ApiResult<Json<serde_json::Value>> {
+    let (version, body) = st.db.with(|conn| -> ApiResult<(i64, String)> {
+        let tx = conn.transaction()?;
+        let row: Option<(i64, bool, String)> = tx
+            .query_row(
+                "SELECT version, is_bit, body FROM scripts
+                 WHERE id = ?1 AND archived_at IS NULL AND col <> 'ideas'",
+                [id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()?;
+        let Some((version, is_bit, body)) = row else {
+            return Err(ApiError::not_found());
+        };
+        if version != req.base_version {
+            return Err(ApiError::conflict(crate::features::editor::STALE));
+        }
+        if is_bit == req.on {
+            return Ok((version, body));
+        }
+        tx.execute(
+            "UPDATE scripts SET is_bit = ?1, version = version + 1, updated_at = ?2 WHERE id = ?3",
+            (req.on, time::now_utc(), id),
+        )?;
+        tx.commit()?;
+        Ok((version + 1, body))
+    })?;
+    Ok(Json(json!({
+        "id": id,
+        "is_bit": req.on,
+        "version": version,
+        "pages": Form::of(req.on).page_count(&body),
+    })))
 }
 
 // ------------------------------------------------------------------ portfolio, archive

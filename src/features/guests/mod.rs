@@ -16,7 +16,7 @@ use serde_json::{json, Value};
 use crate::app::AppState;
 use crate::core::auth::{self, access, GuestCtx, GuestKind, Owner, SessionScope, Viewer};
 use crate::core::error::{ApiError, ApiResult, PageError, PageResult};
-use crate::core::fountain::{self, RenderOpts};
+use crate::core::fountain::{self, Form, RenderOpts};
 use crate::core::limits;
 use crate::core::page::{render, Page};
 use crate::core::paging::{self, Cursor, PageQuery};
@@ -47,19 +47,22 @@ pub struct Snapshot {
     pub title: String,
     pub body: String,
     pub day: String,
+    /// The text was a bit when the copy was taken.
+    pub is_bit: bool,
 }
 
 /// The snapshot of `script_id` at its current version, created if it does not exist yet.
+/// It keeps the form (script or bit) the text has now.
 pub fn snapshot_script(conn: &Connection, script_id: i64) -> rusqlite::Result<i64> {
-    let (version, title, body): (i64, String, String) = conn.query_row(
-        "SELECT version, title, body FROM scripts WHERE id = ?1",
+    let (version, title, body, is_bit): (i64, String, String, bool) = conn.query_row(
+        "SELECT version, title, body, is_bit FROM scripts WHERE id = ?1",
         [script_id],
-        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
     )?;
     conn.execute(
-        "INSERT OR IGNORE INTO script_snapshots (script_id, version, title, body, created_at)
-         VALUES (?1, ?2, ?3, ?4, ?5)",
-        (script_id, version, title, body, time::now_utc()),
+        "INSERT OR IGNORE INTO script_snapshots (script_id, version, title, body, created_at, is_bit)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        (script_id, version, title, body, time::now_utc(), is_bit),
     )?;
     conn.query_row(
         "SELECT id FROM script_snapshots WHERE script_id = ?1 AND version = ?2",
@@ -76,7 +79,7 @@ pub fn code_snapshot(
     script_id: i64,
 ) -> rusqlite::Result<Option<Snapshot>> {
     conn.query_row(
-        "SELECT n.id, n.version, n.title, n.body, n.created_at
+        "SELECT n.id, n.version, n.title, n.body, n.created_at, n.is_bit
          FROM guest_code_snapshots g JOIN script_snapshots n ON n.id = g.snapshot_id
          WHERE g.guest_code_id = ?1 AND g.script_id = ?2",
         (code_id, script_id),
@@ -87,6 +90,7 @@ pub fn code_snapshot(
                 title: r.get(2)?,
                 body: r.get(3)?,
                 day: day_of(&r.get::<_, String>(4)?),
+                is_bit: r.get(5)?,
             })
         },
     )
@@ -206,7 +210,7 @@ fn load_shows(conn: &Connection) -> rusqlite::Result<Vec<ShowOpt>> {
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
         .collect::<Result<_, _>>()?;
     let mut sc = conn.prepare(
-        "SELECT s.id, s.title, s.body FROM show_scripts ss JOIN scripts s ON s.id = ss.script_id
+        "SELECT s.id, s.title, s.body, s.is_bit FROM show_scripts ss JOIN scripts s ON s.id = ss.script_id
          WHERE ss.show_id = ?1 AND s.archived_at IS NULL ORDER BY ss.position, s.id",
     )?;
     for (id, name) in rows {
@@ -216,7 +220,7 @@ fn load_shows(conn: &Connection) -> rusqlite::Result<Vec<ShowOpt>> {
                 Ok(CastScript {
                     id: r.get(0)?,
                     title: r.get(1)?,
-                    parts: fountain::parts(&body),
+                    parts: Form::of(r.get(3)?).parts(&body),
                 })
             })?
             .collect::<Result<_, _>>()?;
@@ -512,20 +516,20 @@ async fn create(
                             continue;
                         };
                         limits::max_len("Part", part, limits::PART)?;
-                        let script: Option<String> = tx
+                        let script: Option<(String, bool)> = tx
                             .query_row(
-                                "SELECT s.body FROM show_scripts ss JOIN scripts s ON s.id = ss.script_id
+                                "SELECT s.body, s.is_bit FROM show_scripts ss JOIN scripts s ON s.id = ss.script_id
                                  WHERE ss.show_id = ?1 AND ss.script_id = ?2 AND s.archived_at IS NULL",
                                 (sid, p.script_id),
-                                |r| r.get(0),
+                                |r| Ok((r.get(0)?, r.get(1)?)),
                             )
                             .optional()?;
-                        let Some(script) = script else {
+                        let Some((script, is_bit)) = script else {
                             return Err(ApiError::invalid(
                                 "A part was set for a script that is not in the show.",
                             ));
                         };
-                        if !fountain::parts(&script).iter().any(|x| x == part) {
+                        if !Form::of(is_bit).parts(&script).iter().any(|x| x == part) {
                             return Err(ApiError::invalid(format!(
                                 "{part} is not a part in that script."
                             )));
@@ -689,6 +693,8 @@ struct ScriptTpl {
     id: i64,
     title: String,
     body_html: String,
+    /// The text is drawn as a bit (regular text).
+    bit: bool,
     /// "Version N, as of MM-DD-YY" for a cowriter's frozen copy, else empty.
     version_note: String,
 }
@@ -782,38 +788,42 @@ async fn g_scripts_id(
         } else {
             None
         };
-        let (title, body, note) = match snap {
+        let (title, body, note, is_bit) = match snap {
             Some(s) => (
                 s.title,
                 s.body,
                 format!("Version {}, as of {}", s.version, s.day),
+                s.is_bit,
             ),
             None if guest.kind != GuestKind::Cowriter => {
                 // Tech and cast read the last Ready text.
                 let Some(t) = access::ready_text(conn, id)? else {
                     return Ok(None);
                 };
-                (t.title, t.body, String::new())
+                (t.title, t.body, String::new(), t.is_bit)
             }
             None => {
-                let row: Option<(String, String)> = conn
-                    .query_row("SELECT title, body FROM scripts WHERE id = ?1", [id], |r| {
-                        Ok((r.get(0)?, r.get(1)?))
-                    })
+                let row: Option<(String, String, bool)> = conn
+                    .query_row(
+                        "SELECT title, body, is_bit FROM scripts WHERE id = ?1",
+                        [id],
+                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                    )
                     .optional()?;
-                let Some((title, body)) = row else {
+                let Some((title, body, is_bit)) = row else {
                     return Ok(None);
                 };
-                (title, body, String::new())
+                (title, body, String::new(), is_bit)
             }
         };
         let (expires, _, _) = guest_code_info(conn, &guest)?;
-        Ok(Some((title, body, expires, note)))
+        Ok(Some((title, body, expires, note, is_bit)))
     })?;
-    let Some((title, body, expires, version_note)) = found else {
+    let Some((title, body, expires, version_note, is_bit)) = found else {
         return Err(PageError::not_found());
     };
-    let body_html = fountain::render_html(&fountain::parse(&body), RenderOpts { cues: false });
+    let body_html =
+        fountain::render_html(&Form::of(is_bit).parse(&body), RenderOpts { cues: false });
     Ok(render(&ScriptTpl {
         page: Page::guest(&state, title.clone()),
         kind: guest.kind.as_str(),
@@ -822,6 +832,7 @@ async fn g_scripts_id(
         id,
         title,
         body_html,
+        bit: is_bit,
         version_note,
     })?
     .into_response())

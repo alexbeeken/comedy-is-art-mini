@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block head %}<link rel="stylesheet" href="{{ page.asset("css/comments.css") }}">{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ page.asset("css/script.css") }}"><link rel="stylesheet" href="{{ page.asset("css/comments.css") }}">{% endblock %}
 {% block scripts %}<script defer src="{{ page.asset("js/comments.js") }}"></script>{% endblock %}
 {% block content %}
 <h5 class="sec" id="oc-root" data-script="{{ script_id }}" data-ui="section-heading" data-ui-kind="shared">Comments on “{{ title }}”</h5>

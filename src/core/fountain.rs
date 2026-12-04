@@ -2,6 +2,9 @@
 //!
 //! A page break (`===`) is kept as an `Action` element whose text is exactly `===`;
 //! `paginate` honours it and `render_html` skips it. Title-page lines are dropped.
+//!
+//! A card's text is read in one of two forms (`Form`): a formatted script (Fountain) or a
+//! bit (one person talking, plain text). Every caller goes through `Form::of(is_bit)`.
 
 /// The kind of a script block, matching the editor's block types.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -116,6 +119,92 @@ fn is_title_line(line: &str) -> bool {
         Some((k, _)) => TITLE_KEYS.contains(&k.trim().to_ascii_lowercase().as_str()),
         None => false,
     }
+}
+
+/// The one part of a bit: every line of a bit is the performer's own.
+pub const ME: &str = "ME";
+
+/// How a card's text is read. `body` is stored verbatim in both forms; switching the form
+/// only changes how it is read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Form {
+    /// A formatted script (Fountain).
+    Script,
+    /// A bit: one person talking, written as ordinary text.
+    Bit,
+}
+
+impl Form {
+    /// The form for a row's `is_bit` column.
+    pub fn of(is_bit: bool) -> Self {
+        if is_bit {
+            Form::Bit
+        } else {
+            Form::Script
+        }
+    }
+
+    pub fn is_bit(self) -> bool {
+        self == Form::Bit
+    }
+
+    /// The text as blocks.
+    pub fn parse(self, src: &str) -> Vec<Element> {
+        match self {
+            Form::Script => parse(src),
+            Form::Bit => parse_bit(src),
+        }
+    }
+
+    /// Distinct part labels: a script's characters, or `["ME"]` for a bit with any line.
+    pub fn parts(self, src: &str) -> Vec<String> {
+        match self {
+            Form::Script => parts(src),
+            Form::Bit if self.dialogue(src).is_empty() => Vec::new(),
+            Form::Bit => vec![ME.to_string()],
+        }
+    }
+
+    /// Spoken lines in order: a script's dialogue, or every paragraph of a bit as `ME`.
+    pub fn dialogue(self, src: &str) -> Vec<Line> {
+        match self {
+            Form::Script => dialogue(src),
+            Form::Bit => parse_bit(src)
+                .into_iter()
+                .filter(|e| e.kind != ElementKind::Cue && !is_break(e))
+                .map(|e| Line {
+                    part: ME.to_string(),
+                    text: e.text,
+                })
+                .collect(),
+        }
+    }
+
+    /// Pages the text fills.
+    pub fn page_count(self, src: &str) -> usize {
+        page_count(&self.parse(src))
+    }
+}
+
+/// Reads a bit: every non-blank line is one `Action` paragraph, kept as typed (only the
+/// line's ends trimmed). A line that is exactly `[[CUE: text]]` is still a numbered `Cue`
+/// and one that is exactly `===` a page break; nothing else is detected.
+pub fn parse_bit(src: &str) -> Vec<Element> {
+    let mut out = Vec::new();
+    let mut cues = 0u32;
+    for raw in src.lines() {
+        let line = raw.trim();
+        if line.is_empty() {
+            continue;
+        }
+        if let Some(t) = cue_text(line) {
+            cues += 1;
+            push(&mut out, ElementKind::Cue, t, Some(cues));
+        } else {
+            push(&mut out, ElementKind::Action, line.to_string(), None);
+        }
+    }
+    out
 }
 
 /// Parses Fountain text into blocks.

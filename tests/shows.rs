@@ -318,3 +318,88 @@ async fn cowriter_cast_anon_and_expired_are_refused() {
     assert!(expired.get(&tech).await.is_denied());
     assert!(expired.get(&versions).await.is_denied());
 }
+
+// ------------------------------------------------------------------ bits (issue #103)
+
+const BIT: &str = "MAUD\nSo I bought a plant.\n\n[[CUE: Lights down]]\nIt died.\n";
+
+fn make_bit(app: &TestApp, title: &str, stage: &str) -> i64 {
+    let id = app.add_script(title, stage, BIT);
+    app.db().with(|c| {
+        c.execute("UPDATE scripts SET is_bit = 1 WHERE id = ?1", [id])
+            .unwrap()
+    });
+    id
+}
+
+#[tokio::test]
+async fn a_bit_in_the_tech_view_is_regular_text_with_its_cues() {
+    let app = TestApp::new();
+    let a = app.add_script("Alpha", "final", BODY);
+    let b = make_bit(&app, "Plants", "final");
+    let show = app.add_show("Winter", &[a, b]);
+    let shows = app.owner().get("/sketch/shows").await.body;
+    assert!(shows.contains("Running time, about 2 minutes"), "{shows}");
+    for c in [app.owner(), app.guest(GuestKind::Tech, Some(show), &[])] {
+        let path = if c.guest.is_some() {
+            format!("/g/shows/{show}/tech")
+        } else {
+            format!("/sketch/shows/{show}/tech")
+        };
+        let r = c.get(&path).await;
+        assert_eq!(r.status, 200);
+        let html = r.body;
+        assert!(
+            html.contains("<div class=\"page bit\" data-sketch=\"2\""),
+            "{html}"
+        );
+        assert!(html.contains("data-variant=\"tech\" data-state=\"bit\""));
+        assert!(html.contains("<div class=\"page\" data-sketch=\"1\""));
+        assert!(html.contains("Cue 1: Lights down"));
+        assert!(html.contains(
+            "<p class=\"action\" data-ui=\"script-line\" data-ui-kind=\"shared\" data-variant=\"action\">MAUD</p>"
+        ));
+        assert!(html.contains("css/script.css"));
+    }
+}
+
+#[tokio::test]
+async fn a_tech_guest_keeps_the_last_ready_form() {
+    let app = TestApp::new();
+    let b = make_bit(&app, "Plants", "final");
+    let show = app.add_show("Winter", &[b]);
+    let g = app.guest(GuestKind::Tech, Some(show), &[]);
+    let r = app
+        .owner()
+        .api(
+            Method::POST,
+            &format!("/api/scripts/{b}/move"),
+            Some(json!({ "col": "drafts" })),
+        )
+        .await;
+    assert_eq!(r.status, 200);
+    let v: i64 = app.db().with(|c| {
+        c.query_row("SELECT version FROM scripts WHERE id = ?1", [b], |r| {
+            r.get(0)
+        })
+        .unwrap()
+    });
+    let r = app
+        .owner()
+        .api(
+            Method::POST,
+            &format!("/api/scripts/{b}/bit"),
+            Some(json!({ "on": false, "base_version": v })),
+        )
+        .await;
+    assert_eq!(r.status, 200);
+    let html = g.get(&format!("/g/shows/{show}/tech")).await.body;
+    assert!(html.contains("data-state=\"bit\""), "{html}");
+    let html = app
+        .owner()
+        .get(&format!("/sketch/shows/{show}/tech"))
+        .await
+        .body;
+    assert!(!html.contains("data-state=\"bit\""));
+    assert!(html.contains("class=\"who\""));
+}

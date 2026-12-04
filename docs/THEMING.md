@@ -149,6 +149,7 @@ Keep it light: the app runs on a Raspberry Pi Zero. Prefer SVG and a single WOFF
 ### Things that bite
 
 - Two-class structure rules win over one attribute selector. Scope your rules (`[data-theme="<name>"] [data-ui="..."]`) or match the structure's specificity. Cards on the sketch board get their blue from `.sk .sticky`; `[data-ui="sticky"][data-variant~="pitch"]` alone does not beat it.
+- A bit (a sketch card written as plain text) is drawn on the same `script-page` with `data-state~="bit"`; `static/css/script.css` gives it `--font-body`. A rule of yours that sets a font on `script-page` or `script-line` should leave bits out, for example `[data-ui="script-page"]:not([data-state~="bit"])`.
 - The print page and the stage view use some shared tags too (`site`, `script-page`, `script-line`, `script-cue-label`, `link`). Exclude them, for example `[data-ui="script-page"]:not([data-variant~="print"])`, or your look leaks onto the printed script.
 - `rotate`, `transform`, `filter` or `contain` on the nav, `nav-list` or `timer-slot` make that element the containing block of the timer panel (`position: fixed`), which then opens inside it. Decorate them without those properties.
 - `--sticky-rotate` also applies to the sticky being dragged (`[data-state~="dragging"]`); set it back to `0deg` there if you rotate stickies.
@@ -272,14 +273,14 @@ The owner nav, top to bottom: `nav-list` holds Home and the shared pages (`nav-l
 | `record-title` | shared | Main text of a record row. | guest home, guest codes |  |  |
 | `save-status` | shared | Autosave status: a round badge and the words "Saved" / "Saving…" / "Not saved, retrying". | script editor, sticky modal, note modal, shows |  | saved, saving, error |
 | `script-cue-label` | shared | The "Cue n" label of a cue line. | script pages, script editor |  |  |
-| `script-desk` | shared | Grey desk behind script pages. | cowriter comments, owner comments, script editor, guest script, tech view | editor, tech |  |
+| `script-desk` | shared | Grey desk behind script pages. | cowriter comments, owner comments, script editor, guest script, tech view | editor, tech, bit (the editor's desk for a bit) |  |
 | `script-line` | shared | One line of a script. | script pages, script editor | scene, action, character, dialogue, parenthetical, transition, cue | dragging (cue) |
 | `script-mark` | shared | Highlighted commented text in a script. | comments |  |  |
-| `script-page` | shared | A script page in Courier. | cowriter comments, owner comments, script editor, print, guest script, tech view | editor, read, comment, snapshot, tech, print |  |
+| `script-page` | shared | A script page in Courier; a bit's page in the body font (`class="page bit"`). | cowriter comments, owner comments, script editor, print, guest script, tech view | editor, read, comment, snapshot, tech, print | bit (a bit: regular text, no screenplay layout) |
 | `section` | shared | A titled section of a page. | Google settings, settings |  |  |
 | `section-heading` | shared | Ruled section heading (`.sec`). | sets, routine, cowriter comments, owner comments, Google settings, guest codes, home, questions, manage questions, settings, ideas |  |  |
-| `segmented` | shared | Segmented switch (one choice of a few). | guest codes, memorizer, random words, settings, ideas, sticky modal, stand-up board, sketch board |  |  |
-| `segmented-option` | shared | One option of a segmented switch. | guest codes, memorizer, random words, settings, ideas, sticky modal, stand-up board, sketch board |  | `aria-pressed="true"` is the chosen one (`aria-current` on the All / Starred links) |
+| `segmented` | shared | Segmented switch (one choice of a few). | guest codes, memorizer, random words, settings, ideas, sticky modal, stand-up board, sketch board, script editor (Script / Bit) |  |  |
+| `segmented-option` | shared | One option of a segmented switch. | guest codes, memorizer, random words, settings, ideas, sticky modal, stand-up board, sketch board, script editor |  | `aria-pressed="true"` is the chosen one (`aria-current` on the All / Starred links) |
 | `session-focus` | shared | Focus of a session. | owner layout (timer.js), calendar |  |  |
 | `session-length` | shared | Length of a session. | owner layout (timer.js), calendar |  |  |
 | `session-list` | shared | List of timer sessions. | owner layout (timer.js), calendar |  |  |
@@ -295,12 +296,13 @@ The owner nav, top to bottom: `nav-list` holds Home and the shared pages (`nav-l
 | `strong` | shared | Emphasised words in prose. | long code, Google settings |  |  |
 | `tag` | shared | Small label chip. | memorizer, questions, manage questions, shows | observation, idea, log, builtin, yours, new, not-ready (a show script moved back out of Ready) |  |
 
-### Unique elements (154)
+### Unique elements (155)
 
 | Tag | Kind | What it is | Where | Variants | States |
 |---|---|---|---|---|---|
 | `add-cue` | unique | "+ Add cue here" button in the editor margin. | script editor |  |  |
 | `auth-panel` | unique | Sign-in, setup and long-code content. | long code, setup, sign-in |  |  |
+| `bit-text` | unique | The text box of a bit (plain text, one person) in the editor, in place of the script page. | script editor |  |  |
 | `calendar` | unique | Month grid. | calendar |  |  |
 | `calendar-cell` | unique | A day in the month grid. | calendar |  | outside, today, goal, selected |
 | `calendar-day-date` | unique | Day number. | calendar |  |  |
@@ -379,8 +381,8 @@ The owner nav, top to bottom: `nav-list` holds Home and the shared pages (`nav-l
 | `run-sheet-row` | unique | One script in the running order. | shows | total | dragging, over |
 | `run-sheet-stage` | unique | Draft stage. | shows |  |  |
 | `run-sheet-title` | unique | Script title. | shows |  |  |
-| `script-editor` | unique | The editor modal content. | script editor |  | fullscreen |
-| `script-reading` | unique | Portfolio reading view of a script. | portfolio reader |  |  |
+| `script-editor` | unique | The editor modal content. | script editor |  | fullscreen, bit (editing a bit) |
+| `script-reading` | unique | Portfolio reading view of a script. | portfolio reader |  | bit (a bit: regular text) |
 | `script-title-input` | unique | Title box in the editor. | script editor |  |  |
 | `set` | unique | A set (or the backlog). | sets | backlog |  |
 | `set-head` | unique | Set name and controls. | sets |  |  |

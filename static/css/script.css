@@ -36,3 +36,9 @@
 @media (max-width: 700px), (pointer: coarse) {
   .page .cue b { font-size: 0.75rem; }
 }
+
+/* A bit (one person, plain text; fountain::Form::Bit): regular text, not a screenplay.
+   The body font and line height, paragraphs spaced like prose, no screenplay indents. */
+.page.bit { font-family: var(--font-body); line-height: 1.55; gap: 0.8em; }
+.page.bit p { margin: 0; text-transform: none; }
+.page.bit .action { margin-left: 0; width: auto; }
