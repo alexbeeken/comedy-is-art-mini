@@ -53,6 +53,12 @@ async fn get_api_timer(_: Owner, State(s): State<AppState>) -> ApiResult<Json<Va
     run(&s, |c, now| snapshot(c, now, &Local))
 }
 
+/// The snapshot `GET /api/timer` returns, for the page to carry (`data-timer`): the same
+/// function, so the two cannot drift. `None` if the database call fails.
+pub fn snapshot_now(conn: &mut Connection) -> Option<Value> {
+    snapshot(conn, Utc::now(), &Local).ok()
+}
+
 async fn post_api_timer_start(
     _: Owner,
     State(s): State<AppState>,

@@ -37,6 +37,9 @@ pub struct ActiveTheme {
     /// `<name>-<8 hex digits hashed from every file of the theme>`: changes on a switch or
     /// an edit to the stylesheet or any asset.
     pub version: String,
+    /// Font files (in `assets/`) the page preloads, from `theme.json`'s `preload`.
+    /// Only plain `.woff2` names of files that exist; anything else is dropped.
+    pub preload: Vec<String>,
 }
 
 impl ActiveTheme {
@@ -48,6 +51,15 @@ impl ActiveTheme {
     /// `/theme/theme.css?v=<version>`.
     pub fn css_url(&self) -> String {
         format!("/theme/theme.css?v={}", self.version)
+    }
+
+    /// `/theme/assets/<file>?v=<version>` for each preloaded font: the URL the stylesheet
+    /// requests for the same file after [`stamp_assets`], so the preload is used, not repeated.
+    pub fn preload_urls(&self) -> Vec<String> {
+        self.preload
+            .iter()
+            .map(|f| format!("/theme/assets/{f}?v={}", self.version))
+            .collect()
     }
 }
 
@@ -75,9 +87,23 @@ fn resolve_in<E: RustEmbed>(name: &str, default: &str) -> ActiveTheme {
     } else {
         "00000000".into()
     };
+    let preload = E::get(&format!("{name}/theme.json"))
+        .and_then(|f| serde_json::from_slice::<ThemeInfo>(&f.data).ok())
+        .map(|info| {
+            info.preload
+                .into_iter()
+                .filter(|f| {
+                    safe_asset_name(f)
+                        && f.ends_with(".woff2")
+                        && E::get(&format!("{name}/assets/{f}")).is_some()
+                })
+                .collect()
+        })
+        .unwrap_or_default();
     ActiveTheme {
         name: name.to_string(),
         version: format!("{name}-{hash}"),
+        preload,
     }
 }
 
@@ -112,6 +138,9 @@ pub struct ThemeInfo {
     /// Whether the theme defines a dark palette.
     #[serde(default)]
     pub dark: bool,
+    /// Font files in `assets/` to preload on every page (optional).
+    #[serde(default)]
+    pub preload: Vec<String>,
 }
 
 /// True when `themes/<name>/theme.css` is embedded. Checks file names only.
@@ -531,6 +560,18 @@ mod tests {
             status(&asset_response::<Fixtures>(&alpha, "notes.txt", None, &h)),
             StatusCode::NOT_FOUND
         );
+    }
+
+    #[test]
+    fn preload_names_are_validated() {
+        // alpha lists its font plus names that must be dropped
+        let alpha = resolve_in::<Fixtures>("alpha", "alpha");
+        assert_eq!(alpha.preload, ["face.woff2"]);
+        assert_eq!(
+            alpha.preload_urls(),
+            [format!("/theme/assets/face.woff2?v={}", alpha.version)]
+        );
+        assert!(resolve_in::<Fixtures>("beta", "alpha").preload.is_empty());
     }
 
     #[test]

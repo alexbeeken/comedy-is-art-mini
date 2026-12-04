@@ -1,5 +1,7 @@
 /* Writing timer widget (SPEC section 7, timer). Lives in #timer-slot on every page.
- * Server state comes from GET /api/timer; the clock ticks locally from server timestamps. */
+ * The page carries the first state in data-timer (the same JSON GET /api/timer returns, so
+ * no request on load); later syncs (panel open, tab visible, heartbeat) use the API. The
+ * clock ticks locally from server timestamps. Without data-timer it fetches once. */
 (function () {
   'use strict';
   var slot = document.getElementById('timer-slot');
@@ -258,10 +260,18 @@
     if (sound.checked) { beep(); }
   });
 
-  label.textContent = 'Today';
-  paint();
-  sync().then(function () {
+  function dated() {
     var d = new Date();
     label.textContent = 'Today · ' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + '-' + String(d.getFullYear()).slice(2);
-  });
+  }
+  var first = null;
+  try { first = slot.dataset.timer ? JSON.parse(slot.dataset.timer) : null; } catch (e) { first = null; }
+  label.textContent = 'Today';
+  if (first && first.now && first.sessions_today) {
+    apply(first);
+    dated();
+  } else {
+    paint();
+    sync().then(dated);
+  }
 })();

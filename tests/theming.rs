@@ -357,6 +357,13 @@ fn theme_packages_are_complete() {
             );
         }
         assert!(json["dark"].is_boolean(), "{name}: dark");
+        for f in json["preload"].as_array().into_iter().flatten() {
+            let f = f.as_str().expect("preload entries are file names");
+            assert!(
+                f.ends_with(".woff2") && dir.join("assets").join(f).is_file(),
+                "{name}: preload {f} is a font in assets/"
+            );
+        }
         assert!(dir.join("theme.css").is_file(), "{name}: theme.css");
         if let Ok(assets) = fs::read_dir(dir.join("assets")) {
             for a in assets {
@@ -633,5 +640,122 @@ async fn print_and_stage_pin_their_look_after_the_theme() {
         let p = body.find(pin).expect("loads its pinned tokens");
         assert!(p > t, "pinned tokens come after the theme");
         assert!(body.contains("data-theme=\"notebook\""));
+    }
+}
+
+// ------------------------------------------------------------------ font preload
+
+/// The `<link rel="preload">` hrefs of a page, in order.
+fn preload_hrefs(body: &str) -> Vec<String> {
+    body.split("<link ")
+        .skip(1)
+        .map(|t| &t[..t.find('>').unwrap()])
+        .filter(|t| t.contains("rel=\"preload\""))
+        .map(|t| {
+            assert!(
+                t.contains("as=\"font\"") && t.contains("type=\"font/woff2\""),
+                "{t}"
+            );
+            assert!(t.contains(" crossorigin "), "crossorigin is required: {t}");
+            let i = t.find("href=\"").unwrap() + 6;
+            t[i..i + t[i..].find('"').unwrap()].to_string()
+        })
+        .collect()
+}
+
+/// The `url(assets/<file>?v=...)` references of a served stylesheet, resolved against
+/// `/theme/` the way the browser does, restricted to woff2 files.
+fn css_font_urls(css: &str) -> Vec<String> {
+    css.split("url(")
+        .skip(1)
+        .map(|r| &r[..r.find(')').unwrap()])
+        .filter(|u| u.contains(".woff2"))
+        .map(|u| format!("/theme/{u}"))
+        .collect()
+}
+
+#[tokio::test]
+async fn notebook_pages_preload_the_fonts_the_stylesheet_requests() {
+    let app = TestApp::new();
+    let css = app.anon().get("/theme/theme.css").await.body;
+    let mut want = css_font_urls(&css);
+    want.sort();
+    assert_eq!(want.len(), 2);
+    let v = ActiveTheme::resolve("notebook").version;
+    assert!(
+        want.iter().all(|u| u.ends_with(&format!("?v={v}"))),
+        "{want:?}"
+    );
+
+    let owner = app.owner();
+    let guest = app.guest(GuestKind::Cowriter, None, &[]);
+    for (who, path, body) in [
+        ("owner", "/", owner.get("/").await.body),
+        ("owner", "/settings", owner.get("/settings").await.body),
+        ("guest", "/g", guest.get("/g").await.body),
+        ("anon", "/signin", app.anon().get("/signin").await.body),
+    ] {
+        let mut got = preload_hrefs(&body);
+        // before the stylesheets, so the fetch starts early
+        let first_link = body.find("<link rel=\"preload\"").unwrap();
+        assert!(
+            first_link < body.find("css/base.css").unwrap(),
+            "{who} {path}"
+        );
+        got.sort();
+        assert_eq!(
+            got, want,
+            "{who} {path}: byte-identical to the stylesheet's URLs"
+        );
+    }
+    // and each of them is served, as an immutable font
+    for u in &want {
+        let r = app.anon().get(u).await;
+        assert_eq!(r.status, StatusCode::OK, "{u}");
+        assert_eq!(r.header("content-type"), Some("font/woff2"));
+        assert!(r.header("cache-control").unwrap().contains("immutable"));
+    }
+}
+
+#[tokio::test]
+async fn a_theme_without_preload_emits_no_preload_links() {
+    let app = TestApp::new();
+    for t in ["minimal", "bw"] {
+        if !theme::exists(t) {
+            continue;
+        }
+        app.state.theme.set(ActiveTheme::resolve(t));
+        assert!(ActiveTheme::resolve(t).preload.is_empty(), "{t}");
+        let owner = app.owner();
+        let guest = app.guest(GuestKind::Cowriter, None, &[]);
+        for body in [owner.get("/").await.body, guest.get("/g").await.body] {
+            assert!(!body.contains("rel=\"preload\""), "{t}");
+        }
+    }
+    assert!(theme::exists("minimal"));
+}
+
+#[test]
+fn csp_lets_a_preloaded_font_load_from_the_theme_folder() {
+    use comedy_is_art::app::Config;
+    for url in ["http://localhost:8188", "https://example.org/writing"] {
+        let c = Config {
+            data_dir: std::env::temp_dir(),
+            bind: "127.0.0.1:0".into(),
+            public_url: url.into(),
+        };
+        let csp = c.csp(None);
+        // no font-src falls back to default-src, which is 'self' on a plain-http root
+        let dir = |name: &str| {
+            csp.split("; ")
+                .find(|d| d.starts_with(name))
+                .map(str::to_string)
+        };
+        let font = dir("font-src").or_else(|| dir("default-src")).unwrap();
+        let base = c.base_path();
+        assert!(
+            font.contains("'self'") || font.ends_with(&format!("{base}/theme/")),
+            "{url}: {font}"
+        );
     }
 }
