@@ -39,10 +39,6 @@ async fn a_small_column_and_show_all_stay_flat() {
     let col = column(&res.body, "observation");
     assert!(!col.contains("data-bundled") && !col.contains("class=\"bundle\""));
     assert!(col.contains("old 1") && col.contains("old 10"));
-    assert!(res
-        .header("set-cookie")
-        .unwrap()
-        .starts_with("cia_group=standup;"));
 
     // an eleventh card tips it over, but only under Bundles
     stickies(&app, "observation", "2020-03-05", "more", 1);
@@ -50,10 +46,14 @@ async fn a_small_column_and_show_all_stay_flat() {
     assert!(!all.body.contains("data-group=\"bundles\""));
     assert!(!all.body.contains("class=\"bundle\""));
     assert!(column(&all.body, "observation").contains("old 1"));
+    assert!(all
+        .header("set-cookie")
+        .unwrap()
+        .starts_with("cia_flat=standup;"));
     let plain = owner.get("/standup/board").await;
     assert!(
-        !plain.body.contains("class=\"bundle\""),
-        "Show all is the default"
+        plain.body.contains("class=\"bundle\""),
+        "Bundles is the default"
     );
 }
 
@@ -186,11 +186,7 @@ async fn the_sketch_board_bundles_too() {
             .unwrap();
         }
     });
-    let res = owner.get("/sketch/board?group=bundles").await;
-    assert!(res
-        .header("set-cookie")
-        .unwrap()
-        .starts_with("cia_group=sketch;"));
+    let res = owner.get("/sketch/board").await;
     let col = column(&res.body, "ideas");
     assert!(col.contains("data-bundled"));
     assert!(col.contains("idea 12") && !col.contains("idea 1<"));
