@@ -251,7 +251,7 @@ async fn a_filtered_column_pages_through_its_starred_cards_only() {
             want.push(id);
         }
     }
-    let html = get_with(&c, "/standup/board", "standup").await;
+    let html = get_with(&c, "/standup/board?group=all", "standup").await;
     let jokes = column(&html, "joke");
     assert_eq!(count_label(jokes), "35 of 70");
     assert!(jokes.contains("data-unloaded=\"5\"") && jokes.contains("data-hidden=\"35\""));

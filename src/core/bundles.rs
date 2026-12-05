@@ -1,7 +1,8 @@
 //! Bundles: a way of grouping a board column by date so old cards take little room.
 //!
-//! With the grouping set to **Bundles** (`?group=bundles`, kept per view on this device in
-//! the `cia_group` cookie like the Starred filter), a column holding more than
+//! With the grouping set to **Bundles** (the default; `?group=all` turns it off for a view,
+//! remembered on this device in the `cia_flat` cookie like the Starred filter, and
+//! `?group=bundles` turns it back on), a column holding more than
 //! [`THRESHOLD`] cards shows today's cards in full, one pile per earlier day of this
 //! month and one pile per earlier month. A pile is a button carrying only a label and a
 //! count; its cards are fetched when it is opened (a month opens into day piles, a day
@@ -21,7 +22,9 @@ use serde::Deserialize;
 
 use crate::core::paging::{self, Cursor};
 
-pub const COOKIE: &str = "cia_group";
+/// Lists the views set to Show all. Bundles is the default, so no cookie means every
+/// board is bundled. (The older `cia_group` cookie listed the bundled views; it is ignored.)
+pub const COOKIE: &str = "cia_flat";
 
 /// The views that have the grouping choice.
 pub const VIEWS: [&str; 2] = ["standup", "sketch"];
@@ -51,11 +54,12 @@ pub struct Grouping {
 impl Grouping {
     pub fn read(jar: &CookieJar, view: &'static str, q: &GroupQuery) -> Grouping {
         let stored = jar.get(COOKIE).map(|c| c.value()).unwrap_or("");
-        let mut views: Vec<&str> = VIEWS
+        // The cookie names the views set to Show all.
+        let mut flat: Vec<&str> = VIEWS
             .into_iter()
             .filter(|v| stored.split('.').any(|s| s == *v))
             .collect();
-        let was = views.contains(&view);
+        let was = !flat.contains(&view);
         let on = match q.group.as_deref() {
             Some("bundles") => true,
             Some("all") => false,
@@ -65,15 +69,15 @@ impl Grouping {
             return Grouping { on, set: None };
         }
         if on {
-            views.push(view);
+            flat.retain(|v| *v != view);
         } else {
-            views.retain(|v| *v != view);
+            flat.push(view);
         }
         Grouping {
             on,
             set: Some(format!(
                 "{COOKIE}={}; Path=/; Max-Age=157680000; SameSite=Lax",
-                views.join(".")
+                flat.join(".")
             )),
         }
     }
@@ -383,18 +387,21 @@ mod tests {
 
     #[test]
     fn the_choice_is_kept_per_view() {
-        let g = Grouping::read(&jar(""), "standup", &group("bundles"));
-        assert!(g.on);
-        assert!(g.set.as_deref().unwrap().starts_with("cia_group=standup;"));
-        let g = Grouping::read(&jar("standup"), "sketch", &GroupQuery::default());
-        assert!(!g.on && g.set.is_none());
-        let g = Grouping::read(&jar("standup"), "standup", &GroupQuery::default());
+        // no cookie: every board is bundled
+        let g = Grouping::read(&CookieJar::new(), "standup", &GroupQuery::default());
         assert!(g.on && g.set.is_none());
-        let g = Grouping::read(&jar("standup.sketch"), "standup", &group("all"));
+        let g = Grouping::read(&jar(""), "standup", &group("all"));
         assert!(!g.on);
-        assert!(g.set.as_deref().unwrap().starts_with("cia_group=sketch;"));
-        let g = Grouping::read(&jar("standup"), "standup", &group("nonsense"));
+        assert!(g.set.as_deref().unwrap().starts_with("cia_flat=standup;"));
+        let g = Grouping::read(&jar("standup"), "sketch", &GroupQuery::default());
         assert!(g.on && g.set.is_none());
+        let g = Grouping::read(&jar("standup"), "standup", &GroupQuery::default());
+        assert!(!g.on && g.set.is_none());
+        let g = Grouping::read(&jar("standup.sketch"), "standup", &group("bundles"));
+        assert!(g.on);
+        assert!(g.set.as_deref().unwrap().starts_with("cia_flat=sketch;"));
+        let g = Grouping::read(&jar("standup"), "standup", &group("nonsense"));
+        assert!(!g.on && g.set.is_none());
     }
 
     #[test]
