@@ -206,6 +206,11 @@ async fn the_board_filter_shows_only_starred_and_counts_the_rest() {
     assert!(!all.body.contains("data-only-starred"));
     assert_eq!(count_label(column(&all.body, "joke")), "3");
     assert!(remembered(&all).is_none());
+    // the filter is one star: an outline that turns the filter on, named for screen readers
+    assert!(all
+        .body
+        .contains("href=\"/standup/board?show=starred\" aria-label=\"Show starred only\""));
+    assert!(!all.body.contains(">All<") && !all.body.contains("★ Starred"));
 
     // Choosing Starred filters the page and is remembered for this view only.
     let r = c.get("/standup/board?show=starred").await;
@@ -213,6 +218,12 @@ async fn the_board_filter_shows_only_starred_and_counts_the_rest() {
     let cookie = remembered(&r).expect("the choice is remembered");
     assert!(cookie.starts_with("cia_starred=standup;"), "{cookie}");
     assert!(r.body.contains("data-only-starred"));
+    assert!(r.body.contains(
+        "href=\"/standup/board?show=all\" aria-label=\"Showing starred only. Show all\""
+    ));
+    assert!(r
+        .body
+        .contains("data-ui=\"star-filter\" data-ui-kind=\"shared\" data-state=\"on\""));
     let jokes = column(&r.body, "joke");
     assert_eq!(count_label(jokes), "2 of 3");
     assert!(jokes.contains("data-hidden=\"1\""));

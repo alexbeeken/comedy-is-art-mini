@@ -9,10 +9,7 @@
   <button class="btn primary" type="submit" data-ui="button" data-ui-kind="shared" data-variant="primary">Add</button>
 </form>
 <div class="boardbar" data-ui="layout" data-ui-kind="shared">
-<div class="seg starfilter" role="group" aria-label="Show" data-ui="segmented" data-ui-kind="shared">
-  <a href="/sketch/board?show=all"{% if !only %} aria-current="true"{% endif %} data-ui="segmented-option" data-ui-kind="shared">All</a>
-  <a href="/sketch/board?show=starred"{% if only %} aria-current="true"{% endif %} data-ui="segmented-option" data-ui-kind="shared">★ Starred</a>
-</div>
+{% if only %}<a class="star starfilter" href="/sketch/board?show=all" aria-label="Showing starred only. Show all" title="Showing starred only. Show all" data-ui="star-filter" data-ui-kind="shared" data-state="on"></a>{% else %}<a class="star starfilter" href="/sketch/board?show=starred" aria-label="Show starred only" title="Show starred only" data-ui="star-filter" data-ui-kind="shared"></a>{% endif %}
 {% include "_groupby.html" %}
 </div>
 <p class="meta" id="board-error" role="alert" hidden data-ui="form-error" data-ui-kind="shared"></p>

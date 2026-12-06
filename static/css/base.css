@@ -83,7 +83,11 @@ a { color: var(--color-accent); }
 .sticky > .badge ~ .star { top: 12px; }
 .sticky > [data-ui="sticky-text"] { padding-right: 16px; }
 .mhead > .star { align-self: center; }
-.starfilter { align-self: flex-start; margin: 4px 0 12px; }
+/* the Starred filter: one star at the top of the page, filled while the filter is on */
+.starfilter { align-self: flex-start; display: inline-block; margin: 4px 0 12px; }
+.starfilter::before { width: 24px; height: 24px; }
+.starfilter[data-state~="on"] { opacity: 1; }
+.starfilter[data-state~="on"]::before { -webkit-mask-image: url(../star-on.svg); mask-image: url(../star-on.svg); }
 .badge { position: absolute; top: -8px; right: -8px; background: var(--color-ink); color: var(--color-on-ink); font-size: 0.68rem; font-weight: 700; padding: 1px 8px; border-radius: var(--radius-pill); font-variant-numeric: tabular-nums; }
 /* narrow screens scroll the board sideways only; wide screens have no inner scroll at all, the page scrolls */
 .bscroll { overflow-x: auto; overflow-y: hidden; padding-bottom: 16px; }
@@ -106,6 +110,12 @@ a { color: var(--color-accent); }
 /* (.col > .bundle outranks the button reset, so the pile keeps the hand font) */
 .col > .bundle { position: relative; isolation: isolate; display: flex; flex-direction: column; align-items: stretch; justify-content: center; gap: 6px; min-height: 104px; margin: 2px 0; padding: 0; border: 0; background: none; color: var(--sticky-text); font-family: var(--font-hand); font-size: 0.86rem; line-height: 1.3; text-align: center; cursor: pointer; }
 .bundle::before, .bundle::after, .bundle-sheet { content: ""; position: absolute; inset: 0; z-index: -2; background-color: var(--color-sticky); background-image: var(--sticky-image); border: var(--line-width) var(--border-style) var(--color-sticky-meta); border-radius: var(--radius-md); box-shadow: var(--shadow-sticky); }
+/* a pile is the colour of the cards in it; yellow and blue together make it --sticky-mixed */
+.bundle[data-variant~="observation"]::before, .bundle[data-variant~="observation"]::after, .bundle[data-variant~="observation"] .bundle-sheet { background-color: var(--sticky-observation); }
+.bundle[data-variant~="joke"]::before, .bundle[data-variant~="joke"]::after, .bundle[data-variant~="joke"] .bundle-sheet { background-color: var(--sticky-joke); }
+.bundle[data-variant~="pitch"]::before, .bundle[data-variant~="pitch"]::after, .bundle[data-variant~="pitch"] .bundle-sheet { background-color: var(--sticky-pitch); }
+.bundle[data-variant~="script"]::before, .bundle[data-variant~="script"]::after, .bundle[data-variant~="script"] .bundle-sheet { background-color: var(--sticky-script); }
+.bundle[data-variant~="mixed"]::before, .bundle[data-variant~="mixed"]::after, .bundle[data-variant~="mixed"] .bundle-sheet { background-color: var(--sticky-mixed); }
 .bundle::before { rotate: 2.4deg; }
 .bundle-sheet { rotate: -1.6deg; }
 .bundle::after { z-index: -1; }
@@ -375,6 +385,7 @@ textarea.field { max-width: 38em; min-height: 6em; line-height: 1.6; }
   :root .moveto > button { min-height: 44px; min-width: 44px; padding: 0 10px; }
   :root .star { min-height: 44px; min-width: 44px; display: grid; place-items: start end; }
   :root .mhead > .star { place-items: center; }
+  :root .starfilter { display: inline-grid; place-items: center; }
   :root .moveto-menu button { min-height: 44px; padding: 0 12px; }
   :root .joke { gap: 4px 2px; line-height: 1.2; }
   :root .joke button { min-height: 40px; padding: 0 8px; font: inherit; line-height: 1.2; color: inherit; }

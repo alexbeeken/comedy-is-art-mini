@@ -92,7 +92,7 @@ async fn a_big_column_shows_today_and_piles_that_load_on_demand() {
             || col.contains("data-bundle=\"/standup/board/bundle?col=observation&month=2020-03\"")
     );
     assert!(col.contains("aria-label=\"March 2020, 6 notes\""));
-    assert!(col.contains("data-variant=\"month\""));
+    assert!(col.contains("data-variant=\"month observation\""));
     assert!(col.contains(">2 days<") && col.contains(">1 day<"));
     // the small column next to it is untouched
     let joke = column(&res.body, "joke");
@@ -107,7 +107,7 @@ async fn a_big_column_shows_today_and_piles_that_load_on_demand() {
     let fifth = month.body.find("data-bundle-key=\"2020-03-05\"").unwrap();
     assert!(ninth < fifth);
     assert!(month.body.contains("aria-label=\"Mon 9 Mar, 2 notes\""));
-    assert!(month.body.contains("data-variant=\"day\""));
+    assert!(month.body.contains("data-variant=\"day observation\""));
     assert!(!month.body.contains("class=\"sticky\""));
 
     // a day opens into its cards, in board order
@@ -191,6 +191,8 @@ async fn the_sketch_board_bundles_too() {
     assert!(col.contains("data-bundled"));
     assert!(col.contains("idea 12") && !col.contains("idea 1<"));
     assert!(col.contains("aria-label=\"March 2020, 9 notes\""));
+    // a pile of blue cards is blue
+    assert!(col.contains("data-variant=\"month pitch\""));
     let day = owner
         .get("/sketch/board/bundle?col=ideas&day=2020-03-05")
         .await;

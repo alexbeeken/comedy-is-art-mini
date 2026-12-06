@@ -22,10 +22,7 @@
   {% else %}
   <p class="meta" data-ui="back-link" data-ui-kind="shared"><a href="/ideas" data-ui="link" data-ui-kind="shared">Back to today</a></p>
   {% endif %}
-  <div class="seg starfilter" role="group" aria-label="Show" data-ui="segmented" data-ui-kind="shared">
-    <a href="{{ here }}show=all"{% if !only %} aria-current="true"{% endif %} data-ui="segmented-option" data-ui-kind="shared">All</a>
-    <a href="{{ here }}show=starred"{% if only %} aria-current="true"{% endif %} data-ui="segmented-option" data-ui-kind="shared">★ Starred</a>
-  </div>
+  {% if only %}<a class="star starfilter" href="{{ here }}show=all" aria-label="Showing starred only. Show all" title="Showing starred only. Show all" data-ui="star-filter" data-ui-kind="shared" data-state="on"></a>{% else %}<a class="star starfilter" href="{{ here }}show=starred" aria-label="Show starred only" title="Show starred only" data-ui="star-filter" data-ui-kind="shared"></a>{% endif %}
   <div class="wall" id="wall"{% if only %} data-only-starred{% endif %} data-ui="idea-wall" data-ui-kind="unique">
     {% for s in stickies %}
     {% include "standup/_wall_item.html" %}

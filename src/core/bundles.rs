@@ -137,6 +137,29 @@ pub struct Pile {
     /// The number of days with cards, for a month pile.
     pub days: Option<i64>,
     pub url: String,
+    /// What colour the pile is, as a `data-variant` word: the kind of card it holds
+    /// (`observation`, `joke`, `pitch`, `script`), or `mixed` (see [`tone`]).
+    pub tone: &'static str,
+}
+
+/// The colour word for a pile whose cards' kinds run from `min` to `max`. All one kind:
+/// that kind. Two kinds of the same colour (observation and joke are yellow, pitch and
+/// script are blue): the colour's plain kind. Yellow and blue together: `mixed`.
+pub fn tone(min: &str, max: &str) -> &'static str {
+    fn known(kind: &str) -> Option<&'static str> {
+        ["observation", "joke", "pitch", "script"]
+            .into_iter()
+            .find(|k| *k == kind)
+    }
+    fn blue(kind: &str) -> bool {
+        matches!(kind, "pitch" | "script")
+    }
+    match (known(min), known(max)) {
+        (Some(a), Some(b)) if a == b => a,
+        (Some(a), Some(b)) if blue(a) != blue(b) => "mixed",
+        (Some(a), Some(_)) if blue(a) => "pitch",
+        _ => "observation",
+    }
 }
 
 /// The piles a fetched month opens into (HTML fragment).
@@ -201,6 +224,9 @@ fn month_label(first: NaiveDate, today: NaiveDate) -> String {
 pub struct Source<'a> {
     pub table: &'static str,
     pub day_expr: &'static str,
+    /// SQL for a card's kind, which gives its colour: `observation`, `joke`, `pitch` or
+    /// `script` (see [`tone`]).
+    pub kind_expr: &'static str,
     /// `/standup/board/bundle`.
     pub path: &'a str,
     pub col: &'a str,
@@ -250,8 +276,9 @@ impl Source<'_> {
         before: NaiveDate,
     ) -> rusqlite::Result<Vec<Pile>> {
         let day = self.day_expr;
+        let kind = self.kind_expr;
         let mut st = conn.prepare_cached(&format!(
-            "SELECT {day} AS d, count(*) FROM {} WHERE col = ?1 AND archived_at IS NULL{}
+            "SELECT {day} AS d, count(*), min({kind}), max({kind}) FROM {} WHERE col = ?1 AND archived_at IS NULL{}
                AND {day} >= ?2 AND {day} < ?3
              GROUP BY d ORDER BY d DESC",
             self.table,
@@ -259,12 +286,16 @@ impl Source<'_> {
         ))?;
         let rows = st
             .query_map(rusqlite::params![self.col, ymd(from), ymd(before)], |r| {
-                Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, i64>(1)?,
+                    tone(&r.get::<_, String>(2)?, &r.get::<_, String>(3)?),
+                ))
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(rows
             .into_iter()
-            .filter_map(|(key, count)| {
+            .filter_map(|(key, count, tone)| {
                 let date = NaiveDate::parse_from_str(&key, "%Y-%m-%d").ok()?;
                 Some(Pile {
                     label: day_label(date),
@@ -272,6 +303,7 @@ impl Source<'_> {
                     key,
                     count,
                     days: None,
+                    tone,
                 })
             })
             .collect())
@@ -283,8 +315,10 @@ impl Source<'_> {
         let first = month_start(self.today);
         let mut piles = self.day_piles(conn, first, self.today)?;
         let day = self.day_expr;
+        let kind = self.kind_expr;
         let mut st = conn.prepare_cached(&format!(
-            "SELECT substr({day}, 1, 7) AS m, count(*), count(DISTINCT {day})
+            "SELECT substr({day}, 1, 7) AS m, count(*), count(DISTINCT {day}),
+                    min({kind}), max({kind})
                FROM {} WHERE col = ?1 AND archived_at IS NULL{} AND {day} < ?2
              GROUP BY m ORDER BY m DESC LIMIT {MONTHS_MAX}",
             self.table,
@@ -296,10 +330,11 @@ impl Source<'_> {
                     r.get::<_, String>(0)?,
                     r.get::<_, i64>(1)?,
                     r.get::<_, i64>(2)?,
+                    tone(&r.get::<_, String>(3)?, &r.get::<_, String>(4)?),
                 ))
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
-        for (key, count, days) in months {
+        for (key, count, days, tone) in months {
             let Ok(date) = NaiveDate::parse_from_str(&format!("{key}-01"), "%Y-%m-%d") else {
                 continue;
             };
@@ -309,6 +344,7 @@ impl Source<'_> {
                 key,
                 count,
                 days: Some(days),
+                tone,
             });
         }
         Ok(piles)
@@ -383,6 +419,19 @@ mod tests {
         GroupQuery {
             group: Some(s.to_string()),
         }
+    }
+
+    #[test]
+    fn a_pile_takes_the_colour_of_its_cards() {
+        assert_eq!(tone("joke", "joke"), "joke");
+        assert_eq!(tone("script", "script"), "script");
+        // two yellows, or two blues, stay that colour
+        assert_eq!(tone("joke", "observation"), "observation");
+        assert_eq!(tone("pitch", "script"), "pitch");
+        // yellow and blue together
+        assert_eq!(tone("joke", "pitch"), "mixed");
+        assert_eq!(tone("observation", "script"), "mixed");
+        assert_eq!(tone("?", "?"), "observation");
     }
 
     #[test]

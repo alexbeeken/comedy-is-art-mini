@@ -172,6 +172,7 @@ fn bundle_source(key: &'static str, only: bool) -> bundles::Source<'static> {
     bundles::Source {
         table: "scripts",
         day_expr: DAY_EXPR,
+        kind_expr: "CASE WHEN is_note = 1 THEN 'pitch' ELSE 'script' END",
         path: "/sketch/board/bundle",
         col: key,
         starred: only,

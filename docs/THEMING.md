@@ -74,6 +74,7 @@ Every token below is defined by Minimal in its light block, so a theme that sets
 | `--sticky-joke` | Fill of joke stickies | `var(--color-sticky)` |
 | `--sticky-pitch` | Fill of pitch stickies | `var(--color-sticky-alt)` |
 | `--sticky-script` | Fill of script cards | `var(--color-sticky-alt)` |
+| `--sticky-mixed` | Fill of a bundle that holds both yellow and blue cards | `#E6DAF7` |
 | `--sticky-text` | Text colour on stickies | `var(--color-ink)` |
 | `--sticky-rotate` | `rotate` of every sticky (`none` or an angle) | `none` |
 | `--sticky-image` | Background image on stickies (paper, tape) | `none` |
@@ -207,7 +208,7 @@ The owner nav, top to bottom: `nav-list` holds Home and the shared pages (`nav-l
 | `board-column` | shared | A board column. | stand-up board, sketch board | the column key: observation, joke, tightened, done, ideas, legs, drafts, ready | over (drag target) |
 | `board-column-count` | shared | Count in a column heading. | stand-up board, sketch board |  |  |
 | `board-column-heading` | shared | Ruled heading of a column. | stand-up board, sketch board |  |  |
-| `bundle` | shared | A pile of a column's older cards (Bundles grouping): a button that loads what it holds when opened. | stand-up board, sketch board | day, month | open, loading; `[aria-expanded="true"]` when open |
+| `bundle` | shared | A pile of a column's older cards (Bundles grouping): a button that loads what it holds when opened. | stand-up board, sketch board | day, month; plus the colour of what it holds: observation, joke, pitch, script, mixed | open, loading; `[aria-expanded="true"]` when open |
 | `bundle-count` | shared | Round badge with the number of cards in a pile. | stand-up board, sketch board |  |  |
 | `bundle-label` | shared | The band across a pile with its day or month. | stand-up board, sketch board |  |  |
 | `bundle-meta` | shared | Small line under a month pile's band ("5 days"). | stand-up board, sketch board |  |  |
@@ -288,6 +289,7 @@ The owner nav, top to bottom: `nav-list` holds Home and the shared pages (`nav-l
 | `session-row` | shared | One timer session. | owner layout (timer.js), calendar |  | running |
 | `session-time` | shared | Start and end time of a session. | owner layout (timer.js), calendar |  |  |
 | `show-more` | shared | The Show more button under a paged list (`CIA.more`). | stand-up board, sketch board, ideas, questions, manage questions, archive, tape, guest codes, owner comments, sets, shows, portfolio, calendar |  | loading |
+| `star-filter` | shared | The Starred filter at the top of a wall or board: one star link, an outline for everything and filled while only starred cards show. Its name is in `aria-label` and `title`, not in page text. | ideas, stand-up board, sketch board |  | on |
 | `star` | shared | Favourite star on a sticky and in its modal: an outline until set, then filled. | ideas, stand-up board, sketch board, sticky modal, note modal |  | `aria-pressed="true"` is a starred note |
 | `sticky` | shared | A sticky note (idea, joke, pitch, script card). | sketch board, ideas, stand-up board | observation, joke, pitch (a sketch idea), script | dragging; pending (just added, not confirmed by the server yet); sketch board cards also their column: ideas, legs, drafts, ready |
 | `sticky-actions` | shared | Row of actions on a sticky. | sketch board |  |  |
