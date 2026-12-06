@@ -556,6 +556,4 @@ async fn saving_from_words_makes_a_sticky_and_no_answer() {
         .body
         .contains("a pear walks into a bar"));
     assert_eq!(count(&app, "SELECT count(*) FROM answers"), 0);
-    let home = app.owner().get("/").await.body;
-    assert!(home.contains("0 of 3 answered"));
 }

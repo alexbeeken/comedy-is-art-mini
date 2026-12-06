@@ -98,10 +98,7 @@ async fn owner_pages_render_without_inline_code() {
             res.body.contains(&format!("data-improv=\"{kind}\"")),
             "{path}"
         );
-        assert!(
-            res.body.contains("id=\"timer-slot\""),
-            "{path} lacks the nav"
-        );
+        assert!(res.body.contains("id=\"nav-list\""), "{path} lacks the nav");
         assert!(
             res.body.contains("/static/js/improv.js"),
             "{path} lacks its script"

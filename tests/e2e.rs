@@ -4,11 +4,10 @@
 //! fresh DB → setup → sign in → add ideas → move to Joke → save a cut → answer a question
 //! as observation and as idea → pitch to Ready → start draft → save a script with a cue →
 //! finalize → add to a show → create each guest code → each guest sees exactly what it
-//! should → cowriter submits comments → owner sees the session → timer start/stop →
+//! should → cowriter submits comments → owner sees the session →
 //! calendar and Home show the day's numbers.
 
 use axum::http::{Method, StatusCode};
-use chrono::{Local, Timelike};
 use comedy_is_art::core::testing::{Client, TestApp, TestResponse};
 use comedy_is_art::core::time;
 use comedy_is_art::features::auth::{format_setup_code, SETUP_CODE_TTL};
@@ -104,7 +103,10 @@ async fn whole_app_end_to_end() {
     let (owner, to) = sign_in(&app, &long_code).await;
     assert_eq!(to, "/");
     let home = page(&owner, "/").await;
-    assert!(home.contains("0 of 3 answered"), "fresh home");
+    assert!(
+        home.contains("<b data-ui=\"streak-count\" data-ui-kind=\"unique\">0</b> days in a row"),
+        "fresh home"
+    );
 
     // ------------------------------------------------------------ stand-up
     let mut stickies = Vec::new();
@@ -394,7 +396,6 @@ async fn whole_app_end_to_end() {
         for path in ["/", "/sketch/scripts", "/settings", "/sketch/guests"] {
             assert!(guest.get(path).await.redirects_to("/g"), "{path}");
         }
-        assert!(guest.get("/api/timer").await.is_denied());
     }
 
     // ------------------------------------------------------------ comments
@@ -460,50 +461,18 @@ async fn whole_app_end_to_end() {
         .await;
     assert_eq!(r.status, StatusCode::UNAUTHORIZED);
 
-    // ------------------------------------------------------------ timer
-    let started = ok_json(
-        &owner,
-        Method::POST,
-        "/api/timer/start",
-        Some(json!({ "focus": "sketch" })),
-    )
-    .await;
-    assert_eq!(started["running"]["focus"], "sketch");
-    // Pretend the session began a while ago (never before local midnight).
-    let since_midnight = i64::from(Local::now().num_seconds_from_midnight());
-    let back = (since_midnight - 5).clamp(0, 25 * 60);
-    app.db().with(|c| {
-        c.execute(
-            "UPDATE timer_sessions SET started_at = ?1 WHERE ended_at IS NULL",
-            [time::fmt_utc(
-                chrono::Utc::now() - chrono::Duration::seconds(back),
-            )],
-        )
-        .unwrap();
-    });
-    ok_json(&owner, Method::POST, "/api/timer/heartbeat", None).await;
-    let stopped = ok_json(&owner, Method::POST, "/api/timer/stop", None).await;
-    assert!(stopped["running"].is_null());
-    let secs = stopped["today_seconds"].as_i64().unwrap();
-    assert!(secs >= back, "{secs} < {back}");
-    assert_eq!(stopped["by_focus"]["sketch"], secs);
-
     // ------------------------------------------------------------ Home and calendar
     let home = page(&owner, "/").await;
-    assert!(home.contains("2 of 3 answered"), "home answers");
     assert!(
-        home.contains(&format!("{}:{:02} so far today", secs / 60, secs % 60)),
-        "home minutes"
+        home.contains("<b data-ui=\"streak-count\" data-ui-kind=\"unique\">1</b> day in a row"),
+        "home streak"
     );
+    assert!(home.contains("aria-label=\"This week\""), "home week");
     assert!(home.contains("Stand-up: 3 observations, 1 joke, 0 tightened."));
     assert!(home.contains("Sketch: 1 idea, 1 script in draft, 1 ready."));
 
     let day = page(&owner, &format!("/calendar/day/{}", time::today())).await;
-    assert!(!day.contains("No timer sessions."));
-    assert!(
-        day.contains(&format!("Sessions · {} min", secs / 60)),
-        "{day}"
-    );
+    assert!(!day.contains("Sessions"));
     for line in [
         "4 stickies added to Ideas",
         "2 answers saved",
