@@ -3,10 +3,12 @@
 {% block scripts %}<script defer src="{{ page.asset("js/standup.js") }}"></script>{% endblock %}
 {% block content %}
 <div class="post" data-ui="layout" data-ui-kind="shared">
+  <div class="titlebar" data-ui="layout" data-ui-kind="shared">
   <h1 class="dt" data-ui="page-header" data-ui-kind="region">Board</h1>
   <div class="boardbar" data-ui="layout" data-ui-kind="shared">
   {% if only %}<a class="star starfilter" href="/standup/board?show=all" aria-label="Showing starred only. Show all" title="Showing starred only. Show all" data-ui="star-filter" data-ui-kind="shared" data-state="on"></a>{% else %}<a class="star starfilter" href="/standup/board?show=starred" aria-label="Show starred only" title="Show starred only" data-ui="star-filter" data-ui-kind="shared"></a>{% endif %}
   {% include "_groupby.html" %}
+  </div>
   </div>
   <div class="bscroll" data-ui="layout" data-ui-kind="shared"><div class="board" id="board"{% if only %} data-only-starred{% endif %}{% if bundles %} data-group="bundles"{% endif %} data-ui="board" data-ui-kind="shared" data-variant="standup">
     {% for c in columns %}

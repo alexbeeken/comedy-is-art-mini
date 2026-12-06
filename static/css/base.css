@@ -101,7 +101,17 @@ a { color: var(--color-accent); }
    month and per earlier month. A pile is a button: two tilted sheets behind a face
    (::after), a band with the day or month, and the count in a round badge where a
    sticky has its star. Opened, the pile becomes just its band above what it holds. */
+/* the title row: on wide screens the page's filter icons sit at its right end, level with
+   the title; on phones the row dissolves and they go back under it */
+.titlebar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.titlebar > .dt { min-width: 0; }
 .boardbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; }
+.titlebar > .boardbar { flex: none; flex-wrap: nowrap; }
+.titlebar .starfilter, .titlebar .groupfilter { margin: 0; align-self: center; }
+@media (max-width: 700px) {
+  .titlebar { display: contents; }
+  .titlebar .starfilter, .titlebar .groupfilter { margin: 4px 0 12px; }
+}
 /* the Bundles grouping: one stack icon next to the star, filled while the board is bundled */
 .groupfilter { align-self: flex-start; display: inline-block; margin: 4px 0 12px; }
 .groupfilter::before { width: 24px; height: 24px; -webkit-mask-image: url(../stack.svg); mask-image: url(../stack.svg); }

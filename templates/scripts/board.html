@@ -3,15 +3,17 @@
 {% block scripts %}<script defer src="{{ page.asset("js/scripts.js") }}"></script><script defer src="{{ page.asset("js/editor.js") }}"></script>{% endblock %}
 {% block content %}
 <div class="sk" data-ui="layout" data-ui-kind="shared">
+<div class="titlebar" data-ui="layout" data-ui-kind="shared">
 <h1 class="dt" data-ui="page-header" data-ui-kind="region">Board</h1>
-<form class="add" id="note-add" data-ui="form" data-ui-kind="shared">
-  <input class="field" id="note-new" name="text" data-max="{{ max }}" maxlength="{{ max }}" placeholder="New idea, then Enter…" aria-label="New idea" autocomplete="off" data-ui="field" data-ui-kind="shared">
-  <button class="btn primary" type="submit" data-ui="button" data-ui-kind="shared" data-variant="primary">Add</button>
-</form>
 <div class="boardbar" data-ui="layout" data-ui-kind="shared">
 {% if only %}<a class="star starfilter" href="/sketch/board?show=all" aria-label="Showing starred only. Show all" title="Showing starred only. Show all" data-ui="star-filter" data-ui-kind="shared" data-state="on"></a>{% else %}<a class="star starfilter" href="/sketch/board?show=starred" aria-label="Show starred only" title="Show starred only" data-ui="star-filter" data-ui-kind="shared"></a>{% endif %}
 {% include "_groupby.html" %}
 </div>
+</div>
+<form class="add" id="note-add" data-ui="form" data-ui-kind="shared">
+  <input class="field" id="note-new" name="text" data-max="{{ max }}" maxlength="{{ max }}" placeholder="New idea, then Enter…" aria-label="New idea" autocomplete="off" data-ui="field" data-ui-kind="shared">
+  <button class="btn primary" type="submit" data-ui="button" data-ui-kind="shared" data-variant="primary">Add</button>
+</form>
 <p class="meta" id="board-error" role="alert" hidden data-ui="form-error" data-ui-kind="shared"></p>
 <div class="bscroll" data-ui="layout" data-ui-kind="shared"><div class="board" id="sketch-board"{% if only %} data-only-starred{% endif %}{% if bundles %} data-group="bundles"{% endif %} data-ui="board" data-ui-kind="shared" data-variant="sketch">
   {% for col in columns %}
