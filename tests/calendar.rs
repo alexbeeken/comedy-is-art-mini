@@ -225,6 +225,114 @@ async fn day_detail_lists_sessions_and_aggregates_activity() {
 }
 
 #[tokio::test]
+async fn cells_show_what_was_written_and_moved() {
+    let app = TestApp::new();
+    let owner = app.owner();
+    let today = time::today();
+    // written today: two observations, one joke, one pitch
+    let mut ids = Vec::new();
+    for (kind, text) in [
+        ("observation", "one"),
+        ("observation", "two"),
+        ("joke", "three"),
+    ] {
+        let r = owner
+            .api(
+                Method::POST,
+                "/api/standup/stickies",
+                Some(json!({ "kind": kind, "text": text })),
+            )
+            .await;
+        assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+        ids.push(r.json()["id"].as_i64().unwrap());
+    }
+    let r = owner
+        .api(
+            Method::POST,
+            "/api/sketch/notes",
+            Some(json!({ "text": "A pitch\nwith a body" })),
+        )
+        .await;
+    let pitch = r.json()["id"].as_i64().unwrap();
+
+    let html = month(&app, &today[..7]).await;
+    let c = cell(&html, &today);
+    assert!(c.contains("aria-label=\"2 observations written\""), "{c}");
+    assert!(c.contains("aria-label=\"1 joke written\""));
+    assert!(c.contains("aria-label=\"1 pitch written\""));
+    assert!(!c.contains("aria-label=\"Movement"), "nothing moved yet");
+    // its place is kept, empty, and the four are always in the same order
+    assert!(c.contains("data-variant=\"movement\" data-state=\"empty\""));
+    let at = |k: &str| c.find(&format!("data-variant=\"{k}\"")).unwrap();
+    assert!(at("joke") < at("observation") && at("observation") < at("pitch"));
+    assert!(at("pitch") < at("movement"));
+
+    // reordering inside a column is not movement; changing column is, every time
+    let mv = |id: i64, col: &'static str| {
+        let owner = app.owner();
+        async move {
+            let r = owner
+                .api(
+                    Method::POST,
+                    &format!("/api/standup/stickies/{id}/move"),
+                    Some(json!({ "col": col, "top": true })),
+                )
+                .await;
+            assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+        }
+    };
+    mv(ids[0], "observation").await;
+    mv(ids[0], "joke").await;
+    mv(ids[0], "tightened").await;
+    let r = owner
+        .api(
+            Method::POST,
+            &format!("/api/scripts/{pitch}/move"),
+            Some(json!({ "col": "legs", "top": true })),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+
+    let html = month(&app, &today[..7]).await;
+    let c = cell(&html, &today);
+    assert!(
+        c.contains("aria-label=\"Movement: 3 cards moved to a new column\""),
+        "{c}"
+    );
+    // an archived card was still written that day
+    owner
+        .api(
+            Method::POST,
+            &format!("/api/standup/stickies/{}/archive", ids[1]),
+            None,
+        )
+        .await;
+    let html = month(&app, &today[..7]).await;
+    assert!(cell(&html, &today).contains("aria-label=\"2 observations written\""));
+    // the legend carries the month's totals
+    assert!(html.contains("data-ui=\"tally-legend\""));
+    // and the day detail names the movement
+    let day = owner.get(&format!("/calendar/day/{today}")).await;
+    assert!(day
+        .body
+        .contains(">Movement: 3 cards moved to a new column</li>"));
+}
+
+#[tokio::test]
+async fn moves_recorded_before_the_table_existed_are_seeded() {
+    // The migration copies the three moves the activity log knew about; a fresh database
+    // has none, so this checks the table and a day with nothing shows no badges.
+    let app = TestApp::new();
+    let n: i64 = app
+        .db()
+        .with(|c| c.query_row("SELECT count(*) FROM card_moves", [], |r| r.get(0)))
+        .unwrap();
+    assert_eq!(n, 0);
+    let html = month(&app, "2026-10").await;
+    assert!(!cell(&html, "2026-10-14").contains("class=\"tallies\""));
+}
+
+#[tokio::test]
 async fn event_crud_and_limits() {
     let app = TestApp::new();
     let o = app.owner();

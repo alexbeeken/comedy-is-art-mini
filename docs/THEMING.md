@@ -75,6 +75,7 @@ Every token below is defined by Minimal in its light block, so a theme that sets
 | `--sticky-pitch` | Fill of pitch stickies | `var(--color-sticky-alt)` |
 | `--sticky-script` | Fill of script cards | `var(--color-sticky-alt)` |
 | `--sticky-mixed` | Fill of a bundle that holds both yellow and blue cards | `#E6DAF7` |
+| `--tally-joke` | Fill of the calendar's joke circle, apart from the observation yellow | `#F8C4BA` |
 | `--sticky-text` | Text colour on stickies | `var(--color-ink)` |
 | `--sticky-rotate` | `rotate` of every sticky (`none` or an angle) | `none` |
 | `--sticky-image` | Background image on stickies (paper, tape) | `none` |
@@ -334,6 +335,9 @@ The owner nav, top to bottom: `nav-list` holds Home and the shared pages (`nav-l
 | `day-detail-item` | unique | One thing touched that day. | calendar |  |  |
 | `day-detail-list` | unique | List of things touched. | calendar |  |  |
 | `day-detail-title` | unique | Date of the selected day. | calendar |  |  |
+| `day-tallies` | unique | The row of badges in a day's cell. | calendar |  |  |
+| `day-tally` | unique | One circle with a number: how many observations, jokes or pitches were written that day, or how many cards moved to a new column (movement). Colour says which: `--sticky-observation`, `--tally-joke`, `--sticky-pitch`, and `--sticky-mixed` for movement. No words; the name is in `title` and `aria-label`. `data-short` holds a letter (O, J, P, M) for a theme without colours to show. Each kind keeps its place in the cell; one with nothing that day is rendered `empty` (unseen, no number). | calendar | observation, joke, pitch, movement | empty |
+| `day-tally-count` | unique | The number in a badge. | calendar |  |  |
 | `deck-card` | unique | The drawn game or warm-up card. | games, warm-ups |  | error |
 | `deck-card-text` | unique | How to play. | games, warm-ups |  |  |
 | `deck-card-title` | unique | Name of the game. | games, warm-ups |  |  |
@@ -413,6 +417,8 @@ The owner nav, top to bottom: `nav-list` holds Home and the shared pages (`nav-l
 | `suggestion` | unique | One suggestion category row. | suggestions | locations, relationships, occupations, objects, emotions, first_lines |  |
 | `suggestion-list` | unique | Suggestion rows. | suggestions |  |  |
 | `suggestion-value` | unique | The drawn suggestion. | suggestions |  | empty |
+| `tally-legend` | unique | The month's totals of the four badges under the focus legend; also their key. | calendar |  |  |
+| `tally-legend-item` | unique | One entry of the tally legend. | calendar |  |  |
 | `tape-frame` | unique | 16:9 video box. | tape view |  |  |
 | `tape-item` | unique | A past tape. | tape |  |  |
 | `tape-note` | unique | A timestamped note. | tape view |  | open, current |

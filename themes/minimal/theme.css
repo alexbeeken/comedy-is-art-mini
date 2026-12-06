@@ -36,6 +36,7 @@
   --sticky-pitch: var(--color-sticky-alt);
   --sticky-script: var(--color-sticky-alt);
   --sticky-mixed: #E6DAF7;
+  --tally-joke: #F8C4BA;
   --sticky-text: var(--color-ink);
   --sticky-rotate: none;
   --sticky-image: none;
@@ -97,6 +98,7 @@
     --color-sticky: #5A4C10;
     --color-sticky-alt: #1F3B58;
     --sticky-mixed: #43345E;
+    --tally-joke: #6B2F28;
     --color-sticky-meta: #D6D6D6;
     --color-cut: #8C8C8C;
     --color-danger: #FF8A99;

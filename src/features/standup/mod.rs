@@ -760,6 +760,9 @@ async fn move_sticky(
             "UPDATE stickies SET col = ?1, position = ?2, updated_at = ?3 WHERE id = ?4",
             params![b.col, pos, time::now_utc(), id],
         )?;
+        if b.col != row.col {
+            activity::moved(conn, "standup", id, &row.col, &b.col)?;
+        }
         if b.col == "tightened" && row.col != "tightened" {
             activity::log(conn, Kind::JokeTightened, Some(id))?;
         }

@@ -688,6 +688,9 @@ async fn move_card(
                 )?;
             }
         }
+        if old != req.col {
+            activity::moved(&tx, "sketch", id, &old, &req.col)?;
+        }
         tx.commit()?;
         Ok(())
     })?;

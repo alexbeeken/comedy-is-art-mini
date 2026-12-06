@@ -102,6 +102,84 @@ pub struct Ev {
     pub perf: bool,
 }
 
+/// One badge in a day's cell: how many of something were written or moved that day.
+pub struct Tally {
+    /// `observation`, `joke`, `pitch` or `movement` (the badge's `data-variant`).
+    pub kind: &'static str,
+    pub n: i64,
+    /// What it counts ("Observations", "Jokes", "Pitches", "Movement"), shown in the legend.
+    pub word: &'static str,
+    /// One letter ("O", "J", "P", "M") for themes that cannot tell the kinds apart by colour.
+    pub short: &'static str,
+    /// The full sentence, for the tooltip and screen readers.
+    pub title: String,
+}
+
+/// What the four tallies are, in the order they show: each keeps its place in a cell
+/// (coral, yellow, blue, purple), so a kind with nothing that day leaves its place empty.
+const TALLIES: [(&str, &str, &str); 4] = [
+    ("joke", "J", "Jokes"),
+    ("observation", "O", "Observations"),
+    ("pitch", "P", "Pitches"),
+    ("movement", "M", "Movement"),
+];
+
+fn tally_title(kind: &str, n: i64) -> String {
+    match kind {
+        "observation" => format!("{} written", plural(n, "observation", "observations")),
+        "joke" => format!("{} written", plural(n, "joke", "jokes")),
+        "pitch" => format!("{} written", plural(n, "pitch", "pitches")),
+        _ => format!(
+            "Movement: {} moved to a new column",
+            plural(n, "card", "cards")
+        ),
+    }
+}
+
+fn tallies(per: [i64; 4]) -> Vec<Tally> {
+    TALLIES
+        .iter()
+        .zip(per)
+        .filter(|_| per.iter().any(|n| *n > 0))
+        .map(|((kind, short, name), n)| Tally {
+            kind,
+            n,
+            word: name,
+            short,
+            title: tally_title(kind, n),
+        })
+        .collect()
+}
+
+/// Per day in `[a, b]`: jokes, observations and pitches written, and cards moved to a new
+/// column. Written counts come from the cards themselves (archived ones included: they
+/// were still written that day); movement from `card_moves`. Three grouped queries over
+/// the grid's six weeks, each on an index by day.
+fn day_tallies(conn: &Connection, a: &str, b: &str) -> rusqlite::Result<HashMap<String, [i64; 4]>> {
+    let mut out: HashMap<String, [i64; 4]> = HashMap::new();
+    let mut stmt = conn.prepare_cached(
+        "SELECT day, CASE kind WHEN 'joke' THEN 0 ELSE 1 END, count(*) FROM stickies
+          WHERE day BETWEEN ?1 AND ?2 GROUP BY 1, 2
+         UNION ALL
+         SELECT pitch_day, 2, count(*) FROM scripts
+          WHERE pitch_day BETWEEN ?1 AND ?2 GROUP BY 1
+         UNION ALL
+         SELECT day, 3, count(*) FROM card_moves WHERE day BETWEEN ?1 AND ?2 GROUP BY 1",
+    )?;
+    let rows = stmt.query_map([a, b], |r| {
+        Ok((
+            r.get::<_, String>(0)?,
+            r.get::<_, i64>(1)?,
+            r.get::<_, i64>(2)?,
+        ))
+    })?;
+    for row in rows {
+        let (day, i, n) = row?;
+        out.entry(day).or_default()[i.clamp(0, 3) as usize] += n;
+    }
+    Ok(out)
+}
+
 pub struct Cell {
     pub day: String,
     pub num: u32,
@@ -113,6 +191,7 @@ pub struct Cell {
     pub minutes: i64,
     pub bar_title: String,
     pub segs: Vec<Seg>,
+    pub tallies: Vec<Tally>,
     pub events: Vec<Ev>,
 }
 
@@ -131,6 +210,8 @@ pub struct Month {
     pub next_name: String,
     pub summary: String,
     pub legend: Vec<LegendItem>,
+    /// The month's totals of the four tallies, which is also the key to the badges.
+    pub tally_legend: Vec<Tally>,
     pub cells: Vec<Cell>,
 }
 
@@ -195,6 +276,9 @@ pub fn build_month(
         let (day, focus, s) = row?;
         secs.entry(day).or_default()[focus_index(&focus)] += s;
     }
+
+    let written = day_tallies(conn, &a, &b)?;
+    let mut tally_totals = [0i64; 4];
 
     // Events in the grid's 6 weeks (at most MAX_EVENTS_PER_DAY a day, see api.rs).
     let mut events: HashMap<String, Vec<EventRow>> = HashMap::new();
@@ -286,6 +370,12 @@ pub fn build_month(
                 *t += s;
             }
         }
+        let day_tally = written.get(&key).copied().unwrap_or_default();
+        if in_month {
+            for (t, n) in tally_totals.iter_mut().zip(day_tally) {
+                *t += n;
+            }
+        }
 
         let scale = total.max(3600);
         let segs = FOCI
@@ -309,6 +399,7 @@ pub fn build_month(
             minutes,
             bar_title: format!("{minutes} min"),
             segs,
+            tallies: tallies(day_tally),
             events: evs,
             day: key,
         });
@@ -340,6 +431,17 @@ pub fn build_month(
         next_name: next.format("%B").to_string(),
         summary,
         legend,
+        tally_legend: TALLIES
+            .iter()
+            .zip(tally_totals)
+            .map(|((kind, short, name), n)| Tally {
+                kind,
+                n,
+                word: name,
+                short,
+                title: tally_title(kind, n),
+            })
+            .collect(),
         cells,
     })
 }
@@ -583,10 +685,18 @@ pub fn build_day(
     let counts: HashMap<String, i64> = stmt
         .query_map([&key], |r| Ok((r.get(0)?, r.get(1)?)))?
         .collect::<Result<_, _>>()?;
-    let touched = ACTIVITY_ORDER
+    let mut touched: Vec<String> = ACTIVITY_ORDER
         .iter()
         .filter_map(|k| counts.get(*k).and_then(|n| activity_sentence(k, *n)))
         .collect();
+    let moves: i64 = conn.query_row(
+        "SELECT count(*) FROM card_moves WHERE day = ?1",
+        [&key],
+        |r| r.get(0),
+    )?;
+    if moves > 0 {
+        touched.push(tally_title("movement", moves));
+    }
 
     let mut stmt = conn.prepare(&format!(
         "SELECT id, kind, title, minutes, focus, notes, planned, start_time FROM events

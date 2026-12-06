@@ -43,6 +43,7 @@
   --sticky-pitch: var(--color-sticky-alt);
   --sticky-script: var(--color-sticky-alt);
   --sticky-mixed: var(--color-sticky);
+  --tally-joke: var(--color-sticky);
   --sticky-text: var(--color-ink);
   --sticky-rotate: none;
   --sticky-image: none;
@@ -266,3 +267,8 @@
 [data-theme="black-and-white"] [data-ui="set-item"] { border-width: 2px; }
 [data-theme="black-and-white"] [data-ui="set-item"][data-variant~="pick"],
 [data-theme="black-and-white"] [data-ui="set-item"][data-variant~="backlog"] { border-style: dashed; }
+
+/* Calendar tallies: no colours here to tell the four kinds apart, so each circle leads
+   with its letter (O, J, P, M). */
+[data-theme="black-and-white"] [data-ui="day-tally"] { gap: 2px; }
+[data-theme="black-and-white"] [data-ui="day-tally"]::before { content: attr(data-short); font-weight: 400; }
