@@ -14,12 +14,10 @@
 <link rel="icon" type="image/svg+xml" href="{{ page.asset("favicon.svg") }}">
 {% for u in page.theme.preload_urls() %}<link rel="preload" as="font" type="font/woff2" crossorigin href="{{ u }}">
 {% endfor %}<link rel="stylesheet" href="{{ page.asset("css/base.css") }}">
-<link rel="stylesheet" href="{{ page.asset("css/timer.css") }}">
 {% block head %}{% endblock %}
 <link rel="stylesheet" href="{{ page.theme_css() }}">
 <script defer src="{{ page.asset("js/core.js") }}"></script>
 <script defer src="{{ page.asset("js/nav.js") }}"></script>
-<script defer src="{{ page.asset("js/timer.js") }}"></script>
 {% block scripts %}{% endblock %}
 </head>
 <body data-ui="site" data-ui-kind="region" data-variant="owner">
@@ -29,7 +27,6 @@
     {#- Phone only: the top bar. Without JS the links work through :target. -#}
     <div class="navbar" data-ui="nav-bar" data-ui-kind="region">
       <a href="#nav-list" class="navmenu" id="nav-menu" aria-controls="nav-list" aria-expanded="false" data-ui="nav-menu-button" data-ui-kind="region">Menu</a>
-      <button type="button" class="tpeek" id="timer-peek" aria-label="Writing timer" hidden data-ui="timer-peek" data-ui-kind="unique"></button>
     </div>
     <a href="#main" class="navscrim" tabindex="-1" aria-hidden="true" data-ui="nav-scrim" data-ui-kind="region"></a>
     <div class="navlist" id="nav-list" data-ui="nav-list" data-ui-kind="region">
@@ -48,7 +45,6 @@
         </div>
       </details>
       {% endfor %}
-      <div id="timer-slot" data-mode="{{ page.mode.as_str() }}" data-goal="{{ page.goal_minutes }}"{% if let Some(t) = page.timer_json %} data-timer="{{ t }}"{% endif %} data-ui="timer-slot" data-ui-kind="region"></div>
       <a href="/settings"{% if page.is_active("/settings") %} class="on" aria-current="page" data-state="current"{% endif %} data-ui="nav-link" data-ui-kind="region" data-variant="settings">Settings</a>
     </div>
   </nav>

@@ -1,4 +1,4 @@
-/* Calendar extras. The grid, bars, legend and day detail live in base.css. */
+/* Calendar extras. The grid, legend and day detail live in base.css. */
 .calhead h1.dt { font-size: 2rem; }
 .cell .num { text-decoration: none; color: var(--color-muted); }
 .cell { cursor: pointer; }
@@ -35,7 +35,6 @@
 .tally[data-variant~="pitch"] { background-color: var(--sticky-pitch); }
 .tally[data-variant~="movement"] { background-color: var(--sticky-mixed); }
 .tally b { font-weight: 700; }
-.tally-legend { margin-top: -8px; }
 
 /* phone: a tapped day scrolls its list into view, clear of the sticky top bar */
 @media (max-width: 700px) {

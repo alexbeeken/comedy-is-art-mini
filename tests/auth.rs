@@ -345,7 +345,7 @@ async fn guest_codes_sign_in_to_guest_view_only() {
             "{kind:?}"
         );
         assert!(guest
-            .post_form("/settings/goal", &[("minutes", "60")])
+            .post_form("/settings/theme", &[("theme", "notebook")])
             .await
             .redirects_to("/g"));
         assert!(guest

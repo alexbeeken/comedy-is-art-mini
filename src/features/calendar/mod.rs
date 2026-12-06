@@ -1,7 +1,7 @@
 //! Writing calendar: month grid, day detail, writing/performing log, weekly routine.
 
 mod api;
-mod view;
+pub mod view;
 
 use askama::Template;
 use axum::extract::{Path, Query, State};
@@ -12,9 +12,8 @@ use serde::Deserialize;
 
 use crate::app::AppState;
 use crate::core::auth::Owner;
-use crate::core::error::{ApiError, ApiResult, PageError, PageResult};
+use crate::core::error::{ApiError, PageError, PageResult};
 use crate::core::page::{render, Page};
-use crate::core::paging::PageQuery;
 use crate::core::time;
 use view::{DayDetail, EventForm, Month, RoutineForm};
 
@@ -22,7 +21,6 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/calendar", get(calendar))
         .route("/calendar/day/{day}", get(day_fragment))
-        .route("/calendar/day/{day}/sessions", get(day_sessions))
         .route("/calendar/routine", get(routine_page))
         .route("/api/calendar/events", post(api::create_event))
         .route(
@@ -86,9 +84,8 @@ async fn calendar(
         .as_deref()
         .filter(|d| d.len() == 10)
         .and_then(time::parse_day);
-    let goal = page.goal_minutes;
     let (month, detail) = state.db.with(|conn| -> rusqlite::Result<_> {
-        let month = view::build_month(conn, first, today, goal, selected)?;
+        let month = view::build_month(conn, first, today, selected)?;
         let detail = match selected {
             Some(d) => Some(view::build_day(conn, d, today)?),
             None => None,
@@ -143,30 +140,6 @@ async fn day_fragment(
         },
         Err(e) => ApiError::from(e).into_response(),
     }
-}
-
-#[derive(Template)]
-#[template(path = "calendar/sessions_more.html")]
-struct SessionsMoreTpl {
-    sessions: Vec<view::SessionRow>,
-    more: Option<String>,
-}
-
-/// `GET /calendar/day/{day}/sessions?after=…`: a day's later timer sessions (HTML).
-async fn day_sessions(
-    _: Owner,
-    State(state): State<AppState>,
-    Path(day): Path<String>,
-    Query(p): Query<PageQuery>,
-) -> ApiResult<Response> {
-    if day.len() != 10 || time::parse_day(&day).is_none() {
-        return Err(ApiError::bad_request("The day must look like 2026-12-01."));
-    }
-    let limit = p.limit(view::DAY_SESSIONS, view::DAY_SESSIONS_MAX);
-    let (sessions, more) = state
-        .db
-        .with(|conn| view::day_sessions(conn, &day, p.cursor().as_ref(), limit))?;
-    Ok(Html(SessionsMoreTpl { sessions, more }.render()?).into_response())
 }
 
 async fn routine_page(_: Owner, page: Page, State(state): State<AppState>) -> PageResult {

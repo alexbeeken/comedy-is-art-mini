@@ -518,37 +518,6 @@ async fn tape_list_pages_by_day() {
 }
 
 #[tokio::test]
-async fn calendar_day_lists_sessions_50_at_a_time_with_the_true_total() {
-    let app = TestApp::new();
-    let d = day(1);
-    sql(
-        &app,
-        &format!(
-            "WITH RECURSIVE k(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM k WHERE i < 60)
-             INSERT INTO timer_sessions (day, started_at, ended_at, last_heartbeat_at, focus, seconds)
-             SELECT '{d}', strftime('%Y-%m-%dT%H:%M:%SZ', '2026-01-01 00:00:00', '+' || i || ' minutes'),
-                    '2026-01-01T23:00:00Z', '2026-01-01T23:00:00Z', 'standup', 60 FROM k;"
-        ),
-    );
-    let c = app.owner();
-    let html = get(&c, &format!("/calendar/day/{d}")).await;
-    let rows = |h: &str| h.matches("data-ui=\"session-row\"").count();
-    assert_eq!(rows(&html), 50);
-    assert!(
-        html.contains("Sessions · 60 min"),
-        "total over every session"
-    );
-    let mut n = rows(&html);
-    for p in pages(&c, more(&html)).await {
-        n += rows(&p);
-    }
-    assert_eq!(n, 60);
-    // The month grid sums every session in SQL.
-    let month = get(&c, &format!("/calendar?day={d}")).await;
-    assert!(month.contains("Sessions · 60 min"));
-}
-
-#[tokio::test]
 async fn guest_codes_comment_sessions_shows_and_portfolio_page() {
     let app = TestApp::new();
     let ready = app.add_script("Ready one", "final", "INT. GYM\n\nGHOST\nBoo.");
@@ -747,49 +716,21 @@ async fn manage_questions_pages_past_the_seed() {
 }
 
 #[tokio::test]
-async fn timer_panel_lists_the_latest_sessions_and_counts_them_all() {
-    let app = TestApp::new();
-    let d = day(0);
-    sql(
-        &app,
-        &format!(
-            "WITH RECURSIVE k(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM k WHERE i < 25)
-             INSERT INTO timer_sessions (day, started_at, ended_at, last_heartbeat_at, focus, seconds)
-             SELECT '{d}', strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-' || (100 - i) || ' minutes'),
-                    strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-' || (99 - i) || ' minutes'),
-                    strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-' || (99 - i) || ' minutes'), 'sketch', 60 FROM k;"
-        ),
-    );
-    let j = app
-        .owner()
-        .api(Method::GET, "/api/timer", None)
-        .await
-        .json();
-    assert_eq!(j["sessions_today"].as_array().unwrap().len(), 20);
-    assert_eq!(j["sessions_today_total"], 25);
-    assert_eq!(j["today_seconds"], 25 * 60);
-    assert_eq!(j["by_focus"]["sketch"], 25 * 60);
-}
-
-#[tokio::test]
-async fn home_streak_reads_back_in_windows() {
+async fn home_streak_reads_back_a_long_way() {
     let app = TestApp::new();
     let mut batch = String::new();
     for ago in 1..=300 {
         let d = day(ago);
         batch.push_str(&format!(
-            "INSERT INTO timer_sessions (day, started_at, ended_at, last_heartbeat_at, focus, seconds)
-             VALUES ('{d}', '2026-01-01T10:00:00Z', '2026-01-01T11:00:00Z', '2026-01-01T11:00:00Z', 'standup', 3600);
-             INSERT INTO answers (question_text, text, day, created_at)
-             VALUES ('q', 'a', '{d}', '2026-01-01T10:00:00Z'), ('q', 'b', '{d}', '2026-01-01T10:00:00Z'),
-                    ('q', 'c', '{d}', '2026-01-01T10:00:00Z');"
+            "INSERT INTO stickies (kind, col, text, position, day, created_at, updated_at)
+             VALUES ('observation', 'observation', 't', {ago}, '{d}', '2026-01-01T10:00:00Z', '2026-01-01T10:00:00Z');"
         ));
     }
     sql(&app, &batch);
     let html = get(&app.owner(), "/").await;
     assert!(
-        html.contains("<dd data-ui=\"stat-value\" data-ui-kind=\"unique\">300 days</dd>"),
-        "streak across several windows"
+        html.contains("<b data-ui=\"streak-count\" data-ui-kind=\"unique\">300</b> days in a row"),
+        "a 300 day streak"
     );
 }
 

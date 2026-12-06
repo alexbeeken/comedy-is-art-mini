@@ -168,10 +168,10 @@ async fn csrf_and_origin_ignore_the_base_path() {
     // A form post without Origin but with Sec-Fetch-Site: same-origin.
     let req = Request::builder()
         .method(Method::POST)
-        .uri("/settings/goal")
+        .uri("/settings/theme")
         .header("sec-fetch-site", "same-origin")
         .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
-        .body(Body::from("minutes=60"))
+        .body(Body::from("theme=notebook"))
         .unwrap();
     let res = owner.request(req).await;
     assert_eq!(res.location(), Some("/writing/settings"));

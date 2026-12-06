@@ -65,9 +65,6 @@
   });
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape' || !isOpen()) { return; }
-    /* Escape closes the timer panel first when it is open inside the drawer */
-    var panel = document.getElementById('timer-panel');
-    if (panel && !panel.hidden) { return; }
     closeDrawer(true);
   });
   /* back to desktop width: the drawer is just the side nav again */

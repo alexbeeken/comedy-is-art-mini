@@ -1,6 +1,6 @@
-//! Home page: tasks, stats, week bars, in-progress counts, auth.
+//! Home page: this week, the streak, in-progress counts, auth.
 
-use chrono::{Duration, Utc};
+use chrono::Duration;
 use comedy_is_art::core::testing::TestApp;
 use comedy_is_art::core::time;
 
@@ -10,151 +10,150 @@ fn day(ago: i64) -> String {
         .to_string()
 }
 
-fn session(app: &TestApp, d: &str, focus: &str, seconds: i64) {
-    app.db().with(|c| {
-        c.execute(
-            "INSERT INTO timer_sessions (day, started_at, ended_at, last_heartbeat_at, focus, seconds)
-             VALUES (?1, '2026-01-01T10:00:00Z', '2026-01-01T11:00:00Z', '2026-01-01T11:00:00Z', ?2, ?3)",
-            (d, focus, seconds),
-        )
-        .unwrap();
-    });
-}
-
-fn running(app: &TestApp, d: &str, secs_ago: i64) {
-    let started = time::fmt_utc(Utc::now() - Duration::seconds(secs_ago));
-    // A live session heartbeats every minute; one silent for 5 minutes is closed by the
-    // timer (every owner page now settles it before rendering, as GET /api/timer did).
-    let beat = time::fmt_utc(Utc::now());
-    app.db().with(|c| {
-        c.execute(
-            "INSERT INTO timer_sessions (day, started_at, last_heartbeat_at, focus)
-             VALUES (?1, ?2, ?3, 'sketch')",
-            (d, started, beat),
-        )
-        .unwrap();
-    });
-}
-
-fn answers(app: &TestApp, d: &str, n: i64) {
-    app.db().with(|c| {
-        for i in 0..n {
-            c.execute(
-                "INSERT INTO answers (question_text, text, day, created_at) VALUES ('q', ?1, ?2, '2026-01-01T10:00:00Z')",
-                (format!("a{i}"), d),
-            )
-            .unwrap();
-        }
-    });
-}
-
-fn both(app: &TestApp, ago: i64) {
-    session(app, &day(ago), "standup", 1800);
-    answers(app, &day(ago), 3);
-}
-
 async fn body(app: &TestApp) -> String {
     let res = app.owner().get("/").await;
     assert_eq!(res.status, axum::http::StatusCode::OK);
     res.body
 }
 
+fn sticky(app: &TestApp, kind: &str, d: &str) {
+    app.db().with(|c| {
+        c.execute(
+            "INSERT INTO stickies (kind, col, text, position, day, created_at, updated_at)
+             VALUES (?1, ?1, 't', 1, ?2, '2026-01-01T10:00:00Z', '2026-01-01T10:00:00Z')",
+            (kind, d),
+        )
+        .unwrap();
+    });
+}
+
+fn streak(n: i64) -> String {
+    format!(
+        "<b data-ui=\"streak-count\" data-ui-kind=\"unique\">{n}</b> day{} in a row",
+        if n == 1 { "" } else { "s" }
+    )
+}
+
 #[tokio::test]
 async fn empty_database_renders_zeros() {
     let app = TestApp::new();
     let b = body(&app).await;
-    assert!(b.contains("Write for 30 minutes"));
-    assert!(b.contains("0:00 so far today"));
-    assert!(b.contains("0 of 3 answered"));
-    assert!(b.contains("<dd data-ui=\"stat-value\" data-ui-kind=\"unique\">0 days</dd>"));
-    assert!(b.contains("<dd data-ui=\"stat-value\" data-ui-kind=\"unique\">0 h 0 min</dd>"));
+    assert!(b.contains(&streak(0)));
+    // no to-do list, no timer, no minutes
+    for gone in [
+        "Write for",
+        "answered",
+        "task-list",
+        "Start timer",
+        "timer-slot",
+        " min",
+    ] {
+        assert!(!b.contains(gone), "{gone}");
+    }
+    // this week: seven days, today marked, no circles yet
+    assert_eq!(b.matches("data-ui=\"calendar-cell\"").count(), 7);
+    assert_eq!(b.matches("aria-current=\"date\"").count(), 1);
+    assert!(!b.contains("class=\"tallies\""));
     assert!(b.contains("0 observations, 0 jokes, 0 tightened"));
     assert!(b.contains("0 ideas, 0 scripts in draft, 0 ready"));
     assert!(b.contains(&time::fmt_day(&day(0))));
 }
 
 #[tokio::test]
-async fn streak_ending_yesterday_and_broken_by_partial_day() {
+async fn streak_counts_days_with_a_sticky_created_edited_or_moved() {
     let app = TestApp::new();
-    both(&app, 1);
-    both(&app, 2);
-    session(&app, &day(3), "standup", 1800); // no answers: breaks the streak
-    both(&app, 4);
-    let b = body(&app).await;
-    assert!(
-        b.contains("<dd data-ui=\"stat-value\" data-ui-kind=\"unique\">2 days</dd>"),
-        "{b}"
-    );
+    // yesterday created, two days ago moved, three days ago edited, four days ago a pitch,
+    // five days ago an edited idea; nothing six days ago; seven days ago does not count
+    sticky(&app, "observation", &day(1));
+    sticky(&app, "joke", &day(7));
+    app.db().with(|c| {
+        c.execute(
+            "INSERT INTO card_moves (day, at, board, card_id, from_col, to_col)
+             VALUES (?1, '2026-01-01T10:00:00Z', 'standup', 1, 'observation', 'joke')",
+            [day(2)],
+        )
+        .unwrap();
+        c.execute(
+            "INSERT INTO sticky_versions (sticky_id, day, text, word_count, created_at)
+             VALUES (1, ?1, 't', 1, '2026-01-01T10:00:00Z')",
+            [day(3)],
+        )
+        .unwrap();
+        c.execute(
+            "INSERT INTO scripts (title, body, stage, is_note, first_draft_day, pitch_day, created_at, updated_at)
+             VALUES ('', 'p', 'first', 1, ?1, ?1, '2026-01-01T10:00:00Z', '2026-01-01T10:00:00Z')",
+            [day(4)],
+        )
+        .unwrap();
+        c.execute(
+            "INSERT INTO note_days (script_id, day) VALUES (1, ?1)",
+            [day(5)],
+        )
+        .unwrap();
+    });
+    // today is still empty: the streak runs up to yesterday
+    assert!(body(&app).await.contains(&streak(5)));
+    // something today extends it
+    sticky(&app, "joke", &day(0));
+    assert!(body(&app).await.contains(&streak(6)));
 }
 
 #[tokio::test]
-async fn today_counts_only_when_both_done() {
+async fn a_missed_day_ends_the_streak() {
     let app = TestApp::new();
-    both(&app, 1);
-    session(&app, &day(0), "sketch", 1800);
-    answers(&app, &day(0), 2);
-    assert!(body(&app)
-        .await
-        .contains("<dd data-ui=\"stat-value\" data-ui-kind=\"unique\">1 day</dd>"));
-    answers(&app, &day(0), 1);
-    let b = body(&app).await;
-    assert!(b.contains("<dd data-ui=\"stat-value\" data-ui-kind=\"unique\">2 days</dd>"));
-    assert!(b.contains("3 of 3 answered. Done."));
-    assert!(b.contains("data-w=\"100\""));
+    sticky(&app, "observation", &day(2));
+    sticky(&app, "observation", &day(3));
+    assert!(body(&app).await.contains(&streak(0)));
 }
 
 #[tokio::test]
-async fn running_session_counts_toward_progress() {
-    // The session below started 15 minutes ago. In the first 15 minutes of a local day that
-    // is yesterday, and the page moves the part before midnight to yesterday, so the
-    // numbers below would not hold: nothing to check then.
-    use chrono::Timelike;
-    if chrono::Local::now().num_seconds_from_midnight() < 16 * 60 {
-        return;
-    }
+async fn editing_through_the_app_counts_toward_the_streak() {
+    use axum::http::Method;
+    use serde_json::json;
     let app = TestApp::new();
-    session(&app, &day(0), "standup", 600);
-    running(&app, &day(0), 900);
-    let b = body(&app).await;
-    assert!(b.contains("data-w=\"83\""), "{b}"); // 1500 / 1800
-    assert!(b.contains("25:0"), "{b}");
+    let o = app.owner();
+    // an idea written before today, its text changed today
+    let id = app.add_note("An old idea");
+    app.db().with(|c| {
+        c.execute("UPDATE scripts SET pitch_day = '2020-01-01'", [])
+            .unwrap();
+    });
+    assert!(body(&app).await.contains(&streak(0)));
+    let r = o
+        .api(
+            Method::PUT,
+            &format!("/api/sketch/notes/{id}"),
+            Some(json!({ "text": "An old idea, improved", "base_version": 1 })),
+        )
+        .await;
+    assert_eq!(r.status, axum::http::StatusCode::OK, "{}", r.body);
+    assert!(body(&app).await.contains(&streak(1)));
 }
 
 #[tokio::test]
-async fn week_month_and_goal_numbers() {
+async fn this_week_shows_the_calendar_days_and_week_totals() {
     let app = TestApp::new();
-    session(&app, &day(0), "standup", 1800);
-    session(&app, &day(0), "sketch", 600);
-    session(&app, &day(1), "improv", 3600);
-    session(&app, &day(2), "none", 1200);
-    session(&app, &day(10), "standup", 6000); // outside the week
+    // today always falls in this week
+    sticky(&app, "observation", &day(0));
+    sticky(&app, "observation", &day(0));
+    sticky(&app, "joke", &day(0));
+    // long ago: not this week
+    sticky(&app, "joke", "2020-01-01");
     let b = body(&app).await;
-    // 40 + 60 + 20 minutes in the last 7 days
+    let today = day(0);
+    let at = b.find(&format!("data-day=\"{today}\"")).unwrap();
+    let cell = &b[at..at + b[at..].find("</div>\n").unwrap_or(b.len() - at)];
     assert!(
-        b.contains("<dd data-ui=\"stat-value\" data-ui-kind=\"unique\">2 h 0 min</dd>"),
-        "{b}"
+        cell.contains("aria-label=\"2 observations written\""),
+        "{cell}"
     );
-    assert!(b.contains("40 min") && b.contains("60 min") && b.contains("20 min"));
-    for cls in ["standup", "sketch", "improv", "none"] {
-        assert!(b.contains(&format!("<i class=\"{cls}\"")), "{cls}");
-    }
-    // Days at goal: today (40), yesterday (60), and day-10 if in the same month.
-    let today = time::today_date();
-    let ten = today - Duration::days(10);
-    let in_month = |d: chrono::NaiveDate| {
-        use chrono::Datelike;
-        d.month() == today.month() && d.year() == today.year()
-    };
-    let expect_goal = [today, today - Duration::days(1), ten]
-        .iter()
-        .filter(|d| in_month(**d))
-        .count();
-    assert!(
-        b.contains(&format!(
-            "Days at 30 minutes</dt><dd data-ui=\"stat-value\" data-ui-kind=\"unique\">{expect_goal}</dd>"
-        )),
-        "{b}"
-    );
+    assert!(cell.contains("aria-label=\"1 joke written\""));
+    // the legend carries the week's totals
+    let legend = &b[b.find("data-ui=\"tally-legend\"").unwrap()..at];
+    assert!(legend.contains(">2</b></span>Observations"), "{legend}");
+    assert!(legend.contains(">1</b></span>Jokes"));
+    assert!(legend.contains(">0</b></span>Pitches"));
+    assert!(legend.contains(">0</b></span>Movement"));
 }
 
 #[tokio::test]
