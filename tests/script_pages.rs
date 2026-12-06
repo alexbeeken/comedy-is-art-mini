@@ -236,7 +236,21 @@ async fn lists_show_the_same_counts_with_or_without_stored_pages() {
     app.db()
         .with(|c| c.execute("UPDATE scripts SET pages = NULL", []).unwrap());
     let computed = render(o).await;
-    assert_eq!(stored, computed);
+    // Every page embeds the clock (the timer's "now"); the two renders may fall either
+    // side of a second, so that one value is left out of the comparison.
+    let clockless = |html: &str| {
+        let key = "&#34;now&#34;:&#34;";
+        match html.find(key) {
+            Some(i) => {
+                let from = i + key.len();
+                let len = html[from..].find("&#34;").unwrap_or(0);
+                format!("{}{}", &html[..from], &html[from + len..])
+            }
+            None => html.to_string(),
+        }
+    };
+    let strip = |t: &(String, String, String)| (clockless(&t.0), clockless(&t.1), clockless(&t.2));
+    assert_eq!(strip(&stored), strip(&computed));
     let _ = show;
 }
 
