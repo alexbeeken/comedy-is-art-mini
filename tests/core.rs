@@ -203,7 +203,7 @@ async fn anonymous_is_sent_to_signin() {
         let res = anon.get(path).await;
         assert!(res.redirects_to("/signin"), "{path}: {:?}", res.status);
     }
-    for path in ["/api/timer", "/api/shows/1/versions"] {
+    for path in ["/api/shows/1/versions"] {
         let res = anon.get(path).await;
         assert_eq!(res.status, StatusCode::UNAUTHORIZED, "{path}");
         assert!(res.json()["error"].is_string());
@@ -229,10 +229,7 @@ async fn owner_gets_every_nav_route() {
             res = owner.get(&to).await;
         }
         assert_eq!(res.status, StatusCode::OK, "{path}");
-        assert!(
-            res.body.contains("id=\"timer-slot\""),
-            "{path} lacks the timer slot"
-        );
+        assert!(res.body.contains("id=\"nav-list\""), "{path} lacks the nav");
         assert!(
             res.body.contains(&format!("href=\"{path}\" class=\"on\"")) || path == "/settings",
             "{path} not active"
@@ -282,7 +279,7 @@ fn folder_tag<'a>(body: &'a str, mode: &str) -> &'a str {
 }
 
 fn timer_mode(body: &str) -> &str {
-    let at = body.find("id=\"timer-slot\" data-mode=\"").unwrap() + 27;
+    let at = body.find("class=\"app\" data-mode=\"").unwrap() + 23;
     &body[at..at + body[at..].find('"').unwrap()]
 }
 
@@ -292,7 +289,7 @@ async fn nav_is_one_list_with_three_folders_and_no_mode_switch() {
     let body = app.owner().get("/calendar").await.body;
     assert!(!body.contains("mode-picker") && !body.contains("href=\"/mode/"));
     assert!(!body.contains("Every mode"));
-    // Order: Home, Ideas, Inspiration, Calendar, Tape, rule, Stand-up, Sketch, Improv, timer, Settings.
+    // Order: Home, Ideas, Inspiration, Calendar, Tape, rule, Stand-up, Sketch, Improv, Settings.
     let order = [
         "href=\"/\"",
         "href=\"/ideas\"",
@@ -306,7 +303,6 @@ async fn nav_is_one_list_with_three_folders_and_no_mode_switch() {
         "href=\"/sketch/guests\"",
         "data-folder=\"improv\"",
         "href=\"/improv/suggestions\"",
-        "id=\"timer-slot\"",
         "href=\"/settings\"",
     ];
     let at: Vec<usize> = order

@@ -22,7 +22,6 @@ pub mod settings;
 pub mod shows;
 pub mod standup;
 pub mod tape;
-pub mod timer;
 
 /// All feature routes.
 pub fn router() -> Router<AppState> {
@@ -34,7 +33,6 @@ pub fn router() -> Router<AppState> {
         .merge(tape::router())
         .merge(calendar::router())
         .merge(google::router())
-        .merge(timer::router())
         .merge(standup::router())
         .merge(scripts::router())
         .merge(editor::router())

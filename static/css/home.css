@@ -2,3 +2,10 @@
    instead of below. */
 .junebug { align-self: flex-end; width: 112px; height: 112px; margin-bottom: -100px; border-radius: var(--radius-md); }
 @media (max-width: 520px) { .junebug { width: 72px; height: 72px; margin-bottom: -64px; } }
+
+/* This week: the heading with the streak beside it, then the week's totals and its seven
+   days as the calendar draws them. */
+.weekhead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
+.streak { margin: 0; color: var(--color-muted); }
+.streak b { font-size: 1.5rem; font-weight: 800; color: var(--color-ink); font-variant-numeric: tabular-nums; }
+.homeweek .cell { min-height: 92px; }

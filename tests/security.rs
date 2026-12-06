@@ -63,7 +63,6 @@ const ROUTES: &[(&str, &str, For)] = &[
     ("DELETE", "/api/auth/passkeys/{id}", For::Owner),
     // settings
     ("GET", "/settings", For::Owner),
-    ("POST", "/settings/goal", For::Owner),
     ("POST", "/settings/theme", For::Owner),
     ("POST", "/settings/sign-out-everywhere", For::Owner),
     // home
@@ -99,7 +98,6 @@ const ROUTES: &[(&str, &str, For)] = &[
     ("GET", "/calendar", For::Owner),
     ("GET", "/calendar/day/{day}", For::Owner),
     ("GET", "/calendar/routine", For::Owner),
-    ("GET", "/calendar/day/{day}/sessions", For::Owner),
     ("POST", "/api/calendar/events", For::Owner),
     ("PATCH", "/api/calendar/events/{id}", For::Owner),
     ("DELETE", "/api/calendar/events/{id}", For::Owner),
@@ -114,11 +112,6 @@ const ROUTES: &[(&str, &str, For)] = &[
     ("POST", "/settings/google/sync", For::Owner),
     ("POST", "/settings/google/disconnect", For::Owner),
     // timer
-    ("GET", "/api/timer", For::Owner),
-    ("POST", "/api/timer/start", For::Owner),
-    ("POST", "/api/timer/stop", For::Owner),
-    ("POST", "/api/timer/heartbeat", For::Owner),
-    ("POST", "/api/timer/focus", For::Owner),
     // standup
     ("GET", "/ideas", For::Owner),
     ("GET", "/standup/ideas", For::Owner),
@@ -856,7 +849,10 @@ async fn session_cookie_attributes_and_private_caching() {
         Some("no-store")
     );
     assert_eq!(
-        app.owner().get("/api/timer").await.header("cache-control"),
+        app.owner()
+            .get("/api/shows/1/versions")
+            .await
+            .header("cache-control"),
         Some("no-store")
     );
     let css = app.anon().get("/static/css/base.css").await;
@@ -880,8 +876,8 @@ async fn google_base_urls_are_not_settable_over_http() {
         .await;
     owner
         .post_form(
-            "/settings/goal",
-            &[("minutes", "60"), ("google_auth_url", "x")],
+            "/settings/theme",
+            &[("theme", "notebook"), ("google_auth_url", "x")],
         )
         .await;
     let n: i64 = app.db().with(|c| {

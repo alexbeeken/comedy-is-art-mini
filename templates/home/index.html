@@ -1,26 +1,24 @@
 {% extends "base.html" %}
-{% block head %}<link rel="stylesheet" href="{{ page.asset("css/home.css") }}">{% endblock %}
-{% block scripts %}<script defer src="{{ page.asset("js/home.js") }}"></script>{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ page.asset("css/calendar.css") }}"><link rel="stylesheet" href="{{ page.asset("css/home.css") }}">{% endblock %}
 {% block content %}
 <div class="post" data-ui="layout" data-ui-kind="shared">
   <img class="junebug" src="{{ page.asset("junebug.svg") }}" alt="Junebug the cat peeking over a crochet blanket" width="112" height="112" data-ui="mascot" data-ui-kind="unique">
   <p class="kicker" data-ui="kicker" data-ui-kind="shared">{{ kicker }}</p>
   <h1 class="dt" data-ui="page-header" data-ui-kind="region" data-variant="date">{{ date }}</h1>
   {% if let Some(w) = backup_warning %}<p class="banner" role="alert" data-ui="banner" data-ui-kind="shared" data-variant="error">{{ w }}</p>{% endif %}
-  <div class="todo" data-ui="task-list" data-ui-kind="unique">
-    <div class="task" data-ui="task" data-ui-kind="unique"{% if write_done %} data-state="done"{% endif %}><span class="chk{% if write_done %} done{% endif %}" aria-hidden="true" data-ui="task-check" data-ui-kind="unique"{% if write_done %} data-state="done"{% endif %}></span><div data-ui="layout" data-ui-kind="shared"><b data-ui="task-title" data-ui-kind="unique">Write for {{ goal }} minutes</b><small data-ui="task-detail" data-ui-kind="unique">Any kind of comedy. {{ write_so_far }} so far today.{% if write_done %} Done.{% endif %}</small><div class="track" data-ui="progress-track" data-ui-kind="shared"><i data-w="{{ write_pct }}" data-ui="progress-fill" data-ui-kind="shared"></i></div></div><button type="button" class="btn" id="home-start-timer" data-ui="button" data-ui-kind="shared">Start timer</button></div>
-    <div class="task" data-ui="task" data-ui-kind="unique"{% if answers_done %} data-state="done"{% endif %}><span class="chk{% if answers_done %} done{% endif %}" aria-hidden="true" data-ui="task-check" data-ui-kind="unique"{% if answers_done %} data-state="done"{% endif %}></span><div data-ui="layout" data-ui-kind="shared"><b data-ui="task-title" data-ui-kind="unique">Answer 3 questions</b><small data-ui="task-detail" data-ui-kind="unique">{{ answered }} of 3 answered.{% if answers_done %} Done.{% endif %}</small><div class="track" data-ui="progress-track" data-ui-kind="shared"><i data-w="{{ answers_pct }}" data-ui="progress-fill" data-ui-kind="shared"></i></div></div><a class="btn" href="/inspiration/questions" data-ui="button" data-ui-kind="shared">Next question</a></div>
+  <div class="weekhead" data-ui="layout" data-ui-kind="shared">
+    <h2 class="sec" data-ui="section-heading" data-ui-kind="shared">This week</h2>
+    <p class="streak" title="Days in a row with a sticky created, edited or moved" data-ui="streak" data-ui-kind="unique"{% if streak > 0 %} data-state="on"{% endif %}><b data-ui="streak-count" data-ui-kind="unique">{{ streak }}</b> day{% if streak != 1 %}s{% endif %} in a row</p>
   </div>
-  <h2 class="sec" data-ui="section-heading" data-ui-kind="shared">Your practice</h2>
-  <dl class="stats" data-ui="practice-stats" data-ui-kind="unique">
-    <div data-ui="stat" data-ui-kind="unique"><dt data-ui="stat-label" data-ui-kind="unique">Streak</dt><dd data-ui="stat-value" data-ui-kind="unique">{{ streak }} day{% if streak != 1 %}s{% endif %}</dd></div>
-    <div data-ui="stat" data-ui-kind="unique"><dt data-ui="stat-label" data-ui-kind="unique">Last 7 days</dt><dd data-ui="stat-value" data-ui-kind="unique">{{ week_total }}</dd></div>
-    <div data-ui="stat" data-ui-kind="unique"><dt data-ui="stat-label" data-ui-kind="unique">{{ month_name }}</dt><dd data-ui="stat-value" data-ui-kind="unique">{{ month_total }}</dd></div>
-    <div data-ui="stat" data-ui-kind="unique"><dt data-ui="stat-label" data-ui-kind="unique">Days at {{ goal }} minutes</dt><dd data-ui="stat-value" data-ui-kind="unique">{{ days_at_goal }}</dd></div>
-  </dl>
-  <h2 class="sec" data-ui="section-heading" data-ui-kind="shared">Last 7 days</h2>
-  <div class="week" data-ui="week-chart" data-ui-kind="unique">
-    {% for d in days %}<div data-ui="week-row" data-ui-kind="unique"><span data-ui="week-day" data-ui-kind="unique">{{ d.label }}</span><div class="cbar" data-ui="focus-bar" data-ui-kind="shared">{% for s in d.segments %}<i class="{{ s.0 }}" data-w="{{ s.1 }}" data-ui="focus-bar-segment" data-ui-kind="shared" data-variant="{{ s.0 }}"></i>{% endfor %}</div><span data-ui="week-minutes" data-ui-kind="unique">{{ d.minutes }}</span></div>
+  <div class="legend tally-legend" data-ui="tally-legend" data-ui-kind="unique">
+    {% for t in totals %}
+    <span title="{{ t.title }}" data-ui="tally-legend-item" data-ui-kind="unique"><span class="tally" aria-hidden="true" data-short="{{ t.short }}" data-ui="day-tally" data-ui-kind="unique" data-variant="{{ t.kind }}"><b data-ui="day-tally-count" data-ui-kind="unique">{{ t.n }}</b></span>{{ t.word }}</span>
+    {% endfor %}
+  </div>
+  <div class="cal homeweek" role="grid" aria-label="This week" data-ui="calendar" data-ui-kind="unique" data-variant="week">
+    <div class="wd" role="columnheader" data-ui="calendar-weekday" data-ui-kind="unique">Sun</div><div class="wd" role="columnheader" data-ui="calendar-weekday" data-ui-kind="unique">Mon</div><div class="wd" role="columnheader" data-ui="calendar-weekday" data-ui-kind="unique">Tue</div><div class="wd" role="columnheader" data-ui="calendar-weekday" data-ui-kind="unique">Wed</div><div class="wd" role="columnheader" data-ui="calendar-weekday" data-ui-kind="unique">Thu</div><div class="wd" role="columnheader" data-ui="calendar-weekday" data-ui-kind="unique">Fri</div><div class="wd" role="columnheader" data-ui="calendar-weekday" data-ui-kind="unique">Sat</div>
+    {% for c in cells %}
+    {% include "calendar/_cell.html" %}
     {% endfor %}
   </div>
   <h2 class="sec" data-ui="section-heading" data-ui-kind="shared">In progress</h2>

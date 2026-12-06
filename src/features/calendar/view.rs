@@ -2,10 +2,9 @@
 
 use std::collections::HashMap;
 
-use chrono::{DateTime, Datelike, Duration, Local, NaiveDate, Utc};
+use chrono::{Datelike, Duration, NaiveDate};
 use rusqlite::Connection;
 
-use crate::core::paging::{self, Cursor};
 use crate::core::time;
 
 pub const FOCI: [(&str, &str); 4] = [
@@ -28,10 +27,6 @@ pub fn focus_label(focus: &str) -> &'static str {
     FOCI.iter()
         .find(|(k, _)| *k == focus)
         .map_or("No focus", |(_, l)| l)
-}
-
-fn focus_index(focus: &str) -> usize {
-    FOCI.iter().position(|(k, _)| *k == focus).unwrap_or(3)
 }
 
 // ------------------------------------------------------------------ dates
@@ -70,31 +65,11 @@ pub fn grid_range(first: NaiveDate) -> (NaiveDate, NaiveDate) {
     (start, end)
 }
 
-fn local_hhmm(ts: &str) -> String {
-    time::parse_utc(ts)
-        .map(|t: DateTime<Utc>| t.with_timezone(&Local).format("%H:%M").to_string())
-        .unwrap_or_default()
-}
-
-fn hours_minutes(minutes: i64) -> String {
-    if minutes >= 60 {
-        format!("{} h {} min", minutes / 60, minutes % 60)
-    } else {
-        format!("{minutes} min")
-    }
-}
-
 fn plural(n: i64, one: &str, many: &str) -> String {
     format!("{n} {}", if n == 1 { one } else { many })
 }
 
 // ------------------------------------------------------------------ month
-
-pub struct Seg {
-    pub focus: &'static str,
-    pub label: &'static str,
-    pub w: i64,
-}
 
 pub struct Ev {
     pub label: String,
@@ -186,19 +161,9 @@ pub struct Cell {
     pub href: String,
     pub out: bool,
     pub today: bool,
-    pub goal: bool,
     pub sel: bool,
-    pub minutes: i64,
-    pub bar_title: String,
-    pub segs: Vec<Seg>,
     pub tallies: Vec<Tally>,
     pub events: Vec<Ev>,
-}
-
-pub struct LegendItem {
-    pub focus: &'static str,
-    pub label: &'static str,
-    pub total: String,
 }
 
 pub struct Month {
@@ -209,7 +174,6 @@ pub struct Month {
     pub prev_name: String,
     pub next_name: String,
     pub summary: String,
-    pub legend: Vec<LegendItem>,
     /// The month's totals of the four tallies, which is also the key to the badges.
     pub tally_legend: Vec<Tally>,
     pub cells: Vec<Cell>,
@@ -229,16 +193,6 @@ struct RoutineRow {
     title: String,
 }
 
-fn session_seconds(seconds: Option<i64>, started: &str, heartbeat: &str) -> i64 {
-    if let Some(s) = seconds {
-        return s.max(0);
-    }
-    match (time::parse_utc(started), time::parse_utc(heartbeat)) {
-        (Some(a), Some(b)) => (b - a).num_seconds().max(0),
-        _ => 0,
-    }
-}
-
 fn event_label(start_time: &Option<String>, title: &str) -> String {
     match start_time {
         Some(t) if !t.is_empty() => format!("{t} {title}"),
@@ -246,41 +200,34 @@ fn event_label(start_time: &Option<String>, title: &str) -> String {
     }
 }
 
-pub fn build_month(
+/// The cells for `start..=end` and what they add up to. `first` is the month a grid shows
+/// (days outside it are greyed and left out of the totals); `None` for a bare week, where
+/// every day counts and each cell links to its own month.
+struct Built {
+    cells: Vec<Cell>,
+    /// Jokes, observations, pitches, movement over the days that count.
+    totals: [i64; 4],
+    /// Days that count, up to today, and how many of them have a tally.
+    days: i64,
+    active_days: i64,
+    performances: i64,
+}
+
+fn build_cells(
     conn: &Connection,
-    first: NaiveDate,
+    start: NaiveDate,
+    end: NaiveDate,
+    first: Option<NaiveDate>,
     today: NaiveDate,
-    goal_minutes: u32,
     selected: Option<NaiveDate>,
-) -> rusqlite::Result<Month> {
-    let (start, end) = grid_range(first);
+) -> rusqlite::Result<Built> {
     let (a, b) = (
         start.format("%Y-%m-%d").to_string(),
         end.format("%Y-%m-%d").to_string(),
     );
-
-    // seconds per day per focus: one aggregate row per (day, focus) in the grid's 6 weeks
-    let mut secs: HashMap<String, [i64; 4]> = HashMap::new();
-    let mut stmt = conn.prepare_cached(&format!(
-        "SELECT day, focus, SUM({SESSION_SECS}) FROM timer_sessions
-         WHERE day BETWEEN ?1 AND ?2 GROUP BY day, focus"
-    ))?;
-    let rows = stmt.query_map([&a, &b], |r| {
-        Ok((
-            r.get::<_, String>(0)?,
-            r.get::<_, String>(1)?,
-            r.get::<_, i64>(2)?,
-        ))
-    })?;
-    for row in rows {
-        let (day, focus, s) = row?;
-        secs.entry(day).or_default()[focus_index(&focus)] += s;
-    }
-
     let written = day_tallies(conn, &a, &b)?;
-    let mut tally_totals = [0i64; 4];
 
-    // Events in the grid's 6 weeks (at most MAX_EVENTS_PER_DAY a day, see api.rs).
+    // Events in the range (at most MAX_EVENTS_PER_DAY a day, see api.rs).
     let mut events: HashMap<String, Vec<EventRow>> = HashMap::new();
     let mut stmt = conn.prepare(&format!(
         "SELECT day, kind, title, planned, start_time FROM events
@@ -316,21 +263,17 @@ pub fn build_month(
         })?
         .collect::<Result<_, _>>()?;
 
-    let goal_secs = i64::from(goal_minutes) * 60;
-    let mut cells = Vec::new();
-    let mut wrote_days = 0;
-    let mut month_days = 0;
-    let mut goal_days = 0;
-    let mut performances = 0;
-    let mut totals = [0i64; 4];
-
+    let mut out = Built {
+        cells: Vec::new(),
+        totals: [0; 4],
+        days: 0,
+        active_days: 0,
+        performances: 0,
+    };
     let mut d = start;
     while d <= end {
         let key = d.format("%Y-%m-%d").to_string();
-        let in_month = d.month() == first.month() && d.year() == first.year();
-        let per = secs.get(&key).copied().unwrap_or_default();
-        let total: i64 = per.iter().sum();
-        let is_goal = total > 0 && total >= goal_secs;
+        let counts = first.is_none_or(|f| d.month() == f.month() && d.year() == f.year());
 
         let mut evs = Vec::new();
         for e in events.get(&key).into_iter().flatten() {
@@ -339,8 +282,8 @@ pub fn build_month(
                 plan: e.planned,
                 perf: e.kind == "performing",
             });
-            if in_month && e.kind == "performing" && !e.planned {
-                performances += 1;
+            if counts && e.kind == "performing" && !e.planned {
+                out.performances += 1;
             }
         }
         if d >= today {
@@ -356,71 +299,65 @@ pub fn build_month(
             }
         }
 
-        if in_month {
-            if d <= today {
-                month_days += 1;
-            }
-            if total > 0 {
-                wrote_days += 1;
-            }
-            if is_goal {
-                goal_days += 1;
-            }
-            for (t, s) in totals.iter_mut().zip(per) {
-                *t += s;
-            }
-        }
         let day_tally = written.get(&key).copied().unwrap_or_default();
-        if in_month {
-            for (t, n) in tally_totals.iter_mut().zip(day_tally) {
+        if counts {
+            if d <= today {
+                out.days += 1;
+            }
+            if day_tally.iter().any(|n| *n > 0) {
+                out.active_days += 1;
+            }
+            for (t, n) in out.totals.iter_mut().zip(day_tally) {
                 *t += n;
             }
         }
-
-        let scale = total.max(3600);
-        let segs = FOCI
-            .iter()
-            .enumerate()
-            .filter(|(i, _)| per[*i] > 0)
-            .map(|(i, (focus, label))| Seg {
-                focus,
-                label,
-                w: per[i] * 100 / scale,
-            })
-            .collect();
-        let minutes = (total + 30) / 60;
-        cells.push(Cell {
-            href: format!("/calendar?month={}&day={key}", month_key(first)),
+        out.cells.push(Cell {
+            href: format!(
+                "/calendar?month={}&day={key}",
+                month_key(first.unwrap_or_else(|| month_start(d)))
+            ),
             num: d.day(),
-            out: !in_month,
+            out: !counts,
             today: d == today,
-            goal: is_goal,
             sel: selected == Some(d),
-            minutes,
-            bar_title: format!("{minutes} min"),
-            segs,
             tallies: tallies(day_tally),
             events: evs,
             day: key,
         });
         d += Duration::days(1);
     }
+    Ok(out)
+}
 
-    let total_min: i64 = totals.iter().sum::<i64>() / 60;
-    let summary = format!(
-        "Wrote on {wrote_days} of {month_days} days · hit goal on {goal_days} · {} in total · {}",
-        hours_minutes(total_min),
-        plural(performances, "performance", "performances"),
-    );
-    let legend = FOCI
+/// The four totals as legend entries (also the key to the circles' colours).
+fn tally_legend(totals: [i64; 4]) -> Vec<Tally> {
+    TALLIES
         .iter()
-        .enumerate()
-        .map(|(i, (focus, label))| LegendItem {
-            focus,
-            label,
-            total: hours_minutes(totals[i] / 60),
+        .zip(totals)
+        .map(|((kind, short, name), n)| Tally {
+            kind,
+            n,
+            word: name,
+            short,
+            title: tally_title(kind, n),
         })
-        .collect();
+        .collect()
+}
+
+pub fn build_month(
+    conn: &Connection,
+    first: NaiveDate,
+    today: NaiveDate,
+    selected: Option<NaiveDate>,
+) -> rusqlite::Result<Month> {
+    let (start, end) = grid_range(first);
+    let built = build_cells(conn, start, end, Some(first), today, selected)?;
+    let summary = format!(
+        "Active on {} of {} · {}",
+        built.active_days,
+        plural(built.days, "day", "days"),
+        plural(built.performances, "performance", "performances"),
+    );
     let (prev, next) = (prev_month(first), next_month(first));
     Ok(Month {
         title: first.format("%B %Y").to_string(),
@@ -430,20 +367,58 @@ pub fn build_month(
         prev_name: prev.format("%B").to_string(),
         next_name: next.format("%B").to_string(),
         summary,
-        legend,
-        tally_legend: TALLIES
-            .iter()
-            .zip(tally_totals)
-            .map(|((kind, short, name), n)| Tally {
-                kind,
-                n,
-                word: name,
-                short,
-                title: tally_title(kind, n),
-            })
-            .collect(),
-        cells,
+        tally_legend: tally_legend(built.totals),
+        cells: built.cells,
     })
+}
+
+/// The week (Sunday to Saturday) holding `today`, as the calendar shows it, with the
+/// week's totals. Home shows this.
+pub struct Week {
+    pub cells: Vec<Cell>,
+    pub totals: Vec<Tally>,
+}
+
+pub fn build_week(conn: &Connection, today: NaiveDate) -> rusqlite::Result<Week> {
+    let start = today - Duration::days(i64::from(today.weekday().num_days_from_sunday()));
+    let built = build_cells(conn, start, start + Duration::days(6), None, today, None)?;
+    Ok(Week {
+        cells: built.cells,
+        totals: tally_legend(built.totals),
+    })
+}
+
+/// Consecutive days, ending today or yesterday, on which at least one sticky (a stand-up
+/// sticky or a sketch card) was created, edited or moved. Walks the active days newest
+/// first and stops at the first gap, so it reads only as far back as the streak runs.
+pub fn streak(conn: &Connection, today: NaiveDate) -> rusqlite::Result<i64> {
+    let mut stmt = conn.prepare_cached(
+        "SELECT day FROM stickies WHERE day <= ?1
+         UNION SELECT pitch_day FROM scripts WHERE pitch_day <= ?1
+         UNION SELECT day FROM card_moves WHERE day <= ?1
+         UNION SELECT day FROM sticky_versions WHERE day <= ?1
+         UNION SELECT day FROM script_days WHERE day <= ?1
+         UNION SELECT day FROM note_days WHERE day <= ?1
+         ORDER BY 1 DESC",
+    )?;
+    let mut rows = stmt.query([today.format("%Y-%m-%d").to_string()])?;
+    let mut n = 0;
+    let mut expect = today;
+    while let Some(row) = rows.next()? {
+        let Some(day) = time::parse_day(&row.get::<_, String>(0)?) else {
+            continue;
+        };
+        // today may still be empty: the streak then ends yesterday
+        if n == 0 && day == today - Duration::days(1) {
+            expect = day;
+        }
+        if day != expect {
+            break;
+        }
+        n += 1;
+        expect = day - Duration::days(1);
+    }
+    Ok(n)
 }
 
 // ------------------------------------------------------------------ forms
@@ -552,14 +527,6 @@ pub fn routine_rows(conn: &Connection) -> rusqlite::Result<Vec<RoutineForm>> {
 
 // ------------------------------------------------------------------ day detail
 
-pub struct SessionRow {
-    pub start: String,
-    pub end: String,
-    pub focus: &'static str,
-    pub label: &'static str,
-    pub minutes: i64,
-}
-
 pub struct RoutineItem {
     pub time: String,
     pub title: String,
@@ -570,10 +537,6 @@ pub struct RoutineItem {
 pub struct DayDetail {
     pub day: String,
     pub day_fmt: String,
-    pub sessions: Vec<SessionRow>,
-    /// Show more for the day's later sessions.
-    pub more: Option<String>,
-    pub session_minutes: i64,
     pub touched: Vec<String>,
     pub events: Vec<EventForm>,
     pub routine: Vec<RoutineItem>,
@@ -607,63 +570,10 @@ const ACTIVITY_ORDER: [&str; 9] = [
     "memorized",
 ];
 
-/// A session's seconds in SQL, as `session_seconds` computes them.
-const SESSION_SECS: &str = "CASE WHEN seconds IS NOT NULL THEN max(seconds, 0)
-     ELSE max(0, coalesce(unixepoch(last_heartbeat_at) - unixepoch(started_at), 0)) END";
-
-/// Sessions listed in a day's detail before Show more, and the most a client may ask for.
-pub const DAY_SESSIONS: i64 = 50;
-pub const DAY_SESSIONS_MAX: i64 = 200;
 /// Events a day may hold (creating more is refused), so a day's list is bounded.
 pub const MAX_EVENTS_PER_DAY: i64 = 100;
 /// Rows the weekly routine may hold (creating more is refused).
 pub const MAX_ROUTINE: i64 = 200;
-
-/// One page of a day's timer sessions in start order, after the cursor.
-pub fn day_sessions(
-    conn: &Connection,
-    key: &str,
-    after: Option<&Cursor>,
-    limit: i64,
-) -> rusqlite::Result<(Vec<SessionRow>, Option<String>)> {
-    let (at, id) = after.map_or((String::new(), i64::MIN), |c| (c.key(0).to_string(), c.id));
-    let mut stmt = conn.prepare_cached(
-        "SELECT focus, seconds, started_at, ended_at, last_heartbeat_at, id FROM timer_sessions
-         WHERE day = ?1 AND (started_at > ?2 OR (started_at = ?2 AND id > ?3))
-         ORDER BY started_at, id LIMIT ?4",
-    )?;
-    let mut rows: Vec<(String, i64, SessionRow)> = stmt
-        .query_map(rusqlite::params![key, at, id, limit + 1], |r| {
-            let focus: String = r.get(0)?;
-            let started: String = r.get(2)?;
-            let ended: Option<String> = r.get(3)?;
-            let hb: String = r.get(4)?;
-            let secs = session_seconds(r.get(1)?, &started, &hb);
-            let end = ended.clone().unwrap_or_else(|| hb.clone());
-            Ok((
-                started.clone(),
-                r.get(5)?,
-                SessionRow {
-                    start: local_hhmm(&started),
-                    end: local_hhmm(&end),
-                    focus: FOCI[focus_index(&focus)].0,
-                    label: focus_label(&focus),
-                    minutes: (secs + 30) / 60,
-                },
-            ))
-        })?
-        .collect::<Result<_, _>>()?;
-    let more = paging::trim(&mut rows, limit);
-    let next = match rows.last() {
-        Some((at, id, _)) if more => Some(paging::more_url(
-            &format!("/calendar/day/{key}/sessions"),
-            &[],
-            &Cursor::of(&[at], *id),
-        )),
-        _ => None,
-    };
-    Ok((rows.into_iter().map(|(_, _, s)| s).collect(), next))
-}
 
 pub fn build_day(
     conn: &Connection,
@@ -671,14 +581,6 @@ pub fn build_day(
     today: NaiveDate,
 ) -> rusqlite::Result<DayDetail> {
     let key = day.format("%Y-%m-%d").to_string();
-
-    let (sessions, sessions_more) = day_sessions(conn, &key, None, DAY_SESSIONS)?;
-    // The day's total over every session, not only the ones listed.
-    let session_minutes: i64 = conn.query_row(
-        &format!("SELECT coalesce(SUM(({SESSION_SECS} + 30) / 60), 0) FROM timer_sessions WHERE day = ?1"),
-        [&key],
-        |r| r.get(0),
-    )?;
 
     let mut stmt =
         conn.prepare("SELECT kind, count(*) FROM activity WHERE day = ?1 GROUP BY kind")?;
@@ -759,9 +661,6 @@ pub fn build_day(
     Ok(DayDetail {
         day_fmt: time::fmt_day(&key),
         day: key,
-        sessions,
-        more: sessions_more,
-        session_minutes,
         touched,
         events,
         routine,

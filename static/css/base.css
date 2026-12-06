@@ -21,8 +21,8 @@ a { color: var(--color-accent); }
 .app { display: grid; grid-template-columns: 184px minmax(0, 1fr); min-height: 100vh; min-height: 100dvh; background-color: var(--color-page); background-image: var(--page-image); color: var(--color-ink); font-size: 0.9rem; line-height: 1.5; }
 .app button, .app select { font: inherit; color: inherit; border-radius: var(--radius-sm); }
 .app button:focus-visible, .app textarea:focus-visible, .app input:focus-visible, .app select:focus-visible, .app a:focus-visible, .app summary:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring-color); outline-offset: 1px; }
-/* owner nav: Home and shared pages, a rule, three mode folders, the timer pinned to the
-   bottom, Settings. Sticks to the viewport so the timer stays in reach. */
+/* owner nav: Home and shared pages, a rule, three mode folders, and Settings pinned to
+   the bottom. Sticks to the viewport. */
 .side { background-color: var(--color-page); background-image: var(--nav-image); color: var(--color-ink); border-right: var(--line-width) var(--border-style) var(--color-line); padding: 18px 14px; display: flex; flex-direction: column; gap: 2px; font-size: 0.9rem; line-height: 1.5; min-width: 0; position: sticky; top: 0; align-self: start; height: 100vh; height: 100dvh; }
 .navbar, .navscrim, .navhead { display: none; }
 .navlist { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; }
@@ -40,12 +40,7 @@ a { color: var(--color-accent); }
 .folder > summary:hover > span:first-child { text-decoration: underline; }
 .folder .here { width: 8px; height: 8px; background: var(--color-highlight); margin-left: auto; flex: none; }
 .folder .kids { display: flex; flex-direction: column; gap: 2px; margin: 0 0 6px 12px; padding-left: 10px; border-left: var(--line-width) var(--border-style) var(--color-line); }
-.navlist > [data-ui="timer-slot"] { margin-top: auto; padding: 12px 8px 4px; border-top: var(--line-width) var(--border-style) var(--color-line); display: flex; flex-direction: column; gap: 6px; flex: none; }
-#timer-slot b { font-size: 1.25rem; font-variant-numeric: tabular-nums; }
-#timer-slot b span { font-size: 0.8rem; font-weight: 400; color: var(--color-muted); }
-#timer-slot b .mt { font-size: inherit; font-weight: inherit; color: inherit; }
-#timer-slot .tcounts { font-size: 0.78rem; color: var(--color-muted); }
-.side a[data-variant~="settings"] { margin-top: 6px; font-size: 0.8rem; color: var(--color-muted); flex: none; }
+.side a[data-variant~="settings"] { margin-top: auto; font-size: 0.8rem; color: var(--color-muted); flex: none; }
 .side a[data-variant~="settings"].on { color: var(--color-accent); }
 .track { height: 5px; background: var(--color-line); }
 .track i { display: block; height: 100%; width: 0; background: var(--color-accent); }
@@ -231,23 +226,6 @@ dialog.modal[data-state~="loading"] { min-height: 6em; cursor: progress; }
 .run .len { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .run .tot { font-weight: 700; border-bottom: 0; }
 
-/* timer and focus */
-.tpop { padding: 20px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-.tpop .clock { font-size: 2.6rem; font-weight: 800; line-height: 1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
-.tpop .clock span { font-size: 0.9rem; font-weight: 400; letter-spacing: 0; color: var(--color-muted); }
-.focus { display: flex; flex-wrap: wrap; gap: 6px; }
-.focus button { background: var(--color-surface); border: var(--line-width) var(--border-style) var(--color-line); border-radius: var(--radius-sm); padding: 5px 10px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; font-size: 0.84rem; }
-.focus button[aria-pressed="true"] { border-color: var(--color-ink); font-weight: 700; }
-.dot { width: 9px; height: 9px; display: inline-block; flex: none; }
-.dot.standup, .cbar i.standup, .fill.standup { background: var(--color-focus-standup); }
-.dot.sketch, .cbar i.sketch, .fill.sketch { background: var(--color-focus-sketch); }
-.dot.improv, .cbar i.improv, .fill.improv { background: var(--color-focus-improv); }
-.dot.none, .cbar i.none, .fill.none { background: var(--color-focus-none); }
-.tlog { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-.tlog h4 { margin: 0; font-size: 0.8rem; font-weight: var(--heading-weight); padding-bottom: 6px; border-bottom: var(--rule-width) var(--border-style) var(--color-ink); }
-.sess { display: flex; flex-direction: column; }
-.sess > div { display: grid; grid-template-columns: 7.5em minmax(0, 1fr) auto; gap: 10px; padding: 7px 0; border-bottom: var(--line-width) var(--border-style) var(--color-line); font-variant-numeric: tabular-nums; align-items: center; }
-.sess .f { display: inline-flex; align-items: center; gap: 6px; }
 
 /* calendar */
 .calhead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; }
@@ -259,13 +237,10 @@ dialog.modal[data-state~="loading"] { min-height: 6em; cursor: progress; }
 .cal .wd { font-size: 0.7rem; color: var(--color-muted); padding: 4px 6px; border-right: var(--line-width) var(--border-style) var(--color-line); border-bottom: var(--line-width) var(--border-style) var(--color-line); }
 .cell { min-height: 76px; padding: 5px 6px; border-right: var(--line-width) var(--border-style) var(--color-line); border-bottom: var(--line-width) var(--border-style) var(--color-line); display: flex; flex-direction: column; gap: 4px; min-width: 0; font-variant-numeric: tabular-nums; }
 .cell .num { font-size: 0.8rem; color: var(--color-muted); display: flex; justify-content: space-between; gap: 4px; }
-.cell.goal .num b { color: var(--color-ink); }
 .cell .num b { font-weight: 700; }
 .cell.out { background: var(--color-desk); }
 .cell.sel { box-shadow: inset 0 0 0 2px var(--color-accent); }
 .cell.today .num b { background: var(--color-ink); color: var(--color-on-ink); padding: 0 5px; }
-.cbar { display: flex; height: 6px; background: var(--color-line); }
-.cbar i { display: block; height: 100%; }
 .ev { font-size: 0.68rem; line-height: 1.2; border-left: var(--rule-width) var(--border-style) var(--color-ink); padding-left: 4px; overflow-wrap: anywhere; }
 .ev.plan { border-left-style: dotted; color: var(--color-muted); }
 .daydetail { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px 32px; }
@@ -275,20 +250,6 @@ dialog.modal[data-state~="loading"] { min-height: 6em; cursor: progress; }
 
 /* home and questions */
 .sec { margin: 0; font-size: 0.8rem; font-weight: var(--heading-weight); font-family: var(--font-heading); padding-bottom: 6px; border-bottom: var(--rule-width) var(--border-style) var(--color-ink); }
-.todo { display: flex; flex-direction: column; border-top: var(--rule-width) var(--border-style) var(--color-ink); }
-.task { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; padding: 12px 0; border-bottom: var(--line-width) var(--border-style) var(--color-line); align-items: center; }
-.task .chk { width: 18px; height: 18px; border: var(--rule-width) var(--border-style) var(--color-ink); }
-.task .chk.done { background: var(--color-ink); }
-.task b { display: block; font-size: 1.05rem; }
-.task small { display: block; color: var(--color-muted); font-size: 0.8rem; margin-bottom: 6px; }
-.task .track { max-width: 320px; }
-.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 14px 24px; margin: 0; }
-.stats div { min-width: 0; }
-.stats dt { font-size: 0.76rem; color: var(--color-muted); }
-.stats dd { margin: 0; font-size: 1.5rem; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-.week { display: flex; flex-direction: column; max-width: 34em; }
-.week > div { display: grid; grid-template-columns: 5.5em minmax(0, 1fr) 4.5em; gap: 10px; align-items: center; padding: 5px 0; font-variant-numeric: tabular-nums; font-size: 0.84rem; }
-.week > div > span:last-child { text-align: right; color: var(--color-muted); }
 .qtext { margin: 0; font-size: 1.6rem; font-weight: var(--heading-weight); font-family: var(--font-heading); letter-spacing: -0.015em; line-height: 1.2; max-width: 22em; text-wrap: balance; }
 .qa { display: flex; flex-direction: column; gap: 4px; padding: 12px 0; border-bottom: var(--line-width) var(--border-style) var(--color-line); max-width: 38em; }
 .qa .qq { font-weight: 700; }
@@ -346,20 +307,16 @@ textarea.field { max-width: 38em; min-height: 6em; line-height: 1.6; }
 .once { background: var(--color-desk); border-radius: var(--radius-md); padding: 12px; display: flex; flex-direction: column; gap: 8px; max-width: 38em; }
 .once .token { background: var(--color-surface); }
 
-/* phone: the nav folds to a slim top bar (Menu, timer); Menu opens the list as a drawer.
-   nav.js toggles .open; without JS #nav-list:target does the same. No transform on the
-   drawer: it would trap the fixed timer panel inside it. */
+/* phone: the nav folds to a slim top bar (Menu); Menu opens the list as a drawer.
+   nav.js toggles .open; without JS #nav-list:target does the same. */
 @media (max-width: 700px) {
   .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
   .app > .side { z-index: 30; height: auto; align-self: stretch; flex-direction: row; align-items: center; border-right: 0; border-bottom: var(--line-width) var(--border-style) var(--color-line); padding: 2px 12px; }
   .navbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex: 1 1 auto; min-width: 0; }
   .side .navmenu { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; margin-left: -8px; font-weight: 700; }
   .side .navmenu::before { content: ""; width: 16px; height: 12px; flex: none; background: linear-gradient(currentColor, currentColor) top / 100% 2px no-repeat, linear-gradient(currentColor, currentColor) center / 100% 2px no-repeat, linear-gradient(currentColor, currentColor) bottom / 100% 2px no-repeat; }
-  .tpeek { background: none; border: 0; min-height: 44px; padding: 0 8px; margin-right: -8px; cursor: pointer; font-weight: 700; font-variant-numeric: tabular-nums; }
-  .tpeek[data-state~="goal"] { background: var(--color-highlight); color: var(--color-on-highlight); }
   .navlist { position: fixed; z-index: 40; top: 0; bottom: 0; left: -100vw; width: min(320px, 86vw); visibility: hidden; padding: 4px 14px 16px; background-color: var(--color-page); background-image: var(--nav-image); color: var(--color-ink); border-right: var(--border-width) var(--border-style) var(--color-ink); box-shadow: var(--shadow-popover); overscroll-behavior: contain; }
   .side.open .navlist, .navlist:target { left: 0; visibility: visible; }
-  .navlist .tpanel { visibility: visible; }
   .side.open .navscrim, .side:has(.navlist:target) .navscrim { display: block; position: fixed; inset: 0; z-index: 35; background: color-mix(in srgb, var(--color-ink) 35%, transparent); }
   .navhead { display: flex; justify-content: flex-end; flex: none; }
   .side .navlist a, .folder > summary { min-height: 44px; display: flex; align-items: center; }

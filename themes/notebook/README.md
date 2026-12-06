@@ -26,12 +26,11 @@ the project licence.
 | File | What |
 |---|---|
 | `mic.svg`, `plane.svg`, `stool.svg` | Page-title doodles for Stand-up, Sketch and Improv |
-| `stopwatch.svg` | Timer panel |
 | `bricks.svg` | Comedy-club wall on the sign-in page (with `mic.svg`) |
 | `stars.svg` | Chalk stars at the foot of the nav |
 | `arrow.svg` | Empty states |
 | `coffee.svg` | Coffee ring on the page |
-| `tape.svg`, `clip.svg` | Masking tape on stickies and the timer card, paper clip on script pages |
+| `tape.svg`, `clip.svg` | Masking tape on stickies, paper clip on script pages |
 | `tick.svg`, `circle.svg`, `strike.svg`, `rule.svg` | Hand-drawn tick, circled choice, pen strike-through, ruled underline |
 
 ## Fonts

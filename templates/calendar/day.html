@@ -2,19 +2,6 @@
 <h2 class="dt dsel" data-day="{{ detail.day }}" data-ui="day-detail-title" data-ui-kind="unique">{{ detail.day_fmt }}</h2>
 <div class="daydetail" data-ui="day-detail" data-ui-kind="unique">
   <div data-ui="layout" data-ui-kind="shared">
-    <h5 data-ui="day-detail-heading" data-ui-kind="unique">Sessions · {{ detail.session_minutes }} min</h5>
-    {% if detail.sessions.is_empty() %}
-    <p class="meta" data-ui="empty-state" data-ui-kind="shared">No timer sessions.</p>
-    {% else %}
-    <div class="sess" data-ui="session-list" data-ui-kind="shared">
-      {% for s in detail.sessions %}
-      {% include "calendar/_session.html" %}
-      {% endfor %}
-      {%- let more = detail.more.clone() %}{% include "_more.html" %}
-    </div>
-    {% endif %}
-  </div>
-  <div data-ui="layout" data-ui-kind="shared">
     <h5 data-ui="day-detail-heading" data-ui-kind="unique">What you touched</h5>
     {% if detail.touched.is_empty() %}
     <p class="meta" data-ui="empty-state" data-ui-kind="shared">Nothing recorded.</p>

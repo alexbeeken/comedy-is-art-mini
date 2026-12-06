@@ -5,15 +5,6 @@
 {% block content %}
 <h1 class="dt" data-ui="page-header" data-ui-kind="region">Settings</h1>
 
-<section class="setting" aria-labelledby="goal-h" data-ui="section" data-ui-kind="shared">
-  <h2 class="sec" id="goal-h" data-ui="section-heading" data-ui-kind="shared">Daily writing goal</h2>
-  <form method="post" action="/settings/goal" class="seg" aria-label="Daily writing goal" data-ui="segmented" data-ui-kind="shared">
-    <button type="submit" name="minutes" value="30" aria-pressed="{% if page.goal_minutes == 30 %}true{% else %}false{% endif %}" data-ui="segmented-option" data-ui-kind="shared">30 min</button>
-    <button type="submit" name="minutes" value="60" aria-pressed="{% if page.goal_minutes == 60 %}true{% else %}false{% endif %}" data-ui="segmented-option" data-ui-kind="shared">60 min</button>
-  </form>
-  <p class="meta" data-ui="meta" data-ui-kind="shared">Home ticks the writing task when the timer reaches this.</p>
-</section>
-
 {% include "settings/_passkeys.html" %}
 
 <section class="setting" aria-labelledby="google-h" data-ui="section" data-ui-kind="shared">

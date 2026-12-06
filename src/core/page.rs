@@ -1,8 +1,8 @@
 //! What every page template gets: `page: Page`, the mode, the active nav item, the
-//! title and the daily goal, plus static asset URLs and rendering helpers.
+//! title, plus static asset URLs and rendering helpers.
 //!
 //! The owner nav is one list: Home and the shared pages, then a folder per mode. The
-//! "current mode" (timer focus, the mode doodle) is the mode of the last mode page
+//! "current mode" (the mode doodle) is the mode of the last mode page
 //! visited: [`remember_mode`] stores it in `cia_mode`. Which folders are open is kept by
 //! `static/js/nav.js` in `cia_nav`, so the server renders them open.
 //!
@@ -24,11 +24,9 @@ use axum_extra::extract::cookie::CookieJar;
 use rust_embed::Embed;
 
 use crate::app::AppState;
-use crate::core::auth::{Owner, Viewer};
-use crate::core::db;
+use crate::core::auth::Owner;
 use crate::core::error::{PageError, PageResult};
 use crate::core::theme::ActiveTheme;
-use crate::features::timer;
 
 pub const MODE_COOKIE: &str = "cia_mode";
 /// Open nav folders, e.g. `standup.improv` (written by `static/js/nav.js`).
@@ -139,12 +137,6 @@ pub struct Page {
     /// The `href` of the active nav item ("" for none).
     pub active: &'static str,
     pub title: String,
-    /// `settings.daily_goal_minutes` (30 or 60).
-    pub goal_minutes: u32,
-    /// The timer's first state for `#timer-slot` (`data-timer`): the JSON `GET /api/timer`
-    /// returns. Only owner pages have it; guest pages and `Page::new` have `None`, and the
-    /// timer script then asks the server itself.
-    pub timer_json: Option<String>,
     /// The install's active theme (`data-theme` and `/theme/theme.css`).
     pub theme: ActiveTheme,
     /// Folders this browser left open (`cia_nav`); `None` if it never chose.
@@ -169,8 +161,6 @@ impl Page {
             mode,
             active: "",
             title: String::new(),
-            goal_minutes: 30,
-            timer_json: None,
             theme: ActiveTheme::default(),
             open_folders: None,
         }
@@ -249,29 +239,6 @@ impl FromRequestParts<AppState> for Page {
             .get(MODE_COOKIE)
             .and_then(|c| Mode::parse(c.value()))
             .unwrap_or_default();
-        // Owner pages carry the timer snapshot, which holds the goal, so the goal is read
-        // once. The viewer is already resolved when a handler lists `Owner` or `Viewer`
-        // before `Page`; anyone else (a guest, a public page) pays for no snapshot.
-        let owner = parts.extensions.get::<Viewer>() == Some(&Viewer::Owner);
-        let snap = owner.then(|| state.db.with(timer::snapshot_now)).flatten();
-        let (goal_minutes, timer_json) = match snap {
-            Some(v) => (
-                v["goal_minutes"].as_u64().unwrap_or(30) as u32,
-                Some(v.to_string()),
-            ),
-            None => {
-                let goal: Option<String> = state.db.with(|conn| {
-                    db::one(
-                        conn,
-                        "SELECT value FROM settings WHERE key = 'daily_goal_minutes'",
-                        [],
-                        |r| r.get(0),
-                    )
-                    .ok()
-                });
-                (goal.and_then(|g| g.parse().ok()).unwrap_or(30), None)
-            }
-        };
         let open_folders = jar
             .get(NAV_COOKIE)
             .map(|c| c.value().split('.').filter_map(Mode::parse).collect());
@@ -279,8 +246,6 @@ impl FromRequestParts<AppState> for Page {
             mode,
             active: "",
             title: String::new(),
-            goal_minutes,
-            timer_json,
             theme: state.theme.get(),
             open_folders,
         })

@@ -29,7 +29,6 @@ const PAGES: &[&str] = &[
     "/sketch/portfolio",
     "/sketch/guests",
     "/sketch/scripts/421/comments",
-    "/api/timer",
     "/api/archive?kind=standup",
     "/api/sets",
 ];

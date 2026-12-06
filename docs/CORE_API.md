@@ -10,7 +10,7 @@ async fn page(_: Owner, page: Page) -> PageResult {
 }
 ```
 
-- `Page` is an extractor with `mode`, `active`, `title`, `goal_minutes` and `page.asset("css/x.css")` (cache-busted URL).
+- `Page` is an extractor with `mode`, `active`, `title` and `page.asset("css/x.css")` (cache-busted URL).
 - Templates: `{% extends "base.html" %}` with blocks `head`, `content`, `scripts`; the struct needs `page: Page`. Guest pages extend `guest_base.html` (extra block `bar`).
 - `render(&impl Template) -> PageResult`. Errors: `ApiError` / `PageError` with `bad_request, unauthorized, forbidden, not_found, conflict, invalid (422), internal`; both convert from `rusqlite::Error` (no rows → 404). Result types `ApiResult<T>`, `PageResult`.
 - Replace the stub helpers (`not_built…`) in your module; unbuilt APIs currently return 501.
