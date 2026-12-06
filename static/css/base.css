@@ -101,10 +101,12 @@ a { color: var(--color-accent); }
    month and per earlier month. A pile is a button: two tilted sheets behind a face
    (::after), a band with the day or month, and the count in a round badge where a
    sticky has its star. Opened, the pile becomes just its band above what it holds. */
-.boardbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px; }
-.groupby { margin: 4px 0 12px; }
-.groupby label { display: inline-flex; align-items: center; gap: 8px; font-size: 0.86rem; }
-.groupby .field { width: auto; }
+.boardbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; }
+/* the Bundles grouping: one stack icon next to the star, filled while the board is bundled */
+.groupfilter { align-self: flex-start; display: inline-block; margin: 4px 0 12px; }
+.groupfilter::before { width: 24px; height: 24px; -webkit-mask-image: url(../stack.svg); mask-image: url(../stack.svg); }
+.groupfilter[data-state~="on"] { opacity: 1; }
+.groupfilter[data-state~="on"]::before { -webkit-mask-image: url(../stack-on.svg); mask-image: url(../stack-on.svg); }
 .bundle-today { margin: 0; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 0.75rem; font-weight: 700; }
 .bundle-today .meta { font-size: inherit; font-weight: 400; }
 /* (.col > .bundle outranks the button reset, so the pile keeps the hand font) */
@@ -385,7 +387,7 @@ textarea.field { max-width: 38em; min-height: 6em; line-height: 1.6; }
   :root .moveto > button { min-height: 44px; min-width: 44px; padding: 0 10px; }
   :root .star { min-height: 44px; min-width: 44px; display: grid; place-items: start end; }
   :root .mhead > .star { place-items: center; }
-  :root .starfilter { display: inline-grid; place-items: center; }
+  :root .starfilter, :root .groupfilter { display: inline-grid; place-items: center; }
   :root .moveto-menu button { min-height: 44px; padding: 0 12px; }
   :root .joke { gap: 4px 2px; line-height: 1.2; }
   :root .joke button { min-height: 40px; padding: 0 8px; font: inherit; line-height: 1.2; color: inherit; }

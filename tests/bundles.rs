@@ -36,6 +36,14 @@ async fn a_small_column_and_show_all_stay_flat() {
     // ten cards is not more than ten: no piles even with Bundles chosen
     let res = owner.get("/standup/board?group=bundles").await;
     assert!(res.body.contains("data-group=\"bundles\""));
+    // the grouping is one icon: filled while bundled, named for screen readers, no page text
+    assert!(res
+        .body
+        .contains("href=\"?group=all\" aria-label=\"Grouped into bundles. Show all\""));
+    assert!(res
+        .body
+        .contains("data-ui=\"group-filter\" data-ui-kind=\"shared\" data-state=\"on\""));
+    assert!(!res.body.contains("<select") && !res.body.contains(">Show all<"));
     let col = column(&res.body, "observation");
     assert!(!col.contains("data-bundled") && !col.contains("class=\"bundle\""));
     assert!(col.contains("old 1") && col.contains("old 10"));
@@ -44,6 +52,9 @@ async fn a_small_column_and_show_all_stay_flat() {
     stickies(&app, "observation", "2020-03-05", "more", 1);
     let all = owner.get("/standup/board?group=all").await;
     assert!(!all.body.contains("data-group=\"bundles\""));
+    assert!(all
+        .body
+        .contains("href=\"?group=bundles\" aria-label=\"Group into bundles\""));
     assert!(!all.body.contains("class=\"bundle\""));
     assert!(column(&all.body, "observation").contains("old 1"));
     assert!(all

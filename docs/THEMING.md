@@ -241,6 +241,7 @@ The owner nav, top to bottom: `nav-list` holds Home and the shared pages (`nav-l
 | `focus-dot` | shared | Small square in a focus colour. | owner layout (timer.js), calendar | standup, sketch, improv, none |  |
 | `form` | shared | A form. | long code, setup, sign-in, Google settings, guest home, guest codes, manage questions, random words, sketch board, sets, settings, shows, ideas, tape, tape view |  |  |
 | `form-error` | shared | Error or alert line under a form. | memorizer, sketch board, note modal, owner layout (timer.js), calendar, routine, owner comments, Google settings, guest codes, shows, ideas, tape, tape view |  |  |
+| `group-filter` | shared | The Bundles grouping at the top of a board: one stack icon link, an outline for Show all and filled while the board is grouped into bundles. Its name is in `aria-label` and `title`, not in page text. | stand-up board, sketch board |  | on |
 | `inline-confirm` | shared | "Are you sure" row that replaces browser dialogs. | any page (core.js) |  |  |
 | `inline-confirm-text` | shared | Question text of an inline confirm. | archive, any page (core.js) |  |  |
 | `inline-prompt` | shared | One-field inline form (rename and similar). | any page (core.js) |  |  |
