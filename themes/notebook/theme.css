@@ -55,6 +55,8 @@
   --sticky-pitch: var(--color-sticky-alt);
   --sticky-script: #D7E8FA;
   --sticky-mixed: #E3D5F7;
+  /* calendar tallies: jokes need their own colour there, apart from observations */
+  --tally-joke: #F8B9AD;
   --sticky-text: #1F2A3D;
   --sticky-rotate: -1deg;
   --sticky-image: linear-gradient(to bottom, rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0) 40%);

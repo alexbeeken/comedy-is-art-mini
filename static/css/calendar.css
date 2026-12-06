@@ -22,23 +22,20 @@
 .routine { display: flex; flex-direction: column; gap: 8px; }
 .routine .evform { border-bottom: var(--line-width) var(--border-style) var(--color-line); }
 
-/* Tallies: badges in a day's cell for what was written (observations, jokes, pitches, in
-   their sticky colours) and how many cards moved to a new column (movement, ink outline).
-   Each badge leads with a letter, so the kinds read apart without colour too. */
+/* Tallies: small circles in a day's cell, a number in each. The colour says what is
+   counted: observations yellow, jokes coral, pitches blue, movement (cards moved to a new
+   column) purple. No words in the cell; each circle's title and aria-label name it, and
+   the legend above the grid is the key. Jokes take --tally-joke; the rest reuse the sticky colours. */
 .tallies { display: flex; flex-wrap: wrap; gap: 3px; }
-.tally { display: inline-flex; align-items: baseline; gap: 3px; padding: 0 5px; border-radius: var(--radius-pill); border: var(--line-width) solid var(--color-sticky-meta); background-color: var(--sticky-observation); color: var(--sticky-text); font-size: 0.68rem; line-height: 1.5; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.tally::before { content: attr(data-short); font-weight: 700; opacity: 0.7; }
-.tally[data-variant~="joke"] { background-color: var(--sticky-joke); }
+.tally { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 1.7em; height: 1.7em; padding: 0 0.3em; border-radius: var(--radius-pill); border: var(--line-width) solid var(--color-sticky-meta); background-color: var(--sticky-observation); color: var(--sticky-text); font-size: 0.68rem; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tally[data-variant~="joke"] { background-color: var(--tally-joke); }
 .tally[data-variant~="pitch"] { background-color: var(--sticky-pitch); }
-.tally[data-variant~="movement"] { background-color: var(--color-surface); color: var(--color-ink); border-color: var(--color-ink); }
+.tally[data-variant~="movement"] { background-color: var(--sticky-mixed); }
 .tally b { font-weight: 700; }
 .tally-legend { margin-top: -8px; }
 
 /* phone: a tapped day scrolls its list into view, clear of the sticky top bar */
 @media (max-width: 700px) {
-  /* narrow cells: letter and number only */
-  .cell .tally-word { display: none; }
-  .cell .tally { padding: 0 3px; gap: 2px; }
   .tallies { gap: 2px; }
   #day-detail { scroll-margin-top: 64px; }
   .evrow > summary { display: flex; align-items: center; min-height: 44px; }

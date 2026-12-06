@@ -107,20 +107,20 @@ pub struct Tally {
     /// `observation`, `joke`, `pitch` or `movement` (the badge's `data-variant`).
     pub kind: &'static str,
     pub n: i64,
-    /// The word beside the number on wide screens ("obs", "jokes", "pitches", "moved").
+    /// What it counts ("Observations", "Jokes", "Pitches", "Movement"), shown in the legend.
     pub word: &'static str,
-    /// One letter for narrow cells ("O", "J", "P", "M").
+    /// One letter ("O", "J", "P", "M") for themes that cannot tell the kinds apart by colour.
     pub short: &'static str,
     /// The full sentence, for the tooltip and screen readers.
     pub title: String,
 }
 
 /// What the four tallies are, in the order they show.
-const TALLIES: [(&str, &str, &str, &str); 4] = [
-    ("observation", "O", "Observations", "obs"),
-    ("joke", "J", "Jokes", "jokes"),
-    ("pitch", "P", "Pitches", "pitches"),
-    ("movement", "M", "Movement", "moved"),
+const TALLIES: [(&str, &str, &str); 4] = [
+    ("observation", "O", "Observations"),
+    ("joke", "J", "Jokes"),
+    ("pitch", "P", "Pitches"),
+    ("movement", "M", "Movement"),
 ];
 
 fn tally_title(kind: &str, n: i64) -> String {
@@ -135,26 +135,15 @@ fn tally_title(kind: &str, n: i64) -> String {
     }
 }
 
-fn tally_word(kind: &str, n: i64) -> &'static str {
-    match (kind, n) {
-        ("observation", _) => "obs",
-        ("joke", 1) => "joke",
-        ("joke", _) => "jokes",
-        ("pitch", 1) => "pitch",
-        ("pitch", _) => "pitches",
-        _ => "moved",
-    }
-}
-
 fn tallies(per: [i64; 4]) -> Vec<Tally> {
     TALLIES
         .iter()
         .zip(per)
         .filter(|(_, n)| *n > 0)
-        .map(|((kind, short, _, _), n)| Tally {
+        .map(|((kind, short, name), n)| Tally {
             kind,
             n,
-            word: tally_word(kind, n),
+            word: name,
             short,
             title: tally_title(kind, n),
         })
@@ -444,7 +433,7 @@ pub fn build_month(
         tally_legend: TALLIES
             .iter()
             .zip(tally_totals)
-            .map(|((kind, short, name, _), n)| Tally {
+            .map(|((kind, short, name), n)| Tally {
                 kind,
                 n,
                 word: name,
