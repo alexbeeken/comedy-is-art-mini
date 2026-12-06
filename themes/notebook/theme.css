@@ -355,7 +355,8 @@
 [data-theme="notebook"] textarea[data-ui="field"] {
   border: 1.5px solid #8FA6C4;
   border-radius: 3px;
-  background-color: rgba(255, 255, 255, 0.7);
+  /* opaque: only the box's own rules show, never the page's lines through it */
+  background-color: var(--nb-paper);
   padding: 4px 8px;
   line-height: 1.75;
   background-image: repeating-linear-gradient(to bottom, transparent 0, transparent calc(1.75em - 1px), var(--nb-rule) calc(1.75em - 1px), var(--nb-rule) 1.75em);
@@ -363,6 +364,8 @@
   background-origin: content-box;
   background-attachment: local;
 }
+/* the focus tint, mixed with the paper so it stays opaque too */
+[data-theme="notebook"] textarea[data-ui="field"]:focus { background-color: color-mix(in srgb, rgb(255, 228, 94) 30%, var(--nb-paper)); }
 [data-theme="notebook"] select[data-ui="field"] { background-color: rgba(255, 255, 255, 0.6); }
 [data-theme="notebook"] [data-ui="field-label"] { font-family: var(--font-hand); font-size: 1rem; }
 
