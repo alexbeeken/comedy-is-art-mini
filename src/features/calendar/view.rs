@@ -115,10 +115,11 @@ pub struct Tally {
     pub title: String,
 }
 
-/// What the four tallies are, in the order they show.
+/// What the four tallies are, in the order they show: each keeps its place in a cell
+/// (coral, yellow, blue, purple), so a kind with nothing that day leaves its place empty.
 const TALLIES: [(&str, &str, &str); 4] = [
-    ("observation", "O", "Observations"),
     ("joke", "J", "Jokes"),
+    ("observation", "O", "Observations"),
     ("pitch", "P", "Pitches"),
     ("movement", "M", "Movement"),
 ];
@@ -139,7 +140,7 @@ fn tallies(per: [i64; 4]) -> Vec<Tally> {
     TALLIES
         .iter()
         .zip(per)
-        .filter(|(_, n)| *n > 0)
+        .filter(|_| per.iter().any(|n| *n > 0))
         .map(|((kind, short, name), n)| Tally {
             kind,
             n,
@@ -150,14 +151,14 @@ fn tallies(per: [i64; 4]) -> Vec<Tally> {
         .collect()
 }
 
-/// Per day in `[a, b]`: observations, jokes and pitches written, and cards moved to a new
+/// Per day in `[a, b]`: jokes, observations and pitches written, and cards moved to a new
 /// column. Written counts come from the cards themselves (archived ones included: they
 /// were still written that day); movement from `card_moves`. Three grouped queries over
 /// the grid's six weeks, each on an index by day.
 fn day_tallies(conn: &Connection, a: &str, b: &str) -> rusqlite::Result<HashMap<String, [i64; 4]>> {
     let mut out: HashMap<String, [i64; 4]> = HashMap::new();
     let mut stmt = conn.prepare_cached(
-        "SELECT day, CASE kind WHEN 'joke' THEN 1 ELSE 0 END, count(*) FROM stickies
+        "SELECT day, CASE kind WHEN 'joke' THEN 0 ELSE 1 END, count(*) FROM stickies
           WHERE day BETWEEN ?1 AND ?2 GROUP BY 1, 2
          UNION ALL
          SELECT pitch_day, 2, count(*) FROM scripts

@@ -336,7 +336,7 @@ The owner nav, top to bottom: `nav-list` holds Home and the shared pages (`nav-l
 | `day-detail-list` | unique | List of things touched. | calendar |  |  |
 | `day-detail-title` | unique | Date of the selected day. | calendar |  |  |
 | `day-tallies` | unique | The row of badges in a day's cell. | calendar |  |  |
-| `day-tally` | unique | One circle with a number: how many observations, jokes or pitches were written that day, or how many cards moved to a new column (movement). Colour says which: `--sticky-observation`, `--tally-joke`, `--sticky-pitch`, and `--sticky-mixed` for movement. No words; the name is in `title` and `aria-label`. `data-short` holds a letter (O, J, P, M) for a theme without colours to show. | calendar | observation, joke, pitch, movement |  |
+| `day-tally` | unique | One circle with a number: how many observations, jokes or pitches were written that day, or how many cards moved to a new column (movement). Colour says which: `--sticky-observation`, `--tally-joke`, `--sticky-pitch`, and `--sticky-mixed` for movement. No words; the name is in `title` and `aria-label`. `data-short` holds a letter (O, J, P, M) for a theme without colours to show. Each kind keeps its place in the cell; one with nothing that day is rendered `empty` (unseen, no number). | calendar | observation, joke, pitch, movement | empty |
 | `day-tally-count` | unique | The number in a badge. | calendar |  |  |
 | `deck-card` | unique | The drawn game or warm-up card. | games, warm-ups |  | error |
 | `deck-card-text` | unique | How to play. | games, warm-ups |  |  |

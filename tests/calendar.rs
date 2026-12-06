@@ -260,10 +260,12 @@ async fn cells_show_what_was_written_and_moved() {
     assert!(c.contains("aria-label=\"2 observations written\""), "{c}");
     assert!(c.contains("aria-label=\"1 joke written\""));
     assert!(c.contains("aria-label=\"1 pitch written\""));
-    assert!(
-        !c.contains("data-variant=\"movement\""),
-        "nothing moved yet"
-    );
+    assert!(!c.contains("aria-label=\"Movement"), "nothing moved yet");
+    // its place is kept, empty, and the four are always in the same order
+    assert!(c.contains("data-variant=\"movement\" data-state=\"empty\""));
+    let at = |k: &str| c.find(&format!("data-variant=\"{k}\"")).unwrap();
+    assert!(at("joke") < at("observation") && at("observation") < at("pitch"));
+    assert!(at("pitch") < at("movement"));
 
     // reordering inside a column is not movement; changing column is, every time
     let mv = |id: i64, col: &'static str| {
