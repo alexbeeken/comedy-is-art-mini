@@ -42,6 +42,7 @@
   --sticky-joke: var(--color-sticky);
   --sticky-pitch: var(--color-sticky-alt);
   --sticky-script: var(--color-sticky-alt);
+  --sticky-mixed: var(--color-sticky);
   --sticky-text: var(--color-ink);
   --sticky-rotate: none;
   --sticky-image: none;

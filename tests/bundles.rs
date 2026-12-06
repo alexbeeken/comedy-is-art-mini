@@ -36,24 +36,35 @@ async fn a_small_column_and_show_all_stay_flat() {
     // ten cards is not more than ten: no piles even with Bundles chosen
     let res = owner.get("/standup/board?group=bundles").await;
     assert!(res.body.contains("data-group=\"bundles\""));
+    // the grouping is one icon: filled while bundled, named for screen readers, no page text
+    assert!(res
+        .body
+        .contains("href=\"?group=all\" aria-label=\"Grouped into bundles. Show all\""));
+    assert!(res
+        .body
+        .contains("data-ui=\"group-filter\" data-ui-kind=\"shared\" data-state=\"on\""));
+    assert!(!res.body.contains("<select") && !res.body.contains(">Show all<"));
     let col = column(&res.body, "observation");
     assert!(!col.contains("data-bundled") && !col.contains("class=\"bundle\""));
     assert!(col.contains("old 1") && col.contains("old 10"));
-    assert!(res
-        .header("set-cookie")
-        .unwrap()
-        .starts_with("cia_group=standup;"));
 
     // an eleventh card tips it over, but only under Bundles
     stickies(&app, "observation", "2020-03-05", "more", 1);
     let all = owner.get("/standup/board?group=all").await;
     assert!(!all.body.contains("data-group=\"bundles\""));
+    assert!(all
+        .body
+        .contains("href=\"?group=bundles\" aria-label=\"Group into bundles\""));
     assert!(!all.body.contains("class=\"bundle\""));
     assert!(column(&all.body, "observation").contains("old 1"));
+    assert!(all
+        .header("set-cookie")
+        .unwrap()
+        .starts_with("cia_flat=standup;"));
     let plain = owner.get("/standup/board").await;
     assert!(
-        !plain.body.contains("class=\"bundle\""),
-        "Show all is the default"
+        plain.body.contains("class=\"bundle\""),
+        "Bundles is the default"
     );
 }
 
@@ -92,7 +103,7 @@ async fn a_big_column_shows_today_and_piles_that_load_on_demand() {
             || col.contains("data-bundle=\"/standup/board/bundle?col=observation&month=2020-03\"")
     );
     assert!(col.contains("aria-label=\"March 2020, 6 notes\""));
-    assert!(col.contains("data-variant=\"month\""));
+    assert!(col.contains("data-variant=\"month observation\""));
     assert!(col.contains(">2 days<") && col.contains(">1 day<"));
     // the small column next to it is untouched
     let joke = column(&res.body, "joke");
@@ -107,7 +118,7 @@ async fn a_big_column_shows_today_and_piles_that_load_on_demand() {
     let fifth = month.body.find("data-bundle-key=\"2020-03-05\"").unwrap();
     assert!(ninth < fifth);
     assert!(month.body.contains("aria-label=\"Mon 9 Mar, 2 notes\""));
-    assert!(month.body.contains("data-variant=\"day\""));
+    assert!(month.body.contains("data-variant=\"day observation\""));
     assert!(!month.body.contains("class=\"sticky\""));
 
     // a day opens into its cards, in board order
@@ -186,15 +197,13 @@ async fn the_sketch_board_bundles_too() {
             .unwrap();
         }
     });
-    let res = owner.get("/sketch/board?group=bundles").await;
-    assert!(res
-        .header("set-cookie")
-        .unwrap()
-        .starts_with("cia_group=sketch;"));
+    let res = owner.get("/sketch/board").await;
     let col = column(&res.body, "ideas");
     assert!(col.contains("data-bundled"));
     assert!(col.contains("idea 12") && !col.contains("idea 1<"));
     assert!(col.contains("aria-label=\"March 2020, 9 notes\""));
+    // a pile of blue cards is blue
+    assert!(col.contains("data-variant=\"month pitch\""));
     let day = owner
         .get("/sketch/board/bundle?col=ideas&day=2020-03-05")
         .await;

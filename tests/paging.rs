@@ -128,7 +128,7 @@ async fn standup_board_columns_page_by_30_with_true_counts() {
     stickies(&app, "joke", 150);
     stickies(&app, "observation", 3);
     let c = app.owner();
-    let html = get(&c, "/standup/board").await;
+    let html = get(&c, "/standup/board?group=all").await;
     let joke = column(&html, "joke");
     assert_eq!(sticky_ids(joke).len(), 30);
     assert_eq!(count_in(joke), 150);
@@ -178,7 +178,7 @@ async fn moves_into_a_partly_loaded_column_land_where_the_client_shows_them() {
     stickies(&app, "joke", 75);
     stickies(&app, "observation", 3);
     let c = app.owner();
-    let html = get(&c, "/standup/board").await;
+    let html = get(&c, "/standup/board?group=all").await;
     let joke = column(&html, "joke");
     let loaded = sticky_ids(joke);
     let next_page = more(joke).unwrap();
@@ -241,7 +241,7 @@ async fn moves_into_a_partly_loaded_column_land_where_the_client_shows_them() {
         200
     );
     // Reload: the first page shows exactly what the client showed.
-    let html = get(&c, "/standup/board").await;
+    let html = get(&c, "/standup/board?group=all").await;
     let joke = column(&html, "joke");
     let first = sticky_ids(joke);
     assert_eq!(&first[0], top);
@@ -281,7 +281,7 @@ async fn sketch_board_pages_columns_and_moves_with_partly_loaded_columns() {
     );
     let note = app.add_note("An idea\nwith legs");
     let c = app.owner();
-    let html = get(&c, "/sketch/board").await;
+    let html = get(&c, "/sketch/board?group=all").await;
     let legs = column(&html, "legs");
     let loaded = sticky_ids(legs);
     assert_eq!((loaded.len(), count_in(legs)), (30, 70));
@@ -323,7 +323,7 @@ async fn sketch_board_pages_columns_and_moves_with_partly_loaded_columns() {
         )
         .await;
     assert_eq!(r.status, 200);
-    let html = get(&c, "/sketch/board").await;
+    let html = get(&c, "/sketch/board?group=all").await;
     assert_eq!(count_in(column(&html, "legs")), 70);
     assert_eq!(sticky_ids(column(&html, "ideas")), vec![note.to_string()]);
 }

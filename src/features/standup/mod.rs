@@ -520,6 +520,7 @@ fn bundle_source(key: &'static str, only: bool) -> bundles::Source<'static> {
     bundles::Source {
         table: "stickies",
         day_expr: "day",
+        kind_expr: "kind",
         path: "/standup/board/bundle",
         col: key,
         starred: only,

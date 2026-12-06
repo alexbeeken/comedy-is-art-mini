@@ -1,7 +1,8 @@
 //! Bundles: a way of grouping a board column by date so old cards take little room.
 //!
-//! With the grouping set to **Bundles** (`?group=bundles`, kept per view on this device in
-//! the `cia_group` cookie like the Starred filter), a column holding more than
+//! With the grouping set to **Bundles** (the default; `?group=all` turns it off for a view,
+//! remembered on this device in the `cia_flat` cookie like the Starred filter, and
+//! `?group=bundles` turns it back on), a column holding more than
 //! [`THRESHOLD`] cards shows today's cards in full, one pile per earlier day of this
 //! month and one pile per earlier month. A pile is a button carrying only a label and a
 //! count; its cards are fetched when it is opened (a month opens into day piles, a day
@@ -21,7 +22,9 @@ use serde::Deserialize;
 
 use crate::core::paging::{self, Cursor};
 
-pub const COOKIE: &str = "cia_group";
+/// Lists the views set to Show all. Bundles is the default, so no cookie means every
+/// board is bundled. (The older `cia_group` cookie listed the bundled views; it is ignored.)
+pub const COOKIE: &str = "cia_flat";
 
 /// The views that have the grouping choice.
 pub const VIEWS: [&str; 2] = ["standup", "sketch"];
@@ -51,11 +54,12 @@ pub struct Grouping {
 impl Grouping {
     pub fn read(jar: &CookieJar, view: &'static str, q: &GroupQuery) -> Grouping {
         let stored = jar.get(COOKIE).map(|c| c.value()).unwrap_or("");
-        let mut views: Vec<&str> = VIEWS
+        // The cookie names the views set to Show all.
+        let mut flat: Vec<&str> = VIEWS
             .into_iter()
             .filter(|v| stored.split('.').any(|s| s == *v))
             .collect();
-        let was = views.contains(&view);
+        let was = !flat.contains(&view);
         let on = match q.group.as_deref() {
             Some("bundles") => true,
             Some("all") => false,
@@ -65,15 +69,15 @@ impl Grouping {
             return Grouping { on, set: None };
         }
         if on {
-            views.push(view);
+            flat.retain(|v| *v != view);
         } else {
-            views.retain(|v| *v != view);
+            flat.push(view);
         }
         Grouping {
             on,
             set: Some(format!(
                 "{COOKIE}={}; Path=/; Max-Age=157680000; SameSite=Lax",
-                views.join(".")
+                flat.join(".")
             )),
         }
     }
@@ -133,6 +137,29 @@ pub struct Pile {
     /// The number of days with cards, for a month pile.
     pub days: Option<i64>,
     pub url: String,
+    /// What colour the pile is, as a `data-variant` word: the kind of card it holds
+    /// (`observation`, `joke`, `pitch`, `script`), or `mixed` (see [`tone`]).
+    pub tone: &'static str,
+}
+
+/// The colour word for a pile whose cards' kinds run from `min` to `max`. All one kind:
+/// that kind. Two kinds of the same colour (observation and joke are yellow, pitch and
+/// script are blue): the colour's plain kind. Yellow and blue together: `mixed`.
+pub fn tone(min: &str, max: &str) -> &'static str {
+    fn known(kind: &str) -> Option<&'static str> {
+        ["observation", "joke", "pitch", "script"]
+            .into_iter()
+            .find(|k| *k == kind)
+    }
+    fn blue(kind: &str) -> bool {
+        matches!(kind, "pitch" | "script")
+    }
+    match (known(min), known(max)) {
+        (Some(a), Some(b)) if a == b => a,
+        (Some(a), Some(b)) if blue(a) != blue(b) => "mixed",
+        (Some(a), Some(_)) if blue(a) => "pitch",
+        _ => "observation",
+    }
 }
 
 /// The piles a fetched month opens into (HTML fragment).
@@ -197,6 +224,9 @@ fn month_label(first: NaiveDate, today: NaiveDate) -> String {
 pub struct Source<'a> {
     pub table: &'static str,
     pub day_expr: &'static str,
+    /// SQL for a card's kind, which gives its colour: `observation`, `joke`, `pitch` or
+    /// `script` (see [`tone`]).
+    pub kind_expr: &'static str,
     /// `/standup/board/bundle`.
     pub path: &'a str,
     pub col: &'a str,
@@ -246,8 +276,9 @@ impl Source<'_> {
         before: NaiveDate,
     ) -> rusqlite::Result<Vec<Pile>> {
         let day = self.day_expr;
+        let kind = self.kind_expr;
         let mut st = conn.prepare_cached(&format!(
-            "SELECT {day} AS d, count(*) FROM {} WHERE col = ?1 AND archived_at IS NULL{}
+            "SELECT {day} AS d, count(*), min({kind}), max({kind}) FROM {} WHERE col = ?1 AND archived_at IS NULL{}
                AND {day} >= ?2 AND {day} < ?3
              GROUP BY d ORDER BY d DESC",
             self.table,
@@ -255,12 +286,16 @@ impl Source<'_> {
         ))?;
         let rows = st
             .query_map(rusqlite::params![self.col, ymd(from), ymd(before)], |r| {
-                Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, i64>(1)?,
+                    tone(&r.get::<_, String>(2)?, &r.get::<_, String>(3)?),
+                ))
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(rows
             .into_iter()
-            .filter_map(|(key, count)| {
+            .filter_map(|(key, count, tone)| {
                 let date = NaiveDate::parse_from_str(&key, "%Y-%m-%d").ok()?;
                 Some(Pile {
                     label: day_label(date),
@@ -268,6 +303,7 @@ impl Source<'_> {
                     key,
                     count,
                     days: None,
+                    tone,
                 })
             })
             .collect())
@@ -279,8 +315,10 @@ impl Source<'_> {
         let first = month_start(self.today);
         let mut piles = self.day_piles(conn, first, self.today)?;
         let day = self.day_expr;
+        let kind = self.kind_expr;
         let mut st = conn.prepare_cached(&format!(
-            "SELECT substr({day}, 1, 7) AS m, count(*), count(DISTINCT {day})
+            "SELECT substr({day}, 1, 7) AS m, count(*), count(DISTINCT {day}),
+                    min({kind}), max({kind})
                FROM {} WHERE col = ?1 AND archived_at IS NULL{} AND {day} < ?2
              GROUP BY m ORDER BY m DESC LIMIT {MONTHS_MAX}",
             self.table,
@@ -292,10 +330,11 @@ impl Source<'_> {
                     r.get::<_, String>(0)?,
                     r.get::<_, i64>(1)?,
                     r.get::<_, i64>(2)?,
+                    tone(&r.get::<_, String>(3)?, &r.get::<_, String>(4)?),
                 ))
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
-        for (key, count, days) in months {
+        for (key, count, days, tone) in months {
             let Ok(date) = NaiveDate::parse_from_str(&format!("{key}-01"), "%Y-%m-%d") else {
                 continue;
             };
@@ -305,6 +344,7 @@ impl Source<'_> {
                 key,
                 count,
                 days: Some(days),
+                tone,
             });
         }
         Ok(piles)
@@ -382,19 +422,35 @@ mod tests {
     }
 
     #[test]
+    fn a_pile_takes_the_colour_of_its_cards() {
+        assert_eq!(tone("joke", "joke"), "joke");
+        assert_eq!(tone("script", "script"), "script");
+        // two yellows, or two blues, stay that colour
+        assert_eq!(tone("joke", "observation"), "observation");
+        assert_eq!(tone("pitch", "script"), "pitch");
+        // yellow and blue together
+        assert_eq!(tone("joke", "pitch"), "mixed");
+        assert_eq!(tone("observation", "script"), "mixed");
+        assert_eq!(tone("?", "?"), "observation");
+    }
+
+    #[test]
     fn the_choice_is_kept_per_view() {
-        let g = Grouping::read(&jar(""), "standup", &group("bundles"));
-        assert!(g.on);
-        assert!(g.set.as_deref().unwrap().starts_with("cia_group=standup;"));
-        let g = Grouping::read(&jar("standup"), "sketch", &GroupQuery::default());
-        assert!(!g.on && g.set.is_none());
-        let g = Grouping::read(&jar("standup"), "standup", &GroupQuery::default());
+        // no cookie: every board is bundled
+        let g = Grouping::read(&CookieJar::new(), "standup", &GroupQuery::default());
         assert!(g.on && g.set.is_none());
-        let g = Grouping::read(&jar("standup.sketch"), "standup", &group("all"));
+        let g = Grouping::read(&jar(""), "standup", &group("all"));
         assert!(!g.on);
-        assert!(g.set.as_deref().unwrap().starts_with("cia_group=sketch;"));
-        let g = Grouping::read(&jar("standup"), "standup", &group("nonsense"));
+        assert!(g.set.as_deref().unwrap().starts_with("cia_flat=standup;"));
+        let g = Grouping::read(&jar("standup"), "sketch", &GroupQuery::default());
         assert!(g.on && g.set.is_none());
+        let g = Grouping::read(&jar("standup"), "standup", &GroupQuery::default());
+        assert!(!g.on && g.set.is_none());
+        let g = Grouping::read(&jar("standup.sketch"), "standup", &group("bundles"));
+        assert!(g.on);
+        assert!(g.set.as_deref().unwrap().starts_with("cia_flat=sketch;"));
+        let g = Grouping::read(&jar("standup"), "standup", &group("nonsense"));
+        assert!(!g.on && g.set.is_none());
     }
 
     #[test]
