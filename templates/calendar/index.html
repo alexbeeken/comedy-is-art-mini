@@ -26,12 +26,18 @@
   <span data-ui="focus-legend-item" data-ui-kind="unique"><i class="dot {{ l.focus }}" data-ui="focus-dot" data-ui-kind="shared" data-variant="{{ l.focus }}"></i>{{ l.label }} {{ l.total }}</span>
   {% endfor %}
 </div>
+<div class="legend tally-legend" id="cal-tallies" data-ui="tally-legend" data-ui-kind="unique">
+  {% for t in month.tally_legend %}
+  <span title="{{ t.title }}" data-ui="tally-legend-item" data-ui-kind="unique"><span class="tally" aria-hidden="true" data-short="{{ t.short }}" data-ui="day-tally" data-ui-kind="unique" data-variant="{{ t.kind }}"><b data-ui="day-tally-count" data-ui-kind="unique">{{ t.n }}</b></span>{{ t.word }}</span>
+  {% endfor %}
+</div>
 <div class="cal" id="cal" data-month="{{ month.key }}" role="grid" aria-label="{{ month.title }}" data-ui="calendar" data-ui-kind="unique">
   <div class="wd" role="columnheader" data-ui="calendar-weekday" data-ui-kind="unique">Sun</div><div class="wd" role="columnheader" data-ui="calendar-weekday" data-ui-kind="unique">Mon</div><div class="wd" role="columnheader" data-ui="calendar-weekday" data-ui-kind="unique">Tue</div><div class="wd" role="columnheader" data-ui="calendar-weekday" data-ui-kind="unique">Wed</div><div class="wd" role="columnheader" data-ui="calendar-weekday" data-ui-kind="unique">Thu</div><div class="wd" role="columnheader" data-ui="calendar-weekday" data-ui-kind="unique">Fri</div><div class="wd" role="columnheader" data-ui="calendar-weekday" data-ui-kind="unique">Sat</div>
   {% for c in month.cells %}
   <div class="cell{% if c.out %} out{% endif %}{% if c.today %} today{% endif %}{% if c.goal %} goal{% endif %}{% if c.sel %} sel{% endif %}" data-day="{{ c.day }}" role="gridcell" data-ui="calendar-cell" data-ui-kind="unique" data-state="{% if c.out %}outside {% endif %}{% if c.today %}today {% endif %}{% if c.goal %}goal {% endif %}{% if c.sel %}selected{% endif %}">
     <a class="num" href="{{ c.href }}"{% if c.today %} aria-current="date"{% endif %} data-ui="calendar-day-number" data-ui-kind="unique"><b data-ui="calendar-day-date" data-ui-kind="unique">{{ c.num }}</b>{% if c.minutes > 0 %}<span class="min" data-ui="calendar-day-minutes" data-ui-kind="unique">{{ c.minutes }} min</span>{% endif %}</a>
     <div class="cbar" title="{{ c.bar_title }}" data-ui="focus-bar" data-ui-kind="shared">{% for s in c.segs %}<i class="{{ s.focus }}" data-w="{{ s.w }}" title="{{ s.label }}" data-ui="focus-bar-segment" data-ui-kind="shared" data-variant="{{ s.focus }}"></i>{% endfor %}</div>
+    {% if !c.tallies.is_empty() %}<div class="tallies" data-ui="day-tallies" data-ui-kind="unique">{% for t in c.tallies %}<span class="tally" title="{{ t.title }}" aria-label="{{ t.title }}" role="img" data-short="{{ t.short }}" data-ui="day-tally" data-ui-kind="unique" data-variant="{{ t.kind }}"><b aria-hidden="true" data-ui="day-tally-count" data-ui-kind="unique">{{ t.n }}</b><span class="tally-word" aria-hidden="true" data-ui="day-tally-word" data-ui-kind="unique">{{ t.word }}</span></span>{% endfor %}</div>{% endif %}
     {% for e in c.events %}<div class="ev{% if e.plan %} plan{% endif %}{% if e.perf %} perf{% endif %}" title="{{ e.label }}" data-ui="calendar-event" data-ui-kind="unique"{% if e.perf %} data-variant="performing"{% endif %}{% if e.plan %} data-state="planned"{% endif %}>{{ e.label }}</div>{% endfor %}
   </div>
   {% endfor %}

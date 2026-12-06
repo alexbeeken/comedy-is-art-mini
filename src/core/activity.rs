@@ -34,6 +34,31 @@ impl Kind {
     }
 }
 
+/// Records that a card went from one column to another today (the calendar's "movement").
+/// Call it only when the column really changed; every such move counts.
+pub fn moved(
+    conn: &Connection,
+    board: &str,
+    card_id: i64,
+    from_col: &str,
+    to_col: &str,
+) -> rusqlite::Result<()> {
+    db::run(
+        conn,
+        "INSERT INTO card_moves (day, at, board, card_id, from_col, to_col)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        (
+            time::today(),
+            time::now_utc(),
+            board,
+            card_id,
+            from_col,
+            to_col,
+        ),
+    )?;
+    Ok(())
+}
+
 /// Records `kind` for today. Idempotent per `(day, kind, ref_id)`.
 pub fn log(conn: &Connection, kind: Kind, ref_id: Option<i64>) -> rusqlite::Result<()> {
     db::run(

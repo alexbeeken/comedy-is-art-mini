@@ -334,6 +334,10 @@ The owner nav, top to bottom: `nav-list` holds Home and the shared pages (`nav-l
 | `day-detail-item` | unique | One thing touched that day. | calendar |  |  |
 | `day-detail-list` | unique | List of things touched. | calendar |  |  |
 | `day-detail-title` | unique | Date of the selected day. | calendar |  |  |
+| `day-tallies` | unique | The row of badges in a day's cell. | calendar |  |  |
+| `day-tally` | unique | One badge: how many observations, jokes or pitches were written that day, or how many cards moved to a new column (movement). Leads with a letter (O, J, P, M) from `data-short`; the written kinds take their sticky colour. | calendar | observation, joke, pitch, movement |  |
+| `day-tally-count` | unique | The number in a badge. | calendar |  |  |
+| `day-tally-word` | unique | The word after the number ("obs", "jokes", "pitches", "moved"); hidden in narrow cells. | calendar |  |  |
 | `deck-card` | unique | The drawn game or warm-up card. | games, warm-ups |  | error |
 | `deck-card-text` | unique | How to play. | games, warm-ups |  |  |
 | `deck-card-title` | unique | Name of the game. | games, warm-ups |  |  |
@@ -413,6 +417,8 @@ The owner nav, top to bottom: `nav-list` holds Home and the shared pages (`nav-l
 | `suggestion` | unique | One suggestion category row. | suggestions | locations, relationships, occupations, objects, emotions, first_lines |  |
 | `suggestion-list` | unique | Suggestion rows. | suggestions |  |  |
 | `suggestion-value` | unique | The drawn suggestion. | suggestions |  | empty |
+| `tally-legend` | unique | The month's totals of the four badges under the focus legend; also their key. | calendar |  |  |
+| `tally-legend-item` | unique | One entry of the tally legend. | calendar |  |  |
 | `tape-frame` | unique | 16:9 video box. | tape view |  |  |
 | `tape-item` | unique | A past tape. | tape |  |  |
 | `tape-note` | unique | A timestamped note. | tape view |  | open, current |
