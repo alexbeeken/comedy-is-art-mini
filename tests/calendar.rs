@@ -7,17 +7,6 @@ use comedy_is_art::core::testing::TestApp;
 use comedy_is_art::core::time;
 use serde_json::json;
 
-fn seed_session(app: &TestApp, day: &str, focus: &str, seconds: i64) {
-    app.db().with(|c| {
-        c.execute(
-            "INSERT INTO timer_sessions (day, started_at, ended_at, last_heartbeat_at, focus, seconds)
-             VALUES (?1, ?2, ?2, ?2, ?3, ?4)",
-            (day, format!("{day}T12:00:00Z"), focus, seconds),
-        )
-        .unwrap();
-    });
-}
-
 fn cells(html: &str) -> usize {
     html.matches("<div class=\"cell").count()
 }
@@ -81,52 +70,24 @@ async fn month_boundaries() {
 }
 
 #[tokio::test]
-async fn bars_totals_and_goal_days() {
+async fn the_month_counts_active_days_and_shows_no_minutes() {
     let app = TestApp::new();
-    seed_session(&app, "2026-10-14", "standup", 1800);
-    seed_session(&app, "2026-10-14", "sketch", 900);
-    seed_session(&app, "2026-10-15", "improv", 1740); // 29 min: under the 30 min goal
-    seed_session(&app, "2026-10-16", "standup", 7200); // over 60 min: bar is full, not wider
-    let h = month(&app, "2026-10").await;
-
-    let c = cell(&h, "2026-10-14");
-    assert!(c.contains("class=\"standup\" data-w=\"50\""));
-    assert!(c.contains("class=\"sketch\" data-w=\"25\""));
-    assert!(c.contains("45 min"));
-    assert!(c.contains("cell goal"), "45 min meets the 30 min goal");
-
-    let c = cell(&h, "2026-10-15");
-    assert!(c.contains("class=\"improv\" data-w=\"48\""));
-    assert!(!c.contains("cell goal"));
-    assert!(c.contains("29 min"));
-
-    let c = cell(&h, "2026-10-16");
-    assert!(c.contains("data-w=\"100\""));
-    assert!(c.contains("120 min"));
-    assert!(!cell(&h, "2026-10-17").contains("class=\"standup\""));
-
-    // 3 writing days of 31, goal on 2, 45 + 29 + 120 = 194 min.
-    assert!(
-        h.contains("Wrote on 3 of 31 days · hit goal on 2 · 3 h 14 min in total · 0 performances")
-    );
-    // Legend: stand-up 30 + 120, sketch 15, improv 29.
-    assert!(h.contains("Stand-up 2 h 30 min"));
-    assert!(h.contains("Sketch 15 min"));
-    assert!(h.contains("Improv 29 min"));
-    assert!(h.contains("No focus 0 min"));
-
-    // Goal comes from settings.
     app.db().with(|c| {
-        c.execute(
-            "INSERT INTO settings (key, value) VALUES ('daily_goal_minutes', '60')",
-            [],
+        c.execute_batch(
+            "INSERT INTO stickies (kind, col, text, position, day, created_at, updated_at) VALUES
+               ('observation', 'observation', 'a', 1, '2026-10-14', '2026-10-14T12:00:00Z', '2026-10-14T12:00:00Z'),
+               ('joke', 'joke', 'b', 2, '2026-10-16', '2026-10-16T12:00:00Z', '2026-10-16T12:00:00Z');
+             -- old timer sessions stay in the database but no longer show anywhere
+             INSERT INTO timer_sessions (day, started_at, ended_at, last_heartbeat_at, focus, seconds)
+             VALUES ('2026-10-15', '2026-10-15T12:00:00Z', '2026-10-15T12:45:00Z', '2026-10-15T12:45:00Z', 'standup', 2700);",
         )
         .unwrap();
     });
     let h = month(&app, "2026-10").await;
-    assert!(!cell(&h, "2026-10-14").contains("cell goal"));
-    assert!(cell(&h, "2026-10-16").contains("cell goal"));
-    assert!(h.contains("hit goal on 1"));
+    assert!(h.contains("Active on 2 of 31 days · 0 performances"), "{h}");
+    assert!(!h.contains("45 min") && !h.contains("focus-bar") && !h.contains("focus-legend"));
+    assert!(!cell(&h, "2026-10-15").contains("class=\"tallies\""));
+    assert!(cell(&h, "2026-10-14").contains("aria-label=\"1 observation written\""));
 }
 
 #[tokio::test]
@@ -158,10 +119,8 @@ async fn performances_and_planned_events_in_the_grid() {
 }
 
 #[tokio::test]
-async fn day_detail_lists_sessions_and_aggregates_activity() {
+async fn day_detail_aggregates_activity() {
     let app = TestApp::new();
-    seed_session(&app, "2026-10-14", "standup", 1320);
-    seed_session(&app, "2026-10-14", "sketch", 1200);
     app.db().with(|c| {
         for i in 0..7 {
             c.execute(
@@ -191,10 +150,7 @@ async fn day_detail_lists_sessions_and_aggregates_activity() {
     });
     let r = app.owner().get("/calendar/day/2026-10-14").await;
     assert_eq!(r.status, StatusCode::OK);
-    assert!(r.body.contains("Sessions · 42 min"));
-    assert!(r.body.contains("22 min"));
-    assert!(r.body.contains("20 min"));
-    assert!(r.body.contains("Stand-up"));
+    assert!(!r.body.contains("Sessions"));
     assert!(r.body.contains(
         "<li data-ui=\"day-detail-item\" data-ui-kind=\"unique\">7 stickies added to Ideas</li>"
     ));
@@ -208,7 +164,6 @@ async fn day_detail_lists_sessions_and_aggregates_activity() {
     assert!(r.body.contains("10-14-26"));
 
     let empty = app.owner().get("/calendar/day/2026-10-02").await;
-    assert!(empty.body.contains("No timer sessions."));
     assert!(empty.body.contains("Nothing recorded."));
 
     assert_eq!(
@@ -220,7 +175,7 @@ async fn day_detail_lists_sessions_and_aggregates_activity() {
         .owner()
         .get("/calendar?month=2026-10&day=2026-10-14")
         .await;
-    assert!(page.body.contains("Sessions · 42 min"));
+    assert!(page.body.contains("7 stickies added to Ideas"));
     assert!(cell(&page.body, "2026-10-14").contains(" sel\""));
 }
 

@@ -10,14 +10,14 @@ The approved designs are in [`docs/design/index.html`](design/index.html) (open 
 - Everything is dated. Dates display as `MM-DD-YY` (`12-01-26`).
 - Minimal, blog-like, light theme. White page, black text, hairlines, blue (`#0058A3`) for links and active items, yellow (`#FFDB00`) only for things worth marking (stickies use pale yellow `#FFF1A0`, sketch stickies pale blue `#DCEBFA`).
 - Left navigation on every owner page. Phone: nav folds to a top bar.
-- **Collapsed-list rule:** any page that is only a log or list (question log, timer history, archive, comment sessions) renders as date groups using `<details class="day">`, closed by default, with a count in the summary. Pages you act on (boards, Home) stay open.
+- **Collapsed-list rule:** any page that is only a log or list (question log, archive, comment sessions) renders as date groups using `<details class="day">`, closed by default, with a count in the summary. Pages you act on (boards, Home) stay open.
 - Row actions on log entries are hidden until the entry text is clicked.
 - **Bounded lists** (issue #85): no page or API response carries an unbounded number of rows. Every list query has a `LIMIT`, and every paged endpoint takes `?after=<cursor>&limit=<n>` and clamps `limit` to its maximum. Paging is keyset (`WHERE (sort_key, id) < (?, ?) ORDER BY … LIMIT n`), never `OFFSET` (`core::paging`). The first page is server-rendered; a **Show more** button (`templates/_more.html`, `data-more` = the next page's URL, a real button, 44px on phones, no infinite scroll) fetches the next page as an HTML fragment and `CIA.more` appends it (JSON lists use `CIA.moreButton`). Counts in headings and summaries ("12 answers", column counts, "n of 100") are true totals, never the number loaded. Nothing becomes unreachable: what is not on the first page is reached by Show more, its day group, search, or the archive.
   - Boards (stand-up and sketch): 30 cards per column, Show more per column.
   - Ideas wall: 100 per day, then Show more; "Earlier walls": the 30 most recent days, then Show more (a day's wall opens on its own page).
   - Day-group logs (Inspiration answers, tape list): 30 groups a page; a group renders its first 30 entries and its own Show more for the rest. Archive: 50 rows a page, searched on the server across everything; a day split across pages joins one group. Comment sessions: 20 a page. Calendar day: 50 timer sessions, then Show more (the day's minutes are a SQL sum). Timer panel: today's latest 20 sessions and a link to the calendar day for all.
   - Guest codes and the cowriter script picker: 30, then Show more. Shows: 30, then Show more; with more than 30 scripts to add, a show's "Add a script" menu becomes a server search (30 at a time). Portfolio: 30. Sets: the "add a joke" picker and the backlog: 30, then Show more (search on the server once there are more than 30 jokes). Manage questions: 500 (the seed is about 400).
-  - Home statistics and the calendar month are aggregate queries over a date range; the streak reads older days 120 at a time only while it runs back past them.
+  - Home statistics and the calendar month are aggregate queries over a date range; the streak walks active days newest first and stops at the first gap.
   - Lists that are small by nature are capped where they are made (the request is refused with 422 past the cap) and read with the same `LIMIT`: notes per tape 1,000 (the tape view follows playback, so it lists them all), events per calendar day 100, weekly routine 200, scripts per show 100, sets 100, jokes per set 200, passkeys 50, comments per submitted session 200. A guest code's show menu offers the 100 most recent shows.
 - Light footprint: no Node, no bundler, no JS framework, no background workers except where stated.
 
@@ -52,7 +52,7 @@ src/main.rs                        CLI (serve | reset-code), startup
 src/app.rs                         AppState, router assembly, middleware
 src/core/                          db, time, auth extractors, page, activity, limits, error, testing
 src/features/<feature>/mod.rs      pub fn router() -> Router<AppState>
-templates/base.html                layout: nav (shared pages, mode folders, timer), phone drawer
+templates/base.html                layout: nav (shared pages, mode folders), phone drawer
 templates/<feature>/*.html
 static/css/base.css                shared structure; colours, fonts and shapes come from theme tokens
 themes/<name>/                     theme packages: theme.json, theme.css, assets/ (docs/THEMING.md)
@@ -63,7 +63,7 @@ tests/<feature>.rs                 integration tests
 docs/
 ```
 
-Feature modules: `auth, settings, home, questions, tape, calendar, google, timer, standup, scripts, editor, shows, guests, comments, memorizer, improv, sets, archive, portfolio`.
+Feature modules: `auth, settings, home, questions, tape, calendar, google, standup, scripts, editor, shows, guests, comments, memorizer, improv, sets, archive, portfolio`.
 
 **Rules that keep parallel work from colliding. Follow them exactly.**
 
@@ -101,14 +101,13 @@ Every page template takes a `page: Page` (`core::page`) carrying the mode and th
    - Stand-up: Board `/standup/board`, Sets `/standup/sets`, Archive `/standup/archive`
    - Sketch: Board `/sketch/board`, Shows `/sketch/shows`, Portfolio `/sketch/portfolio`, Guest codes `/sketch/guests`, Archive `/sketch/archive`
    - Improv: Games `/improv/games`, Warm-ups `/improv/warmups`, Suggestions `/improv/suggestions`
-4. the writing timer, pinned to the bottom, with "Counts as <focus>" under it
-5. Settings `/settings`, small
+4. Settings `/settings`, small, pinned to the bottom
 
 The folder holding the current page is always rendered open and carries a "you are here" mark; the current link has `aria-current="page"`. Other folders open as this browser left them: `static/js/nav.js` writes the open folders to the `cia_nav` cookie (`standup.improv`, or `none`) whenever one is toggled, and the server renders them `open`. With no `cia_nav` yet, the current mode's folder is open.
 
-On phones (700px and narrower) the nav is a slim top bar with **Menu** and the timer's time (which opens the timer panel). Menu opens the same list as a drawer from the left over a dimmed page; it closes with its Close link, Escape (after an open timer panel) or a tap outside, moves focus into the drawer and back to Menu, makes the page behind inert and stops it scrolling. Without JS, Menu and Close are plain `#nav-list` / `#main` links and the drawer opens on `:target`.
+On phones (700px and narrower) the nav is a slim top bar with **Menu**. Menu opens the same list as a drawer from the left over a dimmed page; it closes with its Close link, Escape or a tap outside, moves focus into the drawer and back to Menu, makes the page behind inert and stops it scrolling. Without JS, Menu and Close are plain `#nav-list` / `#main` links and the drawer opens on `:target`.
 
-**Modes.** `standup | sketch | improv`. There is no mode switch. The current mode (the timer's default focus, the Notebook theme's doodle) is the mode of the last mode page visited: any successful HTML `GET` under `/standup`, `/sketch` or `/improv` stores it in the `cia_mode` cookie (middleware `core::page::remember_mode`); shared pages leave it alone. Default `standup`. `/mode/{mode}` still works for old bookmarks: it sets the cookie and opens the mode's first page.
+**Modes.** `standup | sketch | improv`. There is no mode switch. The current mode (the Notebook theme's doodle) is the mode of the last mode page visited: any successful HTML `GET` under `/standup`, `/sketch` or `/improv` stores it in the `cia_mode` cookie (middleware `core::page::remember_mode`); shared pages leave it alone. Default `standup`. `/mode/{mode}` still works for old bookmarks: it sets the cookie and opens the mode's first page.
 
 **Theming.** Every element carries `data-ui` and `data-ui-kind` (and `data-state` / `data-variant` where they apply) from the registry in [`docs/THEMING.md`](THEMING.md); scripts tag what they create with `CIA.ui()`. One theme (`settings.theme`, default `notebook`) is active for the whole install.
 
@@ -134,7 +133,7 @@ On phones (700px and narrower) the nav is a slim top bar with **Menu** and the t
 All tables `STRICT`. `id INTEGER PRIMARY KEY`. `created_at`/`updated_at` are UTC text. Text limits are enforced by `CHECK(length(col) <= N)`.
 
 ```
-settings(key PK, value)                         -- daily_goal_minutes ('30'|'60'), setup_done, question_cycle_started_at, …
+settings(key PK, value)                         -- setup_done, question_cycle_started_at, …
 auth_owner(id=1, code_hash BLOB, created_at)
 passkeys(id, credential_id BLOB UNIQUE, public_key BLOB, sign_count, label<=60, created_at, last_used_at)
 sessions(token_hash BLOB PK, role 'owner'|'tech'|'cowriter'|'cast', guest_code_id→guest_codes CASCADE NULL,
@@ -177,7 +176,8 @@ questions(id, text<=255 UNIQUE, builtin 0|1, retired_at NULL, created_at)
 answers(id, question_id→questions SET NULL NULL, question_text<=255, text<=255, day, created_at,
         promoted_to 'observation'|'idea' NULL, sticky_id→stickies SET NULL NULL, pitch_id→pitches SET NULL NULL)
 
-timer_sessions(id, day, started_at, ended_at NULL, last_heartbeat_at, focus 'standup'|'sketch'|'improv'|'none', seconds NULL)
+timer_sessions(id, day, started_at, ended_at NULL, last_heartbeat_at, focus 'standup'|'sketch'|'improv'|'none', seconds NULL)  -- history only: the writing timer was removed; nothing writes it, only Google sync reads it
+note_days(script_id, day)                        -- days a sketch idea's text changed (for the streak)
 events(id, day, kind 'writing'|'performing', title<=255, minutes NULL, focus, notes<=2000 DEFAULT '', planned 0|1,
        start_time NULL, created_at, updated_at)
 routine(id, weekday 0-6 (0=Sunday), start_time NULL, title<=255, minutes, focus, created_at)
@@ -198,24 +198,21 @@ Each heading names the module and the design anchor.
 - Compare hashes in constant time (`subtle`). Rate limit failures per IP (in memory): 5 free, then exponential backoff to 15 min. Behind Caddy the client IP is the last `X-Forwarded-For` entry; trust it only when the peer is loopback, and only if it parses as an IP. A loopback peer without a usable one while the public URL is https or non-loopback means a misconfigured proxy: log a one-time warning, and treat that shared bucket so it can never lock the owner out (credentials in it are always checked and a correct one always gets in; only wrong ones are told to wait, and success does not reset it). A blocked address is never evicted from the limiter. After 50 wrong setup codes from all clients together the setup code is burned (logged); a restart prints a new one.
 - **Passkeys** (WebAuthn, ES256): register from Settings, many per owner, labelled, removable. Sign-in is discoverable-credential, user verification preferred. rpId = host of `COMEDY_PUBLIC_URL`. The long code keeps working.
 - `comedy reset-code` (CLI, run on the Pi): replaces the long code, prints the new one, deletes all owner sessions.
-- **Settings** `/settings`: daily goal (30/60), passkeys, "Sign out everywhere", link to `/settings/google`.
+- **Settings** `/settings`: passkeys, "Sign out everywhere", link to `/settings/google`.
 
 ### home (`#home`)
-Date heading; two tasks with progress bars (write `daily_goal_minutes` across all focuses; answer 3 questions) that tick themselves; stats (streak = consecutive days with both tasks done, last 7 days, this month, days at goal); last-7-days bars coloured by focus; in-progress counts for stand-up and sketch.
+Date heading; **This week**: the calendar's seven days (Sunday to Saturday) holding today, drawn as the calendar draws them (the same `calendar/_cell.html`, each day linking to it in the calendar), with the week's totals of jokes, observations, pitches and movement above as the legend; beside the heading the **streak**: consecutive days, ending today or yesterday, on which at least one sticky or sketch card was created (`stickies.day`, `scripts.pitch_day`), edited (`sticky_versions.day`, `script_days.day`, `note_days.day`) or moved (`card_moves.day`), computed by `calendar::view::streak`. Then in-progress counts for stand-up and sketch. There is no to-do list, no writing goal and no timer.
 
 ### questions (`#questions`)
-The nav entry is **Inspiration** (`/inspiration`, redirects to the mode last used, cookie `cia_inspiration`). Both modes share a heading with a mode dropdown. Modes: Questions (`/inspiration/questions`, below; `/questions` redirects there) and Random words (`/inspiration/words`): two random words from `seeds/words.txt`, a Cycle button (`C`), and the ideas-wall entry form, which saves through `POST /api/standup/stickies` (no `answers` row, not counted toward the daily 3). `GET /api/inspiration/words?not=a,b` returns two new words.
+The nav entry is **Inspiration** (`/inspiration`, redirects to the mode last used, cookie `cia_inspiration`). Both modes share a heading with a mode dropdown. Modes: Questions (`/inspiration/questions`, below; `/questions` redirects there) and Random words (`/inspiration/words`): two random words from `seeds/words.txt`, a Cycle button (`C`), and the ideas-wall entry form, which saves through `POST /api/standup/stickies` (no `answers` row). `GET /api/inspiration/words?not=a,b` returns two new words.
 
 Questions mode: one random active question at a time; answer box (255, counter); three saves: observation (creates a `stickies` row, kind+col `observation`), idea (creates a sketch note at the end of the board's Ideas column; `answers.pitch_id` stays NULL), just log. All save an `answers` row. Saving keeps the same question on screen (one question can inspire many answers); only "Different question" swaps it, without counting. No repeats until every active question has been answered since `question_cycle_started_at`. Log below: date groups, closed; click an answer to reveal "Make it an observation / sketch idea" on logged ones. Manage list: add own questions, retire. Seed from `seeds/questions.txt`.
 
-### timer (`#timer`)
-Sidebar widget on every page showing today's total against the goal; click opens a panel with Start/Stop and focus (Stand-up, Sketch, Improv, No focus; default = current mode). One running session at most; state lives on the server so navigation never resets it. The page heartbeats every 60 s; a running session with no heartbeat for 5 minutes is closed at its last heartbeat. Changing focus ends the session and starts another. At goal: clock turns yellow, tab title changes, optional sound. API: `GET /api/timer`, `POST /api/timer/{start,stop,heartbeat,focus}`.
-
 ### calendar (`#calendar`)
-Month grid, week starts Sunday. Per day: stacked bar of minutes by focus (stand-up `#FFDB00`, sketch `#0058A3`, improv `#2E8B62`, none `#BDBDBD`), bold day number at goal, performances and planned items beneath (planned = dotted edge). Click a day: sessions list and "what you touched" (aggregated from `activity`). "Log writing" and "Log performing" forms write `events`; items can be planned ahead. `routine` rows appear as planned items on their weekday from today forward. **Tallies:** each day's cell also carries small coloured circles, a number in each and no words, for what was jotted down and worked on, so a day shows even with no timer session or logged practice. Colour says what is counted (the name is in the circle's title and aria-label; Black and White shows a letter instead): observations (yellow), jokes (coral) and pitches (blue) written that day (counted from `stickies.day` by `kind` and `scripts.pitch_day`, archived cards included) and **movement** (purple): how many times a card went to a different column on either board that day. The four always sit in the same order and place (jokes, observations, pitches, movement: a row of four, or two by two on a phone), a kind with nothing that day leaving its place empty. Every such move adds a `card_moves` row (`migrations/360_card_moves.sql`, written by `core::activity::moved` from the two move handlers; reordering within a column does not count; history before the table existed is seeded from the three moves the activity log recorded). A legend under the focus legend gives the month's totals and is the key; the day detail adds "Movement: N cards moved to a new column".
+Month grid, week starts Sunday. Per day: the tallies below, then performances and planned items (planned = dotted edge). The line above the grid reads "Active on N of M days · P performances" (a day is active when it has a tally). Click a day: "what you touched" (aggregated from `activity`). "Log writing" and "Log performing" forms write `events`; items can be planned ahead. `routine` rows appear as planned items on their weekday from today forward. **Tallies:** each day's cell also carries small coloured circles, a number in each and no words, for what was jotted down and worked on, so a day shows even with no logged practice. Colour says what is counted (the name is in the circle's title and aria-label; Black and White shows a letter instead): observations (yellow), jokes (coral) and pitches (blue) written that day (counted from `stickies.day` by `kind` and `scripts.pitch_day`, archived cards included) and **movement** (purple): how many times a card went to a different column on either board that day. The four always sit in the same order and place (jokes, observations, pitches, movement: a row of four, or two by two on a phone), a kind with nothing that day leaving its place empty. Every such move adds a `card_moves` row (`migrations/360_card_moves.sql`, written by `core::activity::moved` from the two move handlers; reordering within a column does not count; history before the table existed is seeded from the three moves the activity log recorded). A legend under the focus legend gives the month's totals and is the key; the day detail adds "Movement: N cards moved to a new column".
 
 ### google
-One-way push into a calendar the app creates (scope `https://www.googleapis.com/auth/calendar.app.created`). The installer pastes their own OAuth client id/secret at `/settings/google`; secret and refresh token are stored only via `secrets` (ChaCha20-Poly1305, key in `data/secret.key`). Pushes: planned items and performances as events, routine as weekly recurring events, and one summary event per day for timer totals ("Wrote 42 min"). A small queue table with retry; run on a timer inside the process, never blocking requests. Uses `ureq` + rustls.
+One-way push into a calendar the app creates (scope `https://www.googleapis.com/auth/calendar.app.created`). The installer pastes their own OAuth client id/secret at `/settings/google`; secret and refresh token are stored only via `secrets` (ChaCha20-Poly1305, key in `data/secret.key`). Pushes: planned items and performances as events, routine as weekly recurring events, and one summary event per past day that has rows in `timer_sessions` ("Wrote 42 min"; the timer is gone, so this only keeps the summaries of old sessions in place). A small queue table with retry; run on a timer inside the process, never blocking requests. Uses `ureq` + rustls.
 
 ### tape
 Paste a YouTube link → tape page with the embedded player (a plain `youtube-nocookie.com` embed with `enablejsapi=1`, driven by the iframe `postMessage` protocol from `tape.js`; the IFrame API script is not loaded; messages are accepted only from the embed's origin and window) and a notes column that follows playback. One key pauses and stamps a note at the current second; clicking a note seeks. Store only the video id and text.

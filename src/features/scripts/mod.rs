@@ -557,6 +557,11 @@ async fn save_note(
             "UPDATE scripts SET body = ?1, version = version + 1, updated_at = ?2 WHERE id = ?3",
             (&req.text, time::now_utc(), id),
         )?;
+        // an edited idea counts toward the day's streak
+        tx.execute(
+            "INSERT OR IGNORE INTO note_days (script_id, day) VALUES (?1, ?2)",
+            (id, time::today()),
+        )?;
         tx.commit()?;
         Ok(version + 1)
     })?;
