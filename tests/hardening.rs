@@ -15,7 +15,9 @@ use axum::http::{header, HeaderMap, Method, Request, StatusCode};
 use comedy_is_art::app::{same_origin, Config, CSP, YOUTUBE_FRAME};
 use comedy_is_art::core::auth::{rate_client, RateClient};
 use comedy_is_art::core::testing::{TestApp, TestResponse};
-use comedy_is_art::features::auth::{AuthState, FREE_FAILURES, SETUP_MAX_FAILURES};
+use comedy_is_art::features::auth::{
+    AuthState, AUTH_BODY_LIMIT, FREE_FAILURES, SETUP_MAX_FAILURES,
+};
 use serde_json::json;
 
 fn cfg(url: &str) -> Config {
@@ -151,6 +153,58 @@ async fn without_forwarded_for_anonymous_guessing_cannot_lock_the_owner_out() {
         ))
         .await;
     assert_eq!(r.location(), Some("/writing/signin/pin"));
+}
+
+// ------------------------------------------------------------------ request size
+
+#[tokio::test]
+async fn sign_in_routes_refuse_large_bodies() {
+    let app = TestApp::with_public_url("https://example.org/writing");
+    let anon = app.anon();
+    let big = "a".repeat(AUTH_BODY_LIMIT + 1);
+    let form = |uri: &str| {
+        Request::builder()
+            .method(Method::POST)
+            .uri(uri)
+            .header(header::ORIGIN, "https://example.org")
+            .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .body(Body::from(format!("code={big}")))
+            .unwrap()
+    };
+    assert_eq!(
+        anon.request(form("/signin")).await.status,
+        StatusCode::PAYLOAD_TOO_LARGE
+    );
+    assert_eq!(
+        anon.request(form("/setup")).await.status,
+        StatusCode::PAYLOAD_TOO_LARGE
+    );
+    // Signing in is open to anyone; adding a passkey only to the signed-in owner (a stranger is
+    // refused before the body is read at all).
+    let owner = app.owner();
+    for (client, uri) in [
+        (&anon, "/api/auth/passkeys/signin/finish"),
+        (&owner, "/api/auth/passkeys/register/finish"),
+    ] {
+        let req = Request::builder()
+            .method(Method::POST)
+            .uri(uri)
+            .header(header::ORIGIN, "https://example.org")
+            .header(header::CONTENT_TYPE, "application/json")
+            .header("x-cia", "1")
+            .body(Body::from(json!({ "pad": big }).to_string()))
+            .unwrap();
+        assert_eq!(
+            client.request(req).await.status,
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "{uri}"
+        );
+    }
+    // A normal-sized wrong code is still answered as before.
+    assert_eq!(
+        anon.request(signin("cia_wrong", None)).await.status,
+        StatusCode::UNAUTHORIZED
+    );
 }
 
 // ------------------------------------------------------------------ limiter, setup code

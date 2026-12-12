@@ -17,7 +17,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use askama::Template;
-use axum::extract::{ConnectInfo, Query, State};
+use axum::extract::{ConnectInfo, DefaultBodyLimit, Query, State};
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::routing::{get, post};
@@ -373,6 +373,11 @@ fn check_code(conn: &Connection, input: &str) -> rusqlite::Result<Option<Viewer>
 
 // ------------------------------------------------------------------ routes
 
+/// Largest request body the sign-in, setup and passkey routes read. Their forms are a few
+/// fields and a passkey response is a few KB; axum's default would read 2 MiB per request, and
+/// a couple of dozen such requests at once would push the service past its 64 MB memory cap.
+pub const AUTH_BODY_LIMIT: usize = 64 * 1024;
+
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/signin", get(signin_page).post(signin))
@@ -380,6 +385,7 @@ pub fn router() -> Router<AppState> {
         .route("/signout", post(signout))
         .merge(credentials::router())
         .merge(passkeys::router())
+        .layer(DefaultBodyLimit::max(AUTH_BODY_LIMIT))
 }
 
 #[derive(Deserialize)]
