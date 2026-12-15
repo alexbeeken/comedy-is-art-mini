@@ -28,3 +28,25 @@
 .wall .sticky:has(> a.st:focus-visible) { outline: var(--focus-ring-width) solid var(--focus-ring-ink); outline-offset: 2px; }
 /* Show more under a capped wall spans the whole grid (issue #85). */
 .wall > .more { grid-column: 1 / -1; }
+
+/* Tags: on stickies, in the board's tag bar and in the modal's tag editor. */
+.tags { display: flex; flex-wrap: wrap; gap: 4px 6px; min-width: 0; }
+.sticky > .tags { position: relative; z-index: 1; }
+.stag { display: inline-flex; align-items: center; font-size: 0.8rem; line-height: 1.4; padding: 0 7px; max-width: 100%; overflow-wrap: anywhere; color: var(--color-sticky-meta); background: transparent; border: var(--line-width) var(--border-style) var(--color-sticky-meta); border-radius: var(--radius-sm); text-decoration: none; }
+a.stag:hover, a.stag:focus-visible { background: var(--color-highlight); color: var(--color-on-highlight); }
+.tagbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 8px; }
+.tagbar-label { font-weight: 700; }
+.tagchip { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; color: var(--color-ink); background: var(--color-surface); border: var(--border-width) var(--border-style) var(--color-ink); border-radius: var(--radius-sm); text-decoration: none; }
+.tagchip:hover, .tagchip:focus-visible { background: var(--color-desk); }
+.tagchip[data-state~="on"] { background: var(--color-highlight); color: var(--color-on-highlight); }
+.tagedit { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.tagedit .tags { align-items: center; }
+.tagedit .stag { padding-right: 0; }
+.tagx { background: none; border: 0; color: inherit; font: inherit; line-height: 1; padding: 0 8px; min-width: 32px; min-height: 28px; cursor: pointer; border-radius: var(--radius-sm); }
+.tagx:hover, .tagx:focus-visible { background: var(--color-highlight); color: var(--color-on-highlight); }
+.tagedit .field { max-width: 20em; }
+@media (max-width: 700px), (pointer: coarse) {
+  .tagchip { min-height: 44px; }
+  .tagx { min-height: 44px; min-width: 44px; }
+  .tagbar .tagclear { display: inline-flex; align-items: center; min-height: 44px; }
+}

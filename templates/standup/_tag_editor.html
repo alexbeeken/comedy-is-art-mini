@@ -1,0 +1,7 @@
+<div class="tagedit" data-tags-url="/api/standup/stickies/{{ id }}/tags" data-max-tags="20" data-ui="tag-editor" data-ui-kind="shared">
+    <label class="tagedit-label" for="tag-input" data-ui="field-label" data-ui-kind="shared">Tags</label>
+    <span class="tags" id="tag-list" data-ui="sticky-tags" data-ui-kind="shared">{% for t in tags %}<span class="stag" data-tag="{{ t }}" data-ui="sticky-tag" data-ui-kind="shared" data-variant="editable">#{{ t }}<button type="button" class="tagx" data-tag-remove aria-label="Remove tag {{ t }}" data-ui="tag-remove" data-ui-kind="shared">&times;</button></span>{% endfor %}</span>
+    <input class="field" id="tag-input" type="text" maxlength="30" list="tag-suggestions" autocomplete="off" placeholder="Add a tag, then Enter" aria-describedby="tag-hint" data-ui="field" data-ui-kind="shared">
+    <datalist id="tag-suggestions" data-ui="tag-suggestions" data-ui-kind="shared">{% for t in suggestions %}<option value="{{ t }}">{% endfor %}</datalist>
+    <span class="meta" id="tag-hint" data-ui="meta" data-ui-kind="shared">Type a word and press Enter. Lowercase, up to 30 characters; the tags you already use are suggested.</span>
+  </div>

@@ -22,6 +22,9 @@ use crate::core::paging::{self, Cursor, PageQuery, Place};
 use crate::core::stars::{self, Filter, ShowQuery, StarredQuery};
 use crate::core::time;
 
+mod tags;
+use tags::Tags;
+
 const DAILY_TARGET: i64 = 100;
 
 pub fn router() -> Router<AppState> {
@@ -39,6 +42,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/standup/stickies/{id}/archive", post(archive))
         .route("/api/standup/stickies/{id}/star", post(star))
         .route("/api/standup/stickies/{id}/text", put(save_text))
+        .route("/api/standup/stickies/{id}/tags", put(save_tags))
 }
 
 // ------------------------------------------------------------------ helpers
@@ -110,6 +114,7 @@ impl Row {
             date: time::fmt_day(&self.day),
             text: self.text,
             starred: self.starred,
+            tags: Vec::new(),
         }
     }
 
@@ -141,6 +146,17 @@ struct StickyView {
     date: String,
     words: usize,
     starred: bool,
+    tags: Vec<String>,
+}
+
+/// Fills in the tags of a page of stickies.
+fn with_tags(conn: &Connection, mut views: Vec<StickyView>) -> rusqlite::Result<Vec<StickyView>> {
+    let ids: Vec<i64> = views.iter().map(|v| v.id).collect();
+    let mut found = tags::of(conn, &ids)?;
+    for v in &mut views {
+        v.tags = found.remove(&v.id).unwrap_or_default();
+    }
+    Ok(views)
 }
 
 // ------------------------------------------------------------------ pages
@@ -463,6 +479,60 @@ struct BoardTpl {
     /// The grouping is Bundles rather than Show all.
     bundles: bool,
     columns: Vec<Column>,
+    /// The tag bar: the tags in use (and any filter tag nobody carries), the way to clear
+    /// the filter, and `&tag=…` for links that keep it.
+    tag_bar: Vec<TagChip>,
+    filtering: bool,
+    clear_href: String,
+    tag_query: String,
+}
+
+/// One tag in the filter bar; its link adds the tag to the filter or, when it is on, drops it.
+struct TagChip {
+    name: String,
+    count: i64,
+    on: bool,
+    href: String,
+}
+
+fn board_href(tags: &[String]) -> String {
+    format!("/standup/board{}", tags::query(tags, '?'))
+}
+
+fn tag_bar(conn: &Connection, active: &[String]) -> rusqlite::Result<Vec<TagChip>> {
+    let mut known = tags::in_use(conn, tags::BAR)?;
+    for a in active {
+        if !known.iter().any(|(t, _)| t == a) {
+            known.push((a.clone(), 0));
+        }
+    }
+    Ok(known
+        .into_iter()
+        .map(|(name, count)| {
+            let on = active.contains(&name);
+            let next: Vec<String> = if on {
+                active.iter().filter(|t| **t != name).cloned().collect()
+            } else if active.len() < tags::MAX_FILTER {
+                active.iter().cloned().chain([name.clone()]).collect()
+            } else {
+                active.to_vec()
+            };
+            TagChip {
+                href: board_href(&next),
+                name,
+                count,
+                on,
+            }
+        })
+        .collect())
+}
+
+/// The URL params of a column's "Show more": the column, the Starred filter, the tags.
+fn more_params<'a>(col: &'a str, only: bool, tags: &'a [String]) -> Vec<(&'a str, &'a str)> {
+    let mut p = vec![("col", col)];
+    p.extend_from_slice(starred_param(only));
+    p.extend(tags.iter().map(|t| ("tag", t.as_str())));
+    p
 }
 
 /// Board columns: first page size and the most a client may ask for.
@@ -475,26 +545,25 @@ fn column_page(
     conn: &Connection,
     key: &str,
     only: bool,
+    tags: &[String],
     after: Option<&Cursor>,
     limit: i64,
 ) -> rusqlite::Result<(Vec<StickyView>, Option<String>)> {
     let (rows, next) = paging::board_page(
         conn,
-        &format!("SELECT {COLS}, position FROM stickies"),
+        &format!("SELECT {COLS}, position FROM {}", tags::source(tags)),
         key,
         only,
         after,
         limit,
         |r| Ok((r.get(7)?, r.get(0)?, Row::from_sql(r)?)),
     )?;
-    let more = next.map(|c| {
-        paging::more_url(
-            "/standup/board/more",
-            &[&[("col", key)], starred_param(only)].concat(),
-            &c,
-        )
-    });
-    Ok((rows.into_iter().map(Row::view).collect(), more))
+    let more =
+        next.map(|c| paging::more_url("/standup/board/more", &more_params(key, only, tags), &c));
+    Ok((
+        with_tags(conn, rows.into_iter().map(Row::view).collect())?,
+        more,
+    ))
 }
 
 /// The stickies of one bundle span of a column (today onwards, or one earlier day).
@@ -513,7 +582,10 @@ fn bundle_cards(
         limit,
         |r| Ok((r.get(7)?, r.get(0)?, Row::from_sql(r)?)),
     )?;
-    Ok((rows.into_iter().map(Row::view).collect(), more))
+    Ok((
+        with_tags(conn, rows.into_iter().map(Row::view).collect())?,
+        more,
+    ))
 }
 
 fn bundle_source(key: &'static str, only: bool) -> bundles::Source<'static> {
@@ -536,11 +608,13 @@ async fn board_page(
     jar: CookieJar,
     Query(show): Query<ShowQuery>,
     Query(group): Query<GroupQuery>,
+    Tags(active): Tags,
 ) -> PageResult {
     let filter = Filter::read(&jar, "standup", &show);
     let grouping = Grouping::read(&jar, "standup", &group);
     let only = filter.on;
-    let columns = state.db.with(|conn| -> rusqlite::Result<_> {
+    let filtering = !active.is_empty();
+    let (columns, tag_bar) = state.db.with(|conn| -> rusqlite::Result<_> {
         let mut cols = Vec::new();
         for key in BOARD_COLS {
             let (total, starred): (i64, i64) = conn.query_row(
@@ -549,21 +623,33 @@ async fn board_page(
                 [key],
                 |r| Ok((r.get(0)?, r.get(1)?)),
             )?;
-            let shown = if only { starred } else { total };
-            let bundled = grouping.on && shown > bundles::THRESHOLD;
+            // What the filters leave: the tags and the Starred filter together.
+            let shown = if filtering {
+                tags::count(conn, key, &active, only)?
+            } else if only {
+                starred
+            } else {
+                total
+            };
+            // A tag filter shows a flat list: the piles would hide the matches.
+            let bundled = grouping.on && !filtering && shown > bundles::THRESHOLD;
             let (stickies, more, piles) = if bundled {
                 let src = bundle_source(key, only);
                 let (stickies, more) =
                     bundle_cards(conn, &src, &Span::From(src.today), None, bundles::DAY_PAGE)?;
                 (stickies, more, src.piles(conn)?)
             } else {
-                let (stickies, more) = column_page(conn, key, only, None, COLUMN_PAGE)?;
+                let (stickies, more) = column_page(conn, key, only, &active, None, COLUMN_PAGE)?;
                 (stickies, more, Vec::new())
             };
             cols.push(Column {
                 key,
                 label: col_label(key),
-                counts: stars::counts(total, starred, stickies.len() as i64, only),
+                counts: if filtering {
+                    stars::counts(total, shown, stickies.len() as i64, true)
+                } else {
+                    stars::counts(total, starred, stickies.len() as i64, only)
+                },
                 today: (bundled && !stickies.is_empty())
                     .then(|| bundles::day_label(time::today_date())),
                 stickies,
@@ -572,13 +658,17 @@ async fn board_page(
                 piles,
             });
         }
-        Ok(cols)
+        Ok((cols, tag_bar(conn, &active)?))
     })?;
     render(&BoardTpl {
         page: page.at("/standup/board", "Board"),
         only,
         bundles: grouping.on,
         columns,
+        tag_bar,
+        filtering,
+        clear_href: board_href(&[]),
+        tag_query: tags::query(&active, '&'),
     })
     .map(|res| grouping.remember(filter.remember(res)))
 }
@@ -643,6 +733,7 @@ async fn board_more(
     Query(q): Query<ColumnQuery>,
     Query(f): Query<StarredQuery>,
     Query(p): Query<PageQuery>,
+    Tags(active): Tags,
 ) -> ApiResult<Response> {
     let Some(key) = BOARD_COLS.into_iter().find(|c| *c == q.col) else {
         return Err(ApiError::invalid("Unknown column."));
@@ -650,7 +741,7 @@ async fn board_more(
     let limit = p.limit(COLUMN_PAGE, COLUMN_MAX);
     let (stickies, more) = state
         .db
-        .with(|conn| column_page(conn, key, f.only(), p.cursor().as_ref(), limit))?;
+        .with(|conn| column_page(conn, key, f.only(), &active, p.cursor().as_ref(), limit))?;
     Ok(Html(ColumnMoreTpl { stickies, more }.render()?).into_response())
 }
 
@@ -666,11 +757,25 @@ struct ModalTpl {
     plain: bool,
     tightened: bool,
     starred: bool,
+    tags: Vec<String>,
+    /// Tags already in use on other stickies, for the field's suggestions.
+    suggestions: Vec<String>,
 }
 
 async fn modal(_: Owner, State(state): State<AppState>, Path(id): Path<i64>) -> Response {
-    let row = match state.db.with(|conn| load(conn, id)) {
-        Ok(row) => row,
+    let loaded = state.db.with(|conn| -> ApiResult<_> {
+        let row = load(conn, id)?;
+        let mut own = tags::of(conn, &[id])?;
+        let own = own.remove(&id).unwrap_or_default();
+        let suggestions = tags::in_use(conn, tags::BAR)?
+            .into_iter()
+            .map(|(t, _)| t)
+            .filter(|t| !own.contains(t))
+            .collect();
+        Ok((row, own, suggestions))
+    });
+    let (row, tags, suggestions) = match loaded {
+        Ok(v) => v,
         Err(e) => return e.into_response(),
     };
     let tpl = ModalTpl {
@@ -683,6 +788,8 @@ async fn modal(_: Owner, State(state): State<AppState>, Path(id): Path<i64>) -> 
         tightened: row.col == "tightened",
         starred: row.starred,
         text: row.text,
+        tags,
+        suggestions,
     };
     match tpl.render() {
         Ok(html) => Html(html).into_response(),
@@ -870,5 +977,41 @@ async fn save_text(
         Ok(Json(
             json!({ "id": id, "text": text, "words": words(&text), "moved": moved }),
         ))
+    })
+}
+
+#[derive(Deserialize)]
+struct TagsBody {
+    tags: Vec<String>,
+}
+
+/// `PUT /api/standup/stickies/{id}/tags`: replaces the sticky's tags. They are normalized,
+/// repeats and blanks dropped; more than 20, or one over 30 characters, is refused.
+async fn save_tags(
+    _: Owner,
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+    Json(b): Json<TagsBody>,
+) -> ApiResult<Json<Value>> {
+    let mut list: Vec<String> = Vec::new();
+    for raw in &b.tags {
+        let t = tags::normalize(raw);
+        if t.is_empty() || list.contains(&t) {
+            continue;
+        }
+        limits::max_len("A tag", &t, tags::MAX_LEN)?;
+        list.push(t);
+    }
+    if list.len() > tags::MAX_PER_STICKY {
+        return Err(ApiError::invalid(format!(
+            "A note can have at most {} tags.",
+            tags::MAX_PER_STICKY
+        )));
+    }
+    list.sort();
+    state.db.with(|conn| {
+        load(conn, id)?;
+        tags::set(conn, id, &list)?;
+        Ok(Json(json!({ "id": id, "tags": list })))
     })
 }

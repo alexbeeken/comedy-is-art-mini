@@ -196,7 +196,7 @@ The owner nav, top to bottom: `nav-list` holds Home and the shared pages (`nav-l
 | `site` | region | The `<body>` of every page. | every page | owner, guest, print, stage, error |  |
 | `skip-link` | region | "Skip to content" link, shown on keyboard focus. | owner layout |  |  |
 
-### Shared components (90)
+### Shared components (97)
 
 | Tag | Kind | What it is | Where | Variants | States |
 |---|---|---|---|---|---|
@@ -287,9 +287,16 @@ The owner nav, top to bottom: `nav-list` holds Home and the shared pages (`nav-l
 | `sticky-actions` | shared | Row of actions on a sticky. | sketch board |  |  |
 | `sticky-meta` | shared | Date and counts at the bottom of a sticky. | ideas, stand-up board, sketch board |  |  |
 | `sticky-excerpt` | shared | A short excerpt of a sketch idea under its first line. | sketch board |  |  |
+| `sticky-tag` | shared | One tag on a sticky (a link that filters the board by it), or in the sticky modal's tag editor (variant editable, with a remove button). | stand-up board, sticky modal | editable |  |
+| `sticky-tags` | shared | The row of tags under a sticky's meta line, or the editable row in the sticky modal. | stand-up board, sticky modal |  |  |
 | `sticky-text` | shared | Main text of a sticky. | ideas, stand-up board, sketch board |  |  |
 | `strong` | shared | Emphasised words in prose. | long code, Google settings |  |  |
 | `tag` | shared | Small label chip. | memorizer, questions, manage questions, shows | observation, idea, log, builtin, yours, new, not-ready (a show script moved back out of Ready) |  |
+| `tag-chip` | shared | A tag in the board's tag bar: a link that adds it to the filter or, when picked, drops it. | stand-up board |  | on (`aria-current="true"`: the tag is in the filter) |
+| `tag-editor` | shared | The Tags part of the sticky modal: label, tag row, field, suggestions. | sticky modal |  |  |
+| `tag-filter` | shared | The tag bar above the stand-up board: every tag in use as a chip, and Clear filter while one is picked. Picked tags combine with AND. | stand-up board |  |  |
+| `tag-remove` | shared | The x that removes a tag in the sticky modal. | sticky modal |  |  |
+| `tag-suggestions` | shared | The `<datalist>` of tags already in use that the tag field offers. | sticky modal |  |  |
 
 ### Unique elements (132)
 

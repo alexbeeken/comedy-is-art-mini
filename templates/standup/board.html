@@ -6,10 +6,17 @@
   <div class="titlebar" data-ui="layout" data-ui-kind="shared">
   <h1 class="dt" data-ui="page-header" data-ui-kind="region">Board</h1>
   <div class="boardbar" data-ui="layout" data-ui-kind="shared">
-  {% if only %}<a class="star starfilter" href="/standup/board?show=all" aria-label="Showing starred only. Show all" title="Showing starred only. Show all" data-ui="star-filter" data-ui-kind="shared" data-state="on"></a>{% else %}<a class="star starfilter" href="/standup/board?show=starred" aria-label="Show starred only" title="Show starred only" data-ui="star-filter" data-ui-kind="shared"></a>{% endif %}
-  {% include "_groupby.html" %}
+  {% if only %}<a class="star starfilter" href="/standup/board?show=all{{ tag_query }}" aria-label="Showing starred only. Show all" title="Showing starred only. Show all" data-ui="star-filter" data-ui-kind="shared" data-state="on"></a>{% else %}<a class="star starfilter" href="/standup/board?show=starred{{ tag_query }}" aria-label="Show starred only" title="Show starred only" data-ui="star-filter" data-ui-kind="shared"></a>{% endif %}
+  {% if !filtering %}{% include "_groupby.html" %}{% endif %}
   </div>
   </div>
+  {% if !tag_bar.is_empty() %}<nav class="tagbar" aria-label="Filter by tag" data-ui="tag-filter" data-ui-kind="shared">
+    <span class="tagbar-label" data-ui="label" data-ui-kind="shared">Tags</span>
+    {% for t in tag_bar %}<a class="tagchip" href="{{ t.href }}"{% if t.on %} aria-current="true" data-state="on"{% endif %} data-ui="tag-chip" data-ui-kind="shared">#{{ t.name }} <span class="meta" data-ui="meta" data-ui-kind="shared">{{ t.count }}</span></a>
+    {% endfor %}{% if filtering %}<a class="tagclear" href="{{ clear_href }}" data-ui="link" data-ui-kind="shared">Clear filter</a>{% endif %}
+  </nav>
+  {% if filtering %}<p class="meta" role="status" data-ui="meta" data-ui-kind="shared">Showing notes with every picked tag. Each tag you add narrows the board.</p>{% endif %}
+  {% endif %}
   <div class="bscroll" data-ui="layout" data-ui-kind="shared"><div class="board" id="board"{% if only %} data-only-starred{% endif %}{% if bundles %} data-group="bundles"{% endif %} data-ui="board" data-ui-kind="shared" data-variant="standup">
     {% for c in columns %}
     <div class="col" data-col="{{ c.key }}"{% if c.counts.unloaded > 0 %} data-unloaded="{{ c.counts.unloaded }}"{% endif %}{% if let Some(h) = c.counts.hidden %} data-hidden="{{ h }}"{% endif %}{% if c.bundled %} data-bundled{% endif %} data-ui="board-column" data-ui-kind="shared" data-variant="{{ c.key }}"><h5 data-ui="board-column-heading" data-ui-kind="shared">{{ c.label }} <span data-count data-ui="board-column-count" data-ui-kind="shared">{{ c.counts.label }}</span></h5>

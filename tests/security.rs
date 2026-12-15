@@ -137,6 +137,7 @@ const ROUTES: &[(&str, &str, For)] = &[
     ("POST", "/api/standup/stickies/{id}/archive", For::Owner),
     ("POST", "/api/standup/stickies/{id}/star", For::Owner),
     ("PUT", "/api/standup/stickies/{id}/text", For::Owner),
+    ("PUT", "/api/standup/stickies/{id}/tags", For::Owner),
     // scripts (the sketch board)
     ("GET", "/sketch/board", For::Owner),
     ("GET", "/sketch/board/more", For::Owner),

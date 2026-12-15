@@ -28,6 +28,24 @@
     });
   }
 
+  /* The tags under a sticky follow the modal without a reload (same markup as _sticky.html). */
+  function updateTags(id, tags) {
+    stickies(id).forEach(function (s) {
+      var row = s.querySelector(':scope > .tags');
+      if (!tags.length) { if (row) { row.remove(); } return; }
+      if (!row) {
+        row = ui(el('span', 'tags'), 'sticky-tags', 'shared');
+        var star = s.querySelector(':scope > .star');
+        s.insertBefore(row, star);
+      }
+      row.replaceChildren.apply(row, tags.map(function (t) {
+        var a = ui(el('a', 'stag', '#' + t), 'sticky-tag', 'shared');
+        a.href = CIA.url('/standup/board?tag=' + encodeURIComponent(t));
+        return a;
+      }));
+    });
+  }
+
   function bumpWall(delta) {
     var n = $('idea-count');
     if (!n) { return; }
@@ -180,7 +198,7 @@
     function open(s) { CIA.openModal('/standup/stickies/' + s.dataset.id + '/modal').catch(fail); }
     root.addEventListener('click', function (e) {
       var s = e.target.closest('.sticky[data-id]');
-      if (s && !e.target.closest('.moveto, .star')) { open(s); }
+      if (s && !e.target.closest('.moveto, .star, .tags')) { open(s); }
     });
     root.addEventListener('keydown', function (e) {
       if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.sticky[data-id]')) {
@@ -192,8 +210,67 @@
 
   /* ------------------------------------------------------------ modal */
 
+  /* Tags: Enter (or a comma) adds the typed tag, the x removes one; each change saves the
+     whole list at once. The datalist offers the tags already in use. */
+  function initTags(root, id) {
+    var box = root.querySelector('.tagedit');
+    if (!box) { return; }
+    var list = $('tag-list'), input = $('tag-input');
+    var url = box.dataset.tagsUrl, max = Number(box.dataset.maxTags);
+    var tags = Array.prototype.map.call(list.querySelectorAll('[data-tag]'), function (n) { return n.dataset.tag; });
+    var suggest = $('tag-suggestions');
+    function norm(t) { return t.replace(/^#+/, '').trim().replace(/\s+/g, ' ').toLowerCase(); }
+    function draw() {
+      list.replaceChildren.apply(list, tags.map(function (t) {
+        var chip = ui(el('span', 'stag', '#' + t), 'sticky-tag', 'shared', 'editable');
+        var x = ui(el('button', 'tagx', '\u00d7'), 'tag-remove', 'shared');
+        x.type = 'button';
+        x.setAttribute('aria-label', 'Remove tag ' + t);
+        x.addEventListener('click', function () { save(tags.filter(function (o) { return o !== t; })); });
+        chip.append(x);
+        return chip;
+      }));
+      /* a tag on this sticky is no suggestion */
+      Array.prototype.forEach.call(suggest.options, function (o) { o.disabled = tags.indexOf(o.value) >= 0; });
+    }
+    function save(next) {
+      var before = tags;
+      tags = next;
+      draw();
+      updateTags(id, tags);
+      CIA.api('PUT', url, { tags: tags }).then(function (r) {
+        tags = r.tags;
+        draw();
+        updateTags(id, tags);
+      }).catch(function (e) {
+        tags = before;
+        draw();
+        updateTags(id, tags);
+        fail(e);
+      });
+    }
+    function add() {
+      var t = norm(input.value.replace(/,/g, ' '));
+      if (!t) { input.value = ''; return; }
+      if (t.length > 30) { fail(new Error('A tag can have at most 30 characters.')); return; }
+      if (tags.indexOf(t) >= 0) { input.value = ''; return; }
+      if (tags.length >= max) { fail(new Error('A note can have at most ' + max + ' tags.')); return; }
+      input.value = '';
+      save(tags.concat(t).sort());
+    }
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); add(); }
+    });
+    /* picking a suggestion from the list adds it */
+    input.addEventListener('input', function (e) {
+      if (e.inputType === 'insertReplacementText' || (!e.inputType && input.value)) { add(); }
+    });
+    draw();
+  }
+
   function initModal(root) {
     var id = root.dataset.id;
+    initTags(root, id);
     var original = root.dataset.original;
     var plain = root.dataset.plain === 'true';
     var gone = false;
