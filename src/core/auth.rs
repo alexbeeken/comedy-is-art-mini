@@ -152,7 +152,14 @@ pub fn delete_sessions(conn: &Connection, scope: SessionScope) -> rusqlite::Resu
             "DELETE FROM sessions WHERE token_hash = ?1",
             [hash_token(t)],
         ),
-        SessionScope::AllOwner => conn.execute("DELETE FROM sessions WHERE role = 'owner'", []),
+        SessionScope::AllOwner => {
+            // Signing out everywhere also ends every device's day without the PIN
+            // (`features::auth::credentials`, `pin_grants`).
+            conn.execute("DELETE FROM pin_grants", [])?;
+            // ...and forgets every known device (`auth_devices`).
+            conn.execute("DELETE FROM auth_devices", [])?;
+            conn.execute("DELETE FROM sessions WHERE role = 'owner'", [])
+        }
         SessionScope::GuestCode(id) => {
             conn.execute("DELETE FROM sessions WHERE guest_code_id = ?1", [id])
         }
@@ -160,7 +167,8 @@ pub fn delete_sessions(conn: &Connection, scope: SessionScope) -> rusqlite::Resu
 }
 
 /// Resolves a raw session token to its viewer, if the session (and for guests, the
-/// code) is still valid.
+/// code) is still valid. A pending session, one that still owes its PIN or a password
+/// (`features::auth::credentials`), is nobody yet.
 pub fn lookup_session(conn: &Connection, token: &str) -> rusqlite::Result<Option<Viewer>> {
     let now = time::now_utc();
     let hash = hash_token(token);
@@ -168,7 +176,7 @@ pub fn lookup_session(conn: &Connection, token: &str) -> rusqlite::Result<Option
         conn,
         "SELECT s.role, s.guest_code_id, s.last_seen_at FROM sessions s
              LEFT JOIN guest_codes g ON g.id = s.guest_code_id
-             WHERE s.token_hash = ?1 AND s.expires_at > ?2
+             WHERE s.token_hash = ?1 AND s.expires_at > ?2 AND s.pending IS NULL
                AND (s.role = 'owner'
                     OR (g.id IS NOT NULL AND g.revoked_at IS NULL AND g.expires_at > ?2))",
         (&hash, &now),

@@ -6,6 +6,7 @@ license = "AGPL-3.0-or-later"
 publish = false
 
 [dependencies]
+argon2 = { version = "0.6.0", default-features = false, features = ["alloc"] }
 askama = "0.16.1"
 axum = "0.8.9"
 axum-extra = { version = "0.12.6", features = ["cookie"] }
@@ -35,6 +36,12 @@ path = "src/lib.rs"
 [[bin]]
 name = "comedy"
 path = "src/main.rs"
+
+# Password hashing is deliberately heavy; unoptimised it makes sign-in tests crawl.
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3
 
 [profile.release]
 opt-level = "s"

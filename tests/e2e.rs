@@ -80,28 +80,30 @@ async fn whole_app_end_to_end() {
     assert_eq!(anon.get("/setup").await.status, StatusCode::OK);
 
     let setup_code = app.state.auth.issue_setup_code(SETUP_CODE_TTL);
+    let password = "an end to end password";
     let res = anon
-        .post_form("/setup", &[("code", &format_setup_code(&setup_code))])
+        .post_form(
+            "/setup",
+            &[
+                ("code", &format_setup_code(&setup_code)),
+                ("password", password),
+                ("confirm", password),
+                ("pin", "2468"),
+                ("pin_confirm", "2468"),
+            ],
+        )
         .await;
     assert_eq!(res.status, StatusCode::OK, "{}", res.body);
-    let long_code = res
-        .body
-        .match_indices("cia_")
-        .map(|(i, _)| &res.body[i..])
-        .find_map(|s| {
-            let code: String = s
-                .chars()
-                .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
-                .collect();
-            (code.len() == 47).then_some(code)
-        })
-        .expect("long code shown once");
+    assert!(!res.body.contains("cia_"), "no long code any more");
     // Setup is gone for good, and the setup code is spent.
     assert_eq!(anon.get("/setup").await.status, StatusCode::NOT_FOUND);
     assert!(anon.get("/").await.redirects_to("/signin"));
 
-    let (owner, to) = sign_in(&app, &long_code).await;
-    assert_eq!(to, "/");
+    // The password, then the PIN chosen at setup.
+    let (owner, to) = sign_in(&app, password).await;
+    assert_eq!(to, "/signin/pin");
+    let res = owner.post_form("/signin/pin", &[("pin", "2468")]).await;
+    assert!(res.redirects_to("/"), "{:?}", res.location());
     let home = page(&owner, "/").await;
     assert!(
         home.contains("<b data-ui=\"streak-count\" data-ui-kind=\"unique\">0</b> days in a row"),

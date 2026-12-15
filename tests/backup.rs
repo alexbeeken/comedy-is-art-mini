@@ -15,6 +15,7 @@ fn config(dir: &Path) -> Config {
         data_dir: dir.to_path_buf(),
         bind: "127.0.0.1:0".into(),
         public_url: "http://localhost:8087".into(),
+        android_certs: Vec::new(),
     }
 }
 

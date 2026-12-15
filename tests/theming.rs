@@ -743,6 +743,7 @@ fn csp_lets_a_preloaded_font_load_from_the_theme_folder() {
             data_dir: std::env::temp_dir(),
             bind: "127.0.0.1:0".into(),
             public_url: url.into(),
+            android_certs: Vec::new(),
         };
         let csp = c.csp(None);
         // no font-src falls back to default-src, which is 'self' on a plain-http root

@@ -6,12 +6,16 @@
   <h1 class="dt" data-ui="page-header" data-ui-kind="region">Sign in</h1>
   {% include "auth/_passkey_signin.html" %}
   {% if let Some(e) = error %}<p class="banner" role="alert" data-ui="banner" data-ui-kind="shared" data-variant="error">{{ e }}</p>{% endif %}
+  {% if show_password %}
   <form method="post" action="/signin" class="auth-form" data-ui="form" data-ui-kind="shared">
-    <label class="label" for="code" data-ui="label" data-ui-kind="shared">Your code</label>
+    <label class="label" for="code" data-ui="label" data-ui-kind="shared">Backup password or guest code</label>
     <input class="field" id="code" name="code" type="password" required maxlength="200"
-           autocomplete="current-password" autocapitalize="off" spellcheck="false" autofocus data-ui="field" data-ui-kind="shared">
-    <button class="btn primary" type="submit" data-ui="button" data-ui-kind="shared" data-variant="primary">Sign in with code</button>
-    <p class="meta" data-ui="meta" data-ui-kind="shared">Paste your long code. A guest code works here too and opens the guest view.</p>
+           autocomplete="current-password" autocapitalize="off" spellcheck="false" data-ui="field" data-ui-kind="shared">
+    <button class="btn" type="submit" data-ui="button" data-ui-kind="shared">Sign in</button>
+    <p class="meta" data-ui="meta" data-ui-kind="shared">The password is for when you have no passkey at hand. A wrong one locks password sign-in for an hour, and an hour longer each time after that; your passkey keeps working. A guest code opens the guest view.</p>
   </form>
+  {% else %}
+  <p class="meta" data-ui="meta" data-ui-kind="shared"><a href="/signin?password=1" data-ui="link" data-ui-kind="shared">Use the backup password instead</a></p>
+  {% endif %}
 </section>
 {% endblock %}

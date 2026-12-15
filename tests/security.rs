@@ -46,6 +46,7 @@ use GuestKind::{Cast, Cowriter, Tech};
 const ROUTES: &[(&str, &str, For)] = &[
     // core
     ("GET", "/healthz", For::Public),
+    ("GET", "/.well-known/assetlinks.json", For::Public),
     ("GET", "/static/{*path}", For::Public),
     ("GET", "/theme/theme.css", For::Public),
     ("GET", "/theme/assets/{file}", For::Public),
@@ -56,6 +57,12 @@ const ROUTES: &[(&str, &str, For)] = &[
     ("GET", "/setup", For::Public),
     ("POST", "/setup", For::Public),
     ("POST", "/signout", For::Public),
+    // The PIN and finish-setup steps: public routes that act only on a pending
+    // session (tests/credentials.rs).
+    ("GET", "/signin/pin", For::Public),
+    ("POST", "/signin/pin", For::Public),
+    ("GET", "/signin/finish", For::Public),
+    ("POST", "/signin/finish", For::Public),
     ("POST", "/api/auth/passkeys/register/start", For::Owner),
     ("POST", "/api/auth/passkeys/register/finish", For::Owner),
     ("POST", "/api/auth/passkeys/signin/start", For::Public),
@@ -65,6 +72,10 @@ const ROUTES: &[(&str, &str, For)] = &[
     ("GET", "/settings", For::Owner),
     ("POST", "/settings/theme", For::Owner),
     ("POST", "/settings/sign-out-everywhere", For::Owner),
+    ("GET", "/settings/password", For::Owner),
+    ("POST", "/settings/password", For::Owner),
+    ("GET", "/settings/pin", For::Owner),
+    ("POST", "/settings/pin", For::Owner),
     // home
     ("GET", "/", For::Owner),
     // questions
@@ -738,6 +749,37 @@ fn anonymous_signin_starts_cannot_evict_a_registration_challenge() {
     assert!(auth.take_challenge(&reg, Ceremony::Register));
 }
 
+#[test]
+fn a_flood_of_signin_starts_cannot_push_out_a_sign_in_in_progress() {
+    // Sign-in challenges are derived from the asking browser's cookie, not pooled.
+    let auth = AuthState::default();
+    let ttl = std::time::Duration::from_secs(60);
+    let (mine, my_cookie) = auth.issue_signin_challenge(ttl);
+    let mut theirs = Vec::new();
+    for _ in 0..10_000 {
+        theirs.push(auth.issue_signin_challenge(ttl));
+    }
+    // Another browser's cookie does not answer for my challenge, nor mine for theirs.
+    let (other, other_cookie) = &theirs[0];
+    assert!(!auth.take_signin_challenge(&mine, Some(other_cookie)));
+    assert!(!auth.take_signin_challenge(other, Some(&my_cookie)));
+    assert!(!auth.take_signin_challenge(&mine, None));
+    assert!(!auth.take_signin_challenge(&mine, Some("not base64 !")));
+    // Mine still works after all of that, exactly once.
+    assert!(auth.take_signin_challenge(&mine, Some(&my_cookie)));
+    assert!(!auth.take_signin_challenge(&mine, Some(&my_cookie)));
+    // Spending thousands of others does not make mine spendable again.
+    for (challenge, cookie) in &theirs {
+        assert!(auth.take_signin_challenge(challenge, Some(cookie)));
+    }
+    assert!(!auth.take_signin_challenge(&mine, Some(&my_cookie)));
+    // An expired one is refused, and so is one from another process (another key).
+    let (old, old_cookie) = auth.issue_signin_challenge(std::time::Duration::ZERO);
+    assert!(!auth.take_signin_challenge(&old, Some(&old_cookie)));
+    let (foreign, foreign_cookie) = AuthState::default().issue_signin_challenge(ttl);
+    assert!(!auth.take_signin_challenge(&foreign, Some(&foreign_cookie)));
+}
+
 // ------------------------------------------------------------------ rate limiting
 
 #[test]
@@ -811,7 +853,10 @@ async fn code_guessing_is_blocked_per_client_behind_the_proxy() {
         .header(header::ORIGIN, comedy_is_art::core::testing::TEST_ORIGIN)
         .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
         .header("x-forwarded-for", "203.0.113.9")
-        .body(Body::from("code=cia_test"))
+        .body(Body::from(format!(
+            "code={}",
+            comedy_is_art::core::testing::TEST_PASSWORD
+        )))
         .unwrap();
     assert_eq!(
         app.anon().request(ok).await.status,
@@ -829,9 +874,12 @@ async fn session_cookie_attributes_and_private_caching() {
     let app = TestApp::new();
     let res = app
         .anon()
-        .post_form("/signin", &[("code", "cia_test")])
+        .post_form(
+            "/signin",
+            &[("code", comedy_is_art::core::testing::TEST_PASSWORD)],
+        )
         .await;
-    assert!(res.redirects_to("/"));
+    assert!(res.redirects_to("/signin/pin"));
     let cookie = res.header("set-cookie").unwrap();
     for attr in [
         "cia_session=",

@@ -93,6 +93,21 @@ pub fn is_comment_only(sql: &str) -> bool {
     })
 }
 
+/// Applied migrations that are not among `known` (this build's own), in name order.
+pub fn unknown_migrations<S: AsRef<str>>(
+    conn: &Connection,
+    known: &[S],
+) -> rusqlite::Result<Vec<String>> {
+    let mut st = conn.prepare("SELECT name FROM schema_migrations ORDER BY name")?;
+    let applied = st
+        .query_map([], |r| r.get::<_, String>(0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(applied
+        .into_iter()
+        .filter(|a| !known.iter().any(|k| k.as_ref() == a))
+        .collect())
+}
+
 /// Applies every embedded `migrations/*.sql` file once, in filename order.
 /// Comment-only files are skipped and not recorded, so a feature can fill its
 /// reserved file later and have it applied then.
@@ -105,6 +120,21 @@ pub fn migrate(conn: &mut Connection) -> rusqlite::Result<()> {
     )?;
     let mut names: Vec<_> = Migrations::iter().collect();
     names.sort();
+    // A database a newer build has already changed is not ours to run: this build does
+    // not know what those migrations mean (an older build would, for one, take a
+    // sign-in that still owes its PIN for a finished one). Refuse to start, so a
+    // downgrade fails loudly and `comedy-update`'s health check rolls it back.
+    let unknown = unknown_migrations(conn, &names)?;
+    if !unknown.is_empty() {
+        return Err(rusqlite::Error::SqliteFailure(
+            rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_SCHEMA),
+            Some(format!(
+                "this database was changed by a newer build (unknown migrations: {}); \
+                 install that build again, or restore a backup taken before it",
+                unknown.join(", ")
+            )),
+        ));
+    }
     for name in names {
         let file = Migrations::get(&name).expect("embedded migration");
         let sql = String::from_utf8_lossy(&file.data);

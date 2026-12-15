@@ -1,4 +1,4 @@
-/* Sign-in and setup pages: the copy button on the one-time long code. */
+/* Sign-in and setup pages: a copy button for a one-time code. */
 (function () {
   'use strict';
 
@@ -36,7 +36,7 @@
 })();
 
 /* Passkeys (WebAuthn): "Sign in with a passkey" on /signin, and "Add a passkey" on
- * the long-code page and in Settings. The server does every check; this only moves
+ * the welcome page and in Settings. The server does every check; this only moves
  * bytes between it and the browser as base64url. */
 (function () {
   'use strict';
@@ -79,7 +79,11 @@
     try {
       var opts = (await CIA.api('POST', '/api/auth/passkeys/signin/start')).publicKey;
       opts.challenge = toBuf(opts.challenge);
-      opts.allowCredentials = [];
+      // Empty everywhere but in the Android app once the phone has its passkey: the
+      // server then names that one, so the phone offers it straight away.
+      opts.allowCredentials = (opts.allowCredentials || []).map(function (c) {
+        return { type: c.type, id: toBuf(c.id) };
+      });
       var cred = await navigator.credentials.get({ publicKey: opts });
       var r = cred.response;
       var res = await CIA.api('POST', '/api/auth/passkeys/signin/finish', {
@@ -102,10 +106,12 @@
     var label = input.value.trim();
     if (!label) { say(form, 'Give the passkey a name.'); input.focus(); return; }
     var btn = form.querySelector('[type="submit"]');
+    // The Android app's one passkey (there is at most one; a new one replaces it).
+    var phone = form.hasAttribute('data-phone');
     btn.disabled = true;
     say(form, 'Follow your device’s prompt…');
     try {
-      var opts = (await CIA.api('POST', '/api/auth/passkeys/register/start')).publicKey;
+      var opts = (await CIA.api('POST', '/api/auth/passkeys/register/start' + (phone ? '?phone=1' : ''))).publicKey;
       opts.challenge = toBuf(opts.challenge);
       opts.user.id = toBuf(opts.user.id);
       opts.excludeCredentials = (opts.excludeCredentials || []).map(function (c) {
@@ -114,6 +120,7 @@
       var cred = await navigator.credentials.create({ publicKey: opts });
       await CIA.api('POST', '/api/auth/passkeys/register/finish', {
         label: label,
+        phone: phone,
         id: toB64u(cred.rawId),
         clientDataJSON: toB64u(cred.response.clientDataJSON),
         attestationObject: toB64u(cred.response.attestationObject)

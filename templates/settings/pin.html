@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block head %}<link rel="stylesheet" href="{{ page.asset("css/settings.css") }}">{% endblock %}
+{% block content %}
+<h1 class="dt" data-ui="page-header" data-ui-kind="region">PIN</h1>
+<section class="setting" data-ui="section" data-ui-kind="shared">
+  {% if let Some(e) = error %}<p class="banner" role="alert" data-ui="banner" data-ui-kind="shared" data-variant="error">{{ e }}</p>{% endif %}
+  <form method="post" action="/settings/pin" class="secret-form" data-ui="form" data-ui-kind="shared">
+    {% if has_pin %}
+    <label class="label" for="current" data-ui="label" data-ui-kind="shared">Your password</label>
+    <input class="field" id="current" name="current" type="password" required maxlength="200"
+           autocomplete="current-password" autocapitalize="off" spellcheck="false" data-ui="field" data-ui-kind="shared">
+    {% endif %}
+    <label class="label" for="pin" data-ui="label" data-ui-kind="shared">{% if has_pin %}New PIN{% else %}PIN{% endif %}</label>
+    <input class="field pin" id="pin" name="pin" type="password" required minlength="4" maxlength="8"
+           inputmode="numeric" pattern="[0-9]*" autocomplete="off" data-ui="field" data-ui-kind="shared">
+    <label class="label" for="confirm" data-ui="label" data-ui-kind="shared">The PIN again</label>
+    <input class="field pin" id="confirm" name="confirm" type="password" required minlength="4" maxlength="8"
+           inputmode="numeric" pattern="[0-9]*" autocomplete="off" data-ui="field" data-ui-kind="shared">
+    <div class="ctl" data-ui="layout" data-ui-kind="shared">
+      <button class="btn primary" type="submit" data-ui="button" data-ui-kind="shared" data-variant="primary">Save PIN</button>
+      <a class="btn" href="/settings" data-ui="button" data-ui-kind="shared">Cancel</a>
+    </div>
+  </form>
+  <p class="meta" data-ui="meta" data-ui-kind="shared">4 to 8 digits. You enter it after your passkey, every time you sign in. A wrong PIN locks it for an hour, and an hour longer each time after that; saving a new PIN here unlocks it.</p>
+</section>
+{% endblock %}

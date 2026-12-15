@@ -1,6 +1,8 @@
 /* Settings page. */
 .setting { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; max-width: 38em; }
 .setting .sec { align-self: stretch; }
+/* /settings#phone: land below the sticky top bar on a phone */
+.setting[id] { scroll-margin-top: 5rem; }
 .setting p { margin: 0; }
 .passkeys { list-style: none; margin: 0; padding: 0; align-self: stretch; }
 .passkeys li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 8px 0; border-bottom: var(--line-width) var(--border-style) var(--color-line); }
@@ -8,6 +10,9 @@
 .passkeys .btn { margin-left: auto; }
 .passkey-add { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; align-self: stretch; }
 .passkey-add .field { max-width: 100%; width: 24em; }
+.secret-form { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; align-self: stretch; }
+.secret-form .field { max-width: 100%; width: 24em; }
+.secret-form .field.pin { width: 9em; letter-spacing: .3em; }
 .themes { list-style: none; margin: 0; padding: 0; align-self: stretch; }
 .themes li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 8px 0; border-bottom: var(--line-width) var(--border-style) var(--color-line); }
 .themes .theme-text { display: flex; flex-direction: column; flex: 1 1 16em; min-width: 0; }

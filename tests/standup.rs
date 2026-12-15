@@ -367,3 +367,90 @@ async fn old_ideas_url_redirects_and_leaves_the_mode() {
     let home = c.get("/").await.body;
     assert!(home.contains("href=\"/ideas\""));
 }
+
+async fn save(c: &Client, id: i64, text: &str) -> serde_json::Value {
+    let r = c
+        .api(
+            Method::PUT,
+            &format!("/api/standup/stickies/{id}/text"),
+            Some(json!({ "text": text })),
+        )
+        .await;
+    assert_eq!(r.status, 200, "{}", r.body);
+    r.json()
+}
+
+#[tokio::test]
+async fn changing_a_stickys_text_moves_it_to_the_top_of_its_column() {
+    let app = TestApp::new();
+    let c = app.owner();
+    let a = add(&c, "joke", "first joke").await;
+    let b = add(&c, "joke", "second joke").await;
+    let d = add(&c, "joke", "third joke").await;
+    let other = add(&c, "observation", "an observation").await;
+    assert_eq!(col_ids(&app, "joke"), vec![a, b, d]);
+
+    // The last one, edited, goes to the top.
+    assert_eq!(save(&c, d, "third joke, tighter").await["moved"], true);
+    assert_eq!(col_ids(&app, "joke"), vec![d, a, b]);
+    // Saving the same text again (autosave) and editing the one already on top move nothing.
+    assert_eq!(save(&c, d, "third joke, tighter").await["moved"], false);
+    assert_eq!(save(&c, d, "third joke, tightest").await["moved"], false);
+    assert_eq!(col_ids(&app, "joke"), vec![d, a, b]);
+    // Another column is left alone, and a lone sticky has nowhere to go.
+    assert_eq!(col_ids(&app, "observation"), vec![other]);
+    save(&c, other, "an observation, reworded").await;
+    assert_eq!(col_ids(&app, "observation"), vec![other]);
+
+    assert_eq!(save(&c, b, "second joke, reworked").await["moved"], true);
+    assert_eq!(col_ids(&app, "joke"), vec![b, d, a]);
+    // A star is not an edit: it moves nothing.
+    c.api(
+        Method::POST,
+        &format!("/api/standup/stickies/{a}/star"),
+        Some(json!({ "on": true })),
+    )
+    .await;
+    assert_eq!(col_ids(&app, "joke"), vec![b, d, a]);
+}
+
+#[tokio::test]
+async fn an_old_sticky_that_is_edited_shows_with_todays_in_the_bundles() {
+    let app = TestApp::new();
+    let c = app.owner();
+    let mut ids = Vec::new();
+    for i in 0..12 {
+        ids.push(add(&c, "joke", &format!("old joke number {i}")).await);
+    }
+    // All written a while ago.
+    app.db().with(|conn| {
+        conn.execute("UPDATE stickies SET day = '2026-01-15'", [])
+            .unwrap()
+    });
+    let old = ids[5];
+    let board = c.get("/standup/board?group=bundles").await.body;
+    assert!(board.contains("class=\"bundle\""));
+    assert!(!board.contains("old joke number 5"), "inside a pile");
+
+    assert_eq!(
+        save(&c, old, "old joke number 5, refined").await["moved"],
+        true
+    );
+    let board = c.get("/standup/board?group=bundles").await.body;
+    assert!(
+        board.contains("old joke number 5, refined"),
+        "shown with today's"
+    );
+    assert!(!board.contains("old joke number 4"), "the rest stay piled");
+    // The day it was written does not change: the wall and the calendar keep it.
+    let (day, edited): (String, Option<String>) = app.db().with(|conn| {
+        conn.query_row(
+            "SELECT day, edited_day FROM stickies WHERE id = ?1",
+            [old],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap()
+    });
+    assert_eq!(day, "2026-01-15");
+    assert_eq!(edited, Some(time::today()));
+}

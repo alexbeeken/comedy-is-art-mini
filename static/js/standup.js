@@ -37,6 +37,20 @@
     if (bar) { bar.style.width = Math.min(100, v) + '%'; }
   }
 
+  /* A sticky whose text changed goes to the top of its board column. Under Bundles the
+     board is fetched again, because the card may have left a pile for Today. */
+  function toTop(id) {
+    var board = $('board');
+    if (!board || !boardCtl) { return; }
+    if (board.dataset.group === 'bundles') { boardCtl.refresh(); return; }
+    board.querySelectorAll('.sticky[data-id="' + id + '"]').forEach(function (s) {
+      var col = s.closest('.col');
+      var first = col && col.querySelector('.sticky[data-id]');
+      if (first && first !== s) { first.parentNode.insertBefore(s, first); }
+    });
+    boardCtl.refresh();
+  }
+
   function removeSticky(id) {
     stickies(id).forEach(function (s) {
       s.remove();
@@ -189,7 +203,10 @@
     var autosave = CIA.autosave(function () {
       var t = current().trim();
       if (gone || !t) { return Promise.resolve(); }
-      return CIA.api('PUT', '/api/standup/stickies/' + id + '/text', { text: t });
+      return CIA.api('PUT', '/api/standup/stickies/' + id + '/text', { text: t }).then(function (r) {
+        if (r && r.moved) { toTop(id); }
+        return r;
+      });
     }, 2000, root.querySelector('[data-save-status]'));
 
     function finish(extra) {

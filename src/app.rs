@@ -38,7 +38,15 @@ pub struct Config {
     /// `COMEDY_PUBLIC_URL`, default `http://localhost:8087`, without a trailing slash.
     /// Its path part, if any, is the base path the app is served under (`core::base`).
     pub public_url: String,
+    /// `COMEDY_ANDROID_CERT`, default none: the SHA-256 fingerprint(s) of the certificate
+    /// the Android app is signed with (`AA:BB:…`, comma separated). With one set, the
+    /// app serves `/.well-known/assetlinks.json`, which lets that app use this site's
+    /// passkeys (docs/ANDROID.md).
+    pub android_certs: Vec<String>,
 }
+
+/// The Android app's application id (`android/app/build.gradle`).
+pub const ANDROID_PACKAGE: &str = "org.comedyisart.app";
 
 impl Config {
     pub fn from_env() -> Config {
@@ -54,12 +62,49 @@ impl Config {
             public_url: var("COMEDY_PUBLIC_URL", "http://localhost:8087")
                 .trim_end_matches('/')
                 .to_string(),
+            android_certs: var("COMEDY_ANDROID_CERT", "")
+                .split(',')
+                .map(|c| c.trim().to_ascii_uppercase())
+                .filter(|c| !c.is_empty())
+                .collect(),
         }
     }
 
     /// Checks `COMEDY_PUBLIC_URL` (scheme, host, base path). Run once at startup.
     pub fn validate(&self) -> Result<(), String> {
+        for cert in &self.android_certs {
+            let pairs: Vec<&str> = cert.split(':').collect();
+            let ok = pairs.len() == 32
+                && pairs
+                    .iter()
+                    .all(|p| p.len() == 2 && p.bytes().all(|b| b.is_ascii_hexdigit()));
+            if !ok {
+                return Err(format!(
+                    "COMEDY_ANDROID_CERT must be SHA-256 fingerprints like AA:BB:… (32 pairs), got {cert:?}"
+                ));
+            }
+        }
         crate::core::base::base_path_of(&self.public_url).map(|_| ())
+    }
+
+    /// The body of `/.well-known/assetlinks.json`, or `None` with no Android
+    /// certificate configured. It ties the Android app to this site so the app may open
+    /// the site's links and use its passkeys.
+    pub fn asset_links(&self) -> Option<serde_json::Value> {
+        if self.android_certs.is_empty() {
+            return None;
+        }
+        Some(serde_json::json!([{
+            "relation": [
+                "delegate_permission/common.handle_all_urls",
+                "delegate_permission/common.get_login_creds",
+            ],
+            "target": {
+                "namespace": "android_app",
+                "package_name": ANDROID_PACKAGE,
+                "sha256_cert_fingerprints": self.android_certs,
+            },
+        }]))
     }
 
     /// The path the app is served under behind a prefix-stripping proxy: the path part
@@ -81,6 +126,31 @@ impl Config {
             Some(i) => &self.public_url[..after_scheme + i],
             None => &self.public_url,
         }
+    }
+
+    /// True if a passkey's `clientDataJSON` origin is one of ours: the site's own origin
+    /// (a browser), or `android:apk-key-hash:<hash>` for a certificate in
+    /// `COMEDY_ANDROID_CERT`. That second form is what Android puts there when the
+    /// request comes from the app itself rather than a browser; only an app signed with
+    /// that certificate, and vouched for by the asset links, can produce it.
+    pub fn accepts_origin(&self, origin: &str) -> bool {
+        use base64::Engine;
+        if origin == self.public_origin() {
+            return true;
+        }
+        let Some(hash) = origin.strip_prefix("android:apk-key-hash:") else {
+            return false;
+        };
+        self.android_certs.iter().any(|cert| {
+            let bytes: Option<Vec<u8>> = cert
+                .split(':')
+                .map(|pair| u8::from_str_radix(pair, 16).ok())
+                .collect();
+            bytes.is_some_and(|b| {
+                base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(b)
+                    == hash.trim_end_matches('=')
+            })
+        })
     }
 
     /// True when requests clearly arrive through a reverse proxy: the public URL is
@@ -208,6 +278,7 @@ pub fn router(state: AppState) -> Router {
     #[allow(unused_mut)]
     let mut r = Router::new()
         .route("/healthz", get(healthz))
+        .route("/.well-known/assetlinks.json", get(asset_links))
         .route("/static/{*path}", get(page::serve_static))
         .route("/theme/theme.css", get(theme::serve_css))
         .route("/theme/assets/{file}", get(theme::serve_asset))
@@ -218,6 +289,10 @@ pub fn router(state: AppState) -> Router {
         r = r.route("/dev/signin", get(dev_signin));
     }
     r.fallback(fallback)
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            features::auth::credentials::remember_device,
+        ))
         .layer(middleware::from_fn(page::remember_mode))
         .layer(middleware::from_fn_with_state(state.clone(), setup_gate))
         .layer(middleware::from_fn_with_state(state.clone(), csrf))
@@ -360,11 +435,20 @@ async fn setup_gate(State(state): State<AppState>, req: Request, next: Next) -> 
         || path.starts_with("/static/")
         || path.starts_with("/theme/")
         || path == "/healthz"
+        || path == "/.well-known/assetlinks.json"
         || (cfg!(debug_assertions) && path == "/dev/signin");
     if open || state.owner_exists() {
         return next.run(req).await;
     }
     Redirect::to("/setup").into_response()
+}
+
+/// `GET /.well-known/assetlinks.json` (public): [`Config::asset_links`], or 404.
+async fn asset_links(_: Public, State(state): State<AppState>) -> Response {
+    match state.config.asset_links() {
+        Some(links) => axum::Json(links).into_response(),
+        None => axum::http::StatusCode::NOT_FOUND.into_response(),
+    }
 }
 
 // ------------------------------------------------------------------ debug sign-in

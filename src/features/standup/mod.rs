@@ -519,7 +519,8 @@ fn bundle_cards(
 fn bundle_source(key: &'static str, only: bool) -> bundles::Source<'static> {
     bundles::Source {
         table: "stickies",
-        day_expr: "day",
+        // The day it was last worked on: an old joke being refined shows with today's.
+        day_expr: "COALESCE(edited_day, day)",
         kind_expr: "kind",
         path: "/standup/board/bundle",
         col: key,
@@ -831,6 +832,30 @@ async fn save_text(
             )));
         }
         let now = time::now_utc();
+        let today = time::today();
+        // A change to the text brings the sticky to the top of its column and files it
+        // under today, so a joke being refined sits with what is being worked on now.
+        // Saving the same text again (autosave) moves nothing.
+        let mut moved = false;
+        if text != row.text {
+            let (position, edited): (f64, Option<String>) = conn.query_row(
+                "SELECT position, edited_day FROM stickies WHERE id = ?1",
+                [id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )?;
+            let first: Option<f64> = conn.query_row(
+                "SELECT MIN(position) FROM stickies
+                 WHERE col = ?1 AND archived_at IS NULL AND id <> ?2",
+                params![row.col, id],
+                |r| r.get(0),
+            )?;
+            let top = first.filter(|f| position >= *f).map(|f| f - 1.0);
+            moved = top.is_some() || edited.as_deref() != Some(today.as_str());
+            conn.execute(
+                "UPDATE stickies SET position = ?1, edited_day = ?2 WHERE id = ?3",
+                params![top.unwrap_or(position), today, id],
+            )?;
+        }
         conn.execute(
             "UPDATE stickies SET text = ?1, updated_at = ?2 WHERE id = ?3",
             params![text, now, id],
@@ -840,10 +865,10 @@ async fn save_text(
              VALUES (?1, ?2, ?3, ?4, ?5)
              ON CONFLICT (sticky_id, day) DO UPDATE SET text = excluded.text,
                word_count = excluded.word_count",
-            params![id, time::today(), text, words(&text) as i64, now],
+            params![id, today, text, words(&text) as i64, now],
         )?;
         Ok(Json(
-            json!({ "id": id, "text": text, "words": words(&text) }),
+            json!({ "id": id, "text": text, "words": words(&text), "moved": moved }),
         ))
     })
 }

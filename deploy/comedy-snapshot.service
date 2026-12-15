@@ -1,0 +1,42 @@
+[Unit]
+Description=Comedy is Art: snapshot the database for comedy-backup and comedy-update
+
+# Started by the two root scripts, never on its own. `comedy backup` runs as the app's
+# user in the app's sandbox, without a network, and can write only the app's data
+# directory (SQLite needs it for a database in use) and the staging directory.
+[Service]
+Type=oneshot
+User=comedy
+Group=comedy
+EnvironmentFile=/etc/comedy/env
+ExecStart=/usr/local/bin/comedy backup /var/lib/comedy-stage/snapshot/snapshot.db
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=10min
+MemoryMax=64M
+
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/comedy /var/lib/comedy-stage/snapshot
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+PrivateNetwork=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+ProtectProc=invisible
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictAddressFamilies=AF_UNIX
+LockPersonality=true
+MemoryDenyWriteExecute=true
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+UMask=0077
