@@ -10,12 +10,11 @@
   {% if !filtering %}{% include "_groupby.html" %}{% endif %}
   </div>
   </div>
-  {% if !tag_bar.is_empty() %}<nav class="tagbar" aria-label="Filter by tag" data-ui="tag-filter" data-ui-kind="shared">
-    <span class="tagbar-label" data-ui="label" data-ui-kind="shared">Tags</span>
-    {% for t in tag_bar %}<a class="tagchip" href="{{ t.href }}"{% if t.on %} aria-current="true" data-state="on"{% endif %} data-ui="tag-chip" data-ui-kind="shared">#{{ t.name }} <span class="meta" data-ui="meta" data-ui-kind="shared">{{ t.count }}</span></a>
-    {% endfor %}{% if filtering %}<a class="tagclear" href="{{ clear_href }}" data-ui="link" data-ui-kind="shared">Clear filter</a>{% endif %}
-  </nav>
-  {% if filtering %}<p class="meta" role="status" data-ui="meta" data-ui-kind="shared">Showing notes with every picked tag. Each tag you add narrows the board.</p>{% endif %}
+  {% if has_tags || filtering %}<div class="tagbar" data-ui="tag-filter" data-ui-kind="shared">
+    <a class="btn tagbutton" href="/standup/board/filter{{ filter_query }}" data-modal="/standup/board/filter/modal{{ filter_query }}" data-ui="button" data-ui-kind="shared">Filter{% if filtering %} · {{ active.len() }}{% endif %}</a>
+    {% for t in active %}<a class="tagchip" href="{{ t.href }}" aria-label="Drop tag {{ t.name }}" title="Drop this tag" data-ui="tag-chip" data-ui-kind="shared">#{{ t.name }} <span aria-hidden="true" data-ui="meta" data-ui-kind="shared">&times;</span></a>
+    {% endfor %}{% if filtering %}<a class="tagclear" href="{{ clear_href }}" data-ui="link" data-ui-kind="shared">Clear</a>{% endif %}
+  </div>
   {% endif %}
   <div class="bscroll" data-ui="layout" data-ui-kind="shared"><div class="board" id="board"{% if only %} data-only-starred{% endif %}{% if bundles %} data-group="bundles"{% endif %} data-ui="board" data-ui-kind="shared" data-variant="standup">
     {% for c in columns %}

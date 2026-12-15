@@ -33,6 +33,8 @@ pub fn router() -> Router<AppState> {
         .route("/standup/ideas", get(ideas_redirect))
         .route("/standup/board", get(board_page))
         .route("/standup/board/more", get(board_more))
+        .route("/standup/board/filter", get(filter_page))
+        .route("/standup/board/filter/modal", get(filter_modal))
         .route("/standup/board/bundle", get(board_bundle))
         .route("/ideas/more", get(wall_more))
         .route("/ideas/earlier", get(earlier_more))
@@ -479,19 +481,20 @@ struct BoardTpl {
     /// The grouping is Bundles rather than Show all.
     bundles: bool,
     columns: Vec<Column>,
-    /// The tag bar: the tags in use (and any filter tag nobody carries), the way to clear
-    /// the filter, and `&tag=…` for links that keep it.
-    tag_bar: Vec<TagChip>,
+    /// The Filter button and the line of picked tags: whether any tag exists, the picked
+    /// ones (each links to the board without it), the way to clear the filter, `?tag=…`
+    /// for the button's links and `&tag=…` for links that keep the filter.
+    has_tags: bool,
+    active: Vec<ActiveTag>,
     filtering: bool,
     clear_href: String,
+    filter_query: String,
     tag_query: String,
 }
 
-/// One tag in the filter bar; its link adds the tag to the filter or, when it is on, drops it.
-struct TagChip {
+/// A picked tag on the board; its link drops it from the filter.
+struct ActiveTag {
     name: String,
-    count: i64,
-    on: bool,
     href: String,
 }
 
@@ -499,8 +502,48 @@ fn board_href(tags: &[String]) -> String {
     format!("/standup/board{}", tags::query(tags, '?'))
 }
 
-fn tag_bar(conn: &Connection, active: &[String]) -> rusqlite::Result<Vec<TagChip>> {
-    let mut known = tags::in_use(conn, tags::BAR)?;
+fn active_tags(active: &[String]) -> Vec<ActiveTag> {
+    active
+        .iter()
+        .map(|name| {
+            let rest: Vec<String> = active.iter().filter(|t| *t != name).cloned().collect();
+            ActiveTag {
+                name: name.clone(),
+                href: board_href(&rest),
+            }
+        })
+        .collect()
+}
+
+#[derive(Template)]
+#[template(path = "standup/filter.html")]
+struct FilterTpl {
+    page: Page,
+    modal: bool,
+    options: Vec<FilterOption>,
+    max: usize,
+    clear_href: String,
+}
+
+#[derive(Template)]
+#[template(path = "standup/filter_modal.html")]
+struct FilterModalTpl {
+    modal: bool,
+    options: Vec<FilterOption>,
+    max: usize,
+    clear_href: String,
+}
+
+/// One tag in the filter list: how many notes carry it and whether it is picked.
+struct FilterOption {
+    name: String,
+    count: i64,
+    on: bool,
+}
+
+/// Every tag in use, most used first (picked tags nobody carries any more are listed too).
+fn filter_options(conn: &Connection, active: &[String]) -> rusqlite::Result<Vec<FilterOption>> {
+    let mut known = tags::in_use(conn, tags::ALL)?;
     for a in active {
         if !known.iter().any(|(t, _)| t == a) {
             known.push((a.clone(), 0));
@@ -508,23 +551,49 @@ fn tag_bar(conn: &Connection, active: &[String]) -> rusqlite::Result<Vec<TagChip
     }
     Ok(known
         .into_iter()
-        .map(|(name, count)| {
-            let on = active.contains(&name);
-            let next: Vec<String> = if on {
-                active.iter().filter(|t| **t != name).cloned().collect()
-            } else if active.len() < tags::MAX_FILTER {
-                active.iter().cloned().chain([name.clone()]).collect()
-            } else {
-                active.to_vec()
-            };
-            TagChip {
-                href: board_href(&next),
-                name,
-                count,
-                on,
-            }
+        .map(|(name, count)| FilterOption {
+            on: active.contains(&name),
+            name,
+            count,
         })
         .collect())
+}
+
+/// `GET /standup/board/filter?tag=…`: the filter as a page, for browsers without JS. A GET
+/// form of checkboxes that submits `?tag=…&tag=…` to the board.
+async fn filter_page(
+    _: Owner,
+    State(state): State<AppState>,
+    page: Page,
+    Tags(active): Tags,
+) -> PageResult {
+    let options = state.db.with(|conn| filter_options(conn, &active))?;
+    render(&FilterTpl {
+        page: page.at("/standup/board", "Board"),
+        modal: false,
+        options,
+        max: tags::MAX_FILTER,
+        clear_href: board_href(&[]),
+    })
+}
+
+/// `GET /standup/board/filter/modal?tag=…`: the same form as a modal (HTML fragment).
+async fn filter_modal(
+    _: Owner,
+    State(state): State<AppState>,
+    Tags(active): Tags,
+) -> ApiResult<Response> {
+    let options = state.db.with(|conn| filter_options(conn, &active))?;
+    Ok(Html(
+        FilterModalTpl {
+            modal: true,
+            options,
+            max: tags::MAX_FILTER,
+            clear_href: board_href(&[]),
+        }
+        .render()?,
+    )
+    .into_response())
 }
 
 /// The URL params of a column's "Show more": the column, the Starred filter, the tags.
@@ -614,7 +683,7 @@ async fn board_page(
     let grouping = Grouping::read(&jar, "standup", &group);
     let only = filter.on;
     let filtering = !active.is_empty();
-    let (columns, tag_bar) = state.db.with(|conn| -> rusqlite::Result<_> {
+    let (columns, has_tags) = state.db.with(|conn| -> rusqlite::Result<_> {
         let mut cols = Vec::new();
         for key in BOARD_COLS {
             let (total, starred): (i64, i64) = conn.query_row(
@@ -658,16 +727,18 @@ async fn board_page(
                 piles,
             });
         }
-        Ok((cols, tag_bar(conn, &active)?))
+        Ok((cols, !tags::in_use(conn, 1)?.is_empty()))
     })?;
     render(&BoardTpl {
         page: page.at("/standup/board", "Board"),
         only,
         bundles: grouping.on,
         columns,
-        tag_bar,
+        has_tags,
+        active: active_tags(&active),
         filtering,
         clear_href: board_href(&[]),
+        filter_query: tags::query(&active, '?'),
         tag_query: tags::query(&active, '&'),
     })
     .map(|res| grouping.remember(filter.remember(res)))
@@ -767,7 +838,7 @@ async fn modal(_: Owner, State(state): State<AppState>, Path(id): Path<i64>) -> 
         let row = load(conn, id)?;
         let mut own = tags::of(conn, &[id])?;
         let own = own.remove(&id).unwrap_or_default();
-        let suggestions = tags::in_use(conn, tags::BAR)?
+        let suggestions = tags::in_use(conn, tags::ALL)?
             .into_iter()
             .map(|(t, _)| t)
             .filter(|t| !own.contains(t))

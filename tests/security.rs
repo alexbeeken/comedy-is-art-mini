@@ -128,6 +128,8 @@ const ROUTES: &[(&str, &str, For)] = &[
     ("GET", "/standup/ideas", For::Owner),
     ("GET", "/standup/board", For::Owner),
     ("GET", "/standup/board/more", For::Owner),
+    ("GET", "/standup/board/filter", For::Owner),
+    ("GET", "/standup/board/filter/modal", For::Owner),
     ("GET", "/standup/board/bundle", For::Owner),
     ("GET", "/ideas/more", For::Owner),
     ("GET", "/ideas/earlier", For::Owner),

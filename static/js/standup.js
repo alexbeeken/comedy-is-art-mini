@@ -38,11 +38,13 @@
         var star = s.querySelector(':scope > .star');
         s.insertBefore(row, star);
       }
-      row.replaceChildren.apply(row, tags.map(function (t) {
+      var shown = tags.slice(0, 3).map(function (t) {
         var a = ui(el('a', 'stag', '#' + t), 'sticky-tag', 'shared');
         a.href = CIA.url('/standup/board?tag=' + encodeURIComponent(t));
         return a;
-      }));
+      });
+      if (tags.length > 3) { shown.push(ui(el('span', 'stag', '+' + (tags.length - 3)), 'sticky-tag', 'shared', 'more')); }
+      row.replaceChildren.apply(row, shown);
     });
   }
 
@@ -268,6 +270,28 @@
     draw();
   }
 
+  /* The tag filter (modal or page): at most 5 ticked, and a search box once the list is long. */
+  function initFilter(root) {
+    var form = root.querySelector('.tagfilter');
+    if (!form) { return; }
+    var max = Number(form.dataset.max);
+    var boxes = Array.prototype.slice.call(form.querySelectorAll('input[type="checkbox"]'));
+    function cap() {
+      var n = boxes.filter(function (b) { return b.checked; }).length;
+      boxes.forEach(function (b) { b.disabled = !b.checked && n >= max; });
+    }
+    form.addEventListener('change', cap);
+    cap();
+    var search = $('tag-search');
+    if (boxes.length > 8) {
+      search.hidden = false;
+      search.addEventListener('input', function () {
+        var q = search.value.trim().toLowerCase().replace(/^#/, '');
+        boxes.forEach(function (b) { b.closest('.tagopt').hidden = q !== '' && b.value.indexOf(q) < 0; });
+      });
+    }
+  }
+
   function initModal(root) {
     var id = root.dataset.id;
     initTags(root, id);
@@ -437,10 +461,12 @@
   }
 
   document.addEventListener('cia:modal-opened', function (e) {
+    initFilter(e.detail.dialog);
     var root = e.detail.dialog.querySelector('#sticky-modal');
     if (root) { initModal(root); }
   });
 
   initIdeas();
   initBoard();
+  initFilter(document);
 })();

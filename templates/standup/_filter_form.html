@@ -1,0 +1,14 @@
+<form class="tagfilter" id="tag-filter-form" method="get" action="/standup/board" data-max="{{ max }}" data-ui="layout" data-ui-kind="shared">
+  <p class="meta" id="tagfilter-hint" data-ui="meta" data-ui-kind="shared">Pick up to {{ max }}. A note must carry every tag you pick.</p>
+  <input class="field tagsearch" id="tag-search" type="search" hidden placeholder="Search tags" aria-label="Search tags" data-ui="field" data-ui-kind="shared" data-variant="search">
+  <div class="taglist" data-ui="layout" data-ui-kind="shared">
+    {% for o in options %}<label class="tagopt" data-ui="checkbox-label" data-ui-kind="shared"><input type="checkbox" name="tag" value="{{ o.name }}"{% if o.on %} checked{% endif %} data-ui="checkbox" data-ui-kind="shared"> #{{ o.name }} <span class="meta" data-ui="meta" data-ui-kind="shared">{{ o.count }}</span></label>
+    {% endfor %}
+  </div>
+  <div class="ctl" data-ui="layout" data-ui-kind="shared">
+    <a class="btn" href="{{ clear_href }}" data-ui="button" data-ui-kind="shared">Clear</a>
+    <span class="sp" data-ui="layout" data-ui-kind="shared"></span>
+    {% if modal %}<button type="button" class="btn" data-close data-ui="button" data-ui-kind="shared">Cancel</button>{% endif %}
+    <button type="submit" class="btn primary" data-ui="button" data-ui-kind="shared" data-variant="primary">Apply</button>
+  </div>
+</form>

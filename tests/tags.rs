@@ -118,7 +118,40 @@ async fn tag_limits_and_ownership() {
 }
 
 #[tokio::test]
-async fn the_board_shows_tags_and_a_tag_bar_with_counts() {
+async fn the_board_shows_quiet_tags_and_only_a_filter_button() {
+    let app = TestApp::new();
+    let c = app.owner();
+    let a = add(&c, "observation", "Security lines").await;
+    let b = add(&c, "joke", "Dating profile").await;
+    tag(&c, a, &["airports", "travel", "hotels", "gym", "family"]).await;
+    tag(&c, b, &["dating"]).await;
+
+    // No tags yet on a fresh board: no button. With tags: the button, nothing listed.
+    let html = board(&c, "").await;
+    assert!(html.contains("data-ui=\"tag-filter\""));
+    assert!(
+        html.contains(">Filter</a>"),
+        "no count while nothing is picked"
+    );
+    assert!(html.contains("data-modal=\"/standup/board/filter/modal\""));
+    assert!(!html.contains("tag-chip") && !html.contains("Clear"));
+    // A sticky shows its first three tags (alphabetical) and "+2" for the rest.
+    assert!(
+        html.contains("href=\"/standup/board?tag=airports\""),
+        "sticky tag link"
+    );
+    assert!(html.contains(">#family<") && html.contains(">#gym<") && html.contains(">#airports<"));
+    assert!(!html.contains(">#travel<") && !html.contains(">#hotels<") && html.contains(">+2<"));
+    assert!(html.contains(">#dating<") && !html.contains(">+0<"));
+
+    let empty = TestApp::new();
+    assert!(!board(&empty.owner(), "")
+        .await
+        .contains("data-ui=\"tag-filter\""));
+}
+
+#[tokio::test]
+async fn the_filter_modal_and_page_list_every_tag_with_counts() {
     let app = TestApp::new();
     let c = app.owner();
     let a = add(&c, "observation", "Security lines").await;
@@ -133,22 +166,47 @@ async fn the_board_shows_tags_and_a_tag_bar_with_counts() {
         None,
     )
     .await;
+    // More tags than the old bar held: all of them are listed.
+    let many = add(&c, "joke", "Lots of tags").await;
+    for chunk in 0..3 {
+        let names: Vec<String> = (0..15).map(|i| format!("bulk{chunk}x{i:02}")).collect();
+        let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+        let big = add(&c, "joke", &format!("Bulk {chunk}")).await;
+        tag(&c, big, &refs).await;
+    }
+    let _ = many;
 
-    let html = board(&c, "").await;
-    assert!(html.contains("data-ui=\"tag-filter\""));
+    let modal = c.get("/standup/board/filter/modal?tag=dating").await;
+    assert_eq!(modal.status, 200);
+    let m = modal.body;
+    assert!(m.contains("id=\"tag-filter-modal\"") && m.contains("method=\"get\""));
+    assert!(m.contains("action=\"/standup/board\"") && m.contains("data-close"));
     assert!(
-        html.contains("href=\"/standup/board?tag=airports\""),
-        "sticky tag link"
+        !m.contains("ghost"),
+        "tags of archived stickies are not listed"
     );
-    assert!(html.contains(">#airports <"), "a chip in the bar");
-    assert!(
-        !html.contains("ghost"),
-        "tags of archived stickies are not offered"
-    );
+    assert_eq!(m.matches("type=\"checkbox\"").count(), 3 + 45);
+    // The picked tag is checked, the rest are not.
+    assert!(m.contains("value=\"dating\" checked"));
+    assert!(!m.contains("value=\"travel\" checked"));
     // Most used first: airports (2) before dating (1) and travel (1).
-    let at = |t: &str| html.find(&format!("#{t} <span")).unwrap();
+    let at = |t: &str| m.find(&format!("value=\"{t}\"")).unwrap();
     assert!(at("airports") < at("dating") && at("dating") < at("travel"));
-    assert!(!html.contains("Clear filter"));
+
+    // Without JS it is a page with the same form.
+    let page = c.get("/standup/board/filter?tag=dating").await;
+    assert_eq!(page.status, 200);
+    assert!(
+        page.body.contains("<form class=\"tagfilter\"")
+            && page.body.contains("value=\"dating\" checked")
+    );
+    assert!(page.body.contains("<html") && !page.body.contains("data-close"));
+    assert!(app.anon().get("/standup/board/filter").await.is_denied());
+    assert!(app
+        .anon()
+        .get("/standup/board/filter/modal")
+        .await
+        .is_denied());
 }
 
 #[tokio::test]
@@ -171,11 +229,12 @@ async fn filtering_by_tags_is_and_and_case_insensitive() {
     assert!(!one.contains("Untagged thought"));
     assert_eq!(count_label(column(&one, "observation")), "1 of 2");
     assert_eq!(count_label(column(&one, "joke")), "2 of 2");
-    assert!(one.contains("Clear filter"));
+    assert!(one.contains(">Filter · 1</a>"));
     assert!(
-        one.contains("aria-current=\"true\""),
-        "the picked tag is marked"
+        one.contains("aria-label=\"Drop tag airports\""),
+        "the picked tag is shown"
     );
+    assert!(one.contains(">Clear</a>"));
 
     // Two tags: only the stickies carrying both.
     let both = board(&c, "?tag=airports&tag=%23DATING").await;
@@ -194,12 +253,20 @@ async fn filtering_by_tags_is_and_and_case_insensitive() {
     assert!(none.contains("#nothing"));
     assert_eq!(count_label(column(&none, "joke")), "0 of 2");
 
-    // A chip's link toggles: picked tags link to the filter without them.
+    // Each picked tag links to the board without it; Clear drops them all.
+    assert!(both.contains(">Filter · 2</a>"));
+    assert!(both.contains("href=\"/standup/board?tag=dating\" aria-label=\"Drop tag airports\""));
+    assert!(both.contains("href=\"/standup/board?tag=airports\" aria-label=\"Drop tag dating\""));
     assert!(
-        both.contains("href=\"/standup/board?tag=dating\""),
-        "drop airports"
+        both.contains("href=\"/standup/board\" data-ui=\"link\""),
+        "clear"
     );
-    assert!(both.contains("href=\"/standup/board\""), "clear");
+    // The Filter button hands the current picks to the form.
+    assert!(both.contains("/standup/board/filter?tag=airports&#38;tag=dating"));
+
+    // More than five picks: the first five count.
+    let six = board(&c, "?tag=a&tag=b&tag=c&tag=d&tag=e&tag=f").await;
+    assert!(six.contains(">Filter · 5</a>"));
 }
 
 #[tokio::test]

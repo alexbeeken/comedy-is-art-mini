@@ -14,10 +14,12 @@ use rusqlite::Connection;
 use crate::core::paging;
 
 pub const MAX_LEN: usize = 30;
-/// Tags on one sticky, tags in one filter, and tags offered in the bar and as suggestions.
+/// Tags on one sticky, and tags in one filter.
 pub const MAX_PER_STICKY: usize = 20;
 pub const MAX_FILTER: usize = 5;
-pub const BAR: i64 = 40;
+/// `in_use` with no limit (SQLite reads a negative `LIMIT` as none): the filter modal and
+/// the tag field list every tag in use.
+pub const ALL: i64 = -1;
 
 /// The tag `raw` stands for; empty when there is nothing left of it.
 pub fn normalize(raw: &str) -> String {
