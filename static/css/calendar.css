@@ -22,6 +22,13 @@
 .routine { display: flex; flex-direction: column; gap: 8px; }
 .routine .evform { border-bottom: var(--line-width) var(--border-style) var(--color-line); }
 
+/* Journal dot: a solid ink dot in a day's top-right corner, beside the number. It is taken
+   out of the flow, so the number row keeps its place whether or not the dot shows. In the
+   legend it sits in the line like a tally. */
+.cell { position: relative; }
+.jdot { display: inline-block; flex-shrink: 0; width: 12px; height: 12px; border-radius: 50%; background: var(--color-ink); }
+.cell > .jdot { position: absolute; top: 8px; right: 6px; pointer-events: none; }
+
 /* Tallies: small circles in a day's cell, a number in each. The colour says what is
    counted: observations yellow, jokes coral, pitches blue, movement (cards moved to a new
    column) purple. No words in the cell; each circle's title and aria-label name it, and
@@ -39,6 +46,8 @@
 /* phone: a tapped day scrolls its list into view, clear of the sticky top bar */
 @media (max-width: 700px) {
   .tallies { grid-template-columns: repeat(2, max-content); gap: 2px; }
+  .jdot { width: 10px; height: 10px; }
+  .cell > .jdot { top: 7px; right: 4px; }
   #day-detail { scroll-margin-top: 64px; }
   .evrow > summary { display: flex; align-items: center; min-height: 44px; }
   .evform label.chk { min-height: 44px; }

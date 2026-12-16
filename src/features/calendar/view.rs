@@ -1,6 +1,6 @@
 //! Reading side of the calendar: month grid, day detail, routine rows.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use chrono::{Datelike, Duration, NaiveDate};
 use rusqlite::Connection;
@@ -126,6 +126,24 @@ fn tallies(per: [i64; 4]) -> Vec<Tally> {
         .collect()
 }
 
+/// The days in `[a, b]` whose journal page has something written on it (a body that is not
+/// blank once trimmed). Blank pages and days with no row are left out.
+fn journal_days(conn: &Connection, a: &str, b: &str) -> rusqlite::Result<HashSet<String>> {
+    let mut stmt =
+        conn.prepare_cached("SELECT day, body FROM journal_entries WHERE day BETWEEN ?1 AND ?2")?;
+    let rows = stmt.query_map([a, b], |r| {
+        Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+    })?;
+    let mut out = HashSet::new();
+    for row in rows {
+        let (day, body) = row?;
+        if !body.trim().is_empty() {
+            out.insert(day);
+        }
+    }
+    Ok(out)
+}
+
 /// Per day in `[a, b]`: jokes, observations and pitches written, and cards moved to a new
 /// column. Written counts come from the cards themselves (archived ones included: they
 /// were still written that day); movement from `card_moves`. Three grouped queries over
@@ -162,6 +180,8 @@ pub struct Cell {
     pub out: bool,
     pub today: bool,
     pub sel: bool,
+    /// The day has a journal page with something written on it (the dot in the corner).
+    pub journal: bool,
     pub tallies: Vec<Tally>,
     pub events: Vec<Ev>,
 }
@@ -226,6 +246,7 @@ fn build_cells(
         end.format("%Y-%m-%d").to_string(),
     );
     let written = day_tallies(conn, &a, &b)?;
+    let journal = journal_days(conn, &a, &b)?;
 
     // Events in the range (at most MAX_EVENTS_PER_DAY a day, see api.rs).
     let mut events: HashMap<String, Vec<EventRow>> = HashMap::new();
@@ -320,6 +341,7 @@ fn build_cells(
             out: !counts,
             today: d == today,
             sel: selected == Some(d),
+            journal: journal.contains(&key),
             tallies: tallies(day_tally),
             events: evs,
             day: key,
@@ -537,6 +559,8 @@ pub struct RoutineItem {
 pub struct DayDetail {
     pub day: String,
     pub day_fmt: String,
+    /// The day's journal page has something written on it (links to it).
+    pub journal: bool,
     pub touched: Vec<String>,
     pub events: Vec<EventForm>,
     pub routine: Vec<RoutineItem>,
@@ -658,9 +682,12 @@ pub fn build_day(
         Vec::new()
     };
 
+    let journal = journal_days(conn, &key, &key)?.contains(&key);
+
     Ok(DayDetail {
         day_fmt: time::fmt_day(&key),
         day: key,
+        journal,
         touched,
         events,
         routine,

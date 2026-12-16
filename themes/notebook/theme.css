@@ -623,6 +623,7 @@
 [data-theme="notebook"] [data-ui="calendar-cell"][data-state~="today"] [data-ui="calendar-day-date"] { background: url(assets/circle.svg) center / 100% 100% no-repeat; color: var(--color-ink); padding: 0 8px; }
 
 [data-theme="notebook"] [data-ui="calendar-event"] { font-family: var(--font-hand); font-size: 0.86rem; line-height: 1.15; }
+[data-theme="notebook"] [data-ui="day-journal-dot"] { box-shadow: inset -2px -2px 0 rgba(255,255,255,.18); }
 [data-theme="notebook"] [data-ui="month-nav"] { font-family: var(--font-hand); font-size: 1.05rem; }
 
 /* Memorizer: inked squares */

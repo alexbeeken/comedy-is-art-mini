@@ -22,6 +22,7 @@
 </div>
 <p class="kicker" id="cal-sum" data-ui="kicker" data-ui-kind="shared">{{ month.summary }}</p>
 <div class="legend tally-legend" id="cal-tallies" data-ui="tally-legend" data-ui-kind="unique">
+  <span title="Journal written" data-ui="tally-legend-item" data-ui-kind="unique"><span class="jdot" aria-hidden="true" data-ui="day-journal-dot" data-ui-kind="unique"></span>Journal</span>
   {% for t in month.tally_legend %}
   <span title="{{ t.title }}" data-ui="tally-legend-item" data-ui-kind="unique"><span class="tally" aria-hidden="true" data-short="{{ t.short }}" data-ui="day-tally" data-ui-kind="unique" data-variant="{{ t.kind }}"><b data-ui="day-tally-count" data-ui-kind="unique">{{ t.n }}</b></span>{{ t.word }}</span>
   {% endfor %}
