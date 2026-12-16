@@ -95,6 +95,11 @@ const ROUTES: &[(&str, &str, For)] = &[
     ("POST", "/api/questions/answers/{id}/promote", For::Owner),
     ("POST", "/api/questions/{id}/retire", For::Owner),
     ("POST", "/api/questions/{id}/restore", For::Owner),
+    // journal
+    ("GET", "/journal", For::Owner),
+    ("GET", "/journal/{day}", For::Owner),
+    ("GET", "/api/journal", For::Owner),
+    ("PUT", "/api/journal/{day}", For::Owner),
     // tape
     ("GET", "/tape", For::Owner),
     ("GET", "/tape/groups", For::Owner),

@@ -13,6 +13,7 @@ pub mod google;
 pub mod guests;
 pub mod home;
 pub mod improv;
+pub mod journal;
 pub mod memorizer;
 pub mod portfolio;
 pub mod questions;
@@ -32,6 +33,7 @@ pub fn router() -> Router<AppState> {
         .merge(questions::router())
         .merge(tape::router())
         .merge(calendar::router())
+        .merge(journal::router())
         .merge(google::router())
         .merge(standup::router())
         .merge(scripts::router())

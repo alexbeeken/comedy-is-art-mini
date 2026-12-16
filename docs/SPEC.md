@@ -65,7 +65,7 @@ tests/<feature>.rs                 integration tests
 docs/
 ```
 
-Feature modules: `auth, settings, home, questions, tape, calendar, google, standup, scripts, editor, shows, guests, comments, memorizer, improv, sets, archive, portfolio`.
+Feature modules: `auth, settings, home, questions, tape, calendar, journal, google, standup, scripts, editor, shows, guests, comments, memorizer, improv, sets, archive, portfolio`.
 
 **Rules that keep parallel work from colliding. Follow them exactly.**
 
@@ -97,7 +97,7 @@ Every page template takes a `page: Page` (`core::page`) carrying the mode and th
 
 **Nav.** One fixed list, the same on every owner page, sticky to the viewport:
 
-1. Home `/` (emphasised), Ideas `/ideas`, Inspiration `/inspiration`, Calendar `/calendar`, Tape `/tape`
+1. Home `/` (emphasised), Ideas `/ideas`, Inspiration `/inspiration`, Calendar `/calendar`, Journal `/journal`, Tape `/tape`
 2. a hairline
 3. three folders, each a `<details>` that opens and closes on click (several can be open), its pages indented under it:
    - Stand-up: Board `/standup/board`, Sets `/standup/sets`, Archive `/standup/archive`
@@ -187,6 +187,7 @@ routine(id, weekday 0-6 (0=Sunday), start_time NULL, title<=255, minutes, focus,
 activity(id, day, at, kind, ref_id NULL, UNIQUE(day, kind, ref_id))
 
 tapes(id, youtube_id, title<=255, day, created_at)
+journal_entries(day PK 'YYYY-MM-DD' local, body<=100000, updated_at)
 tape_notes(id, tape_id→tapes CASCADE, seconds INTEGER, text<=1000, created_at, updated_at)
 ```
 
@@ -226,6 +227,9 @@ Month grid, week starts Sunday. Per day: the tallies below, then performances an
 
 ### google
 One-way push into a calendar the app creates (scope `https://www.googleapis.com/auth/calendar.app.created`). The installer pastes their own OAuth client id/secret at `/settings/google`; secret and refresh token are stored only via `secrets` (ChaCha20-Poly1305, key in `data/secret.key`). Pushes: planned items and performances as events, routine as weekly recurring events, and one summary event per past day that has rows in `timer_sessions` ("Wrote 42 min"; the timer is gone, so this only keeps the summaries of old sessions in place). A small queue table with retry; run on a timer inside the process, never blocking requests. Uses `ureq` + rustls.
+
+### journal (`/journal`, `/journal/{YYYY-MM-DD}`)
+One free-text page per local day. Only today's page can be written (autosaved with `PUT /api/journal/{day}`; an empty page deletes the row); a day that has passed is final ("in ink"): the PUT answers 409 for a past day and 422 for a future or invalid one, and a page open across midnight switches to read-only on the first 409 (typing in the last second or so before that save can be lost). Past days are read-only; a blank one says "Blank page. Nothing got written down on MM/DD/YY."; `/journal/{future}` is 404. Earlier / Today / Later are plain links and "Go to" is a GET form (`/journal?go=MM/DD/YY`, redirecting to the day, or the same page with "Write it as MM/DD/YY.", "That date doesn't exist." or "That day hasn't happened yet."). `journal.js` caches `GET /api/journal?around=YYYY-MM-DD` (25 days: 24 before and the day when it is today, else 12 either side clamped at today), flips pages with `history.pushState` and fetches the next batch within 5 pages of an edge. The writing area is a whole number of 28px lines (at most 22) laid on the Notebook page's rules and settles on a line after scrolling, never while a button or finger is down.
 
 ### tape
 Paste a YouTube link → tape page with the embedded player (a plain `youtube-nocookie.com` embed with `enablejsapi=1`, driven by the iframe `postMessage` protocol from `tape.js`; the IFrame API script is not loaded; messages are accepted only from the embed's origin and window) and a notes column that follows playback. One key pauses and stamps a note at the current second; clicking a note seeks. Store only the video id and text.

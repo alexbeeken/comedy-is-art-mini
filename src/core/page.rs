@@ -115,6 +115,7 @@ pub const SHARED_NAV: &[NavItem] = &[
     item("/ideas", "Ideas"),
     item("/inspiration", "Inspiration"),
     item("/calendar", "Calendar"),
+    item("/journal", "Journal"),
     item("/tape", "Tape"),
 ];
 pub const SETTINGS_HREF: &str = "/settings";
