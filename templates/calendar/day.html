@@ -8,6 +8,7 @@
     {% else %}
     <ul data-ui="day-detail-list" data-ui-kind="unique">{% for t in detail.touched %}<li data-ui="day-detail-item" data-ui-kind="unique">{{ t }}</li>{% endfor %}</ul>
     {% endif %}
+    {% if detail.journal %}<p class="meta" data-ui="day-journal-link" data-ui-kind="unique"><a href="/journal/{{ detail.day }}" data-ui="link" data-ui-kind="shared">Journal</a></p>{% endif %}
   </div>
   <div data-ui="layout" data-ui-kind="shared">
     <h5 data-ui="day-detail-heading" data-ui-kind="unique">Logged and planned</h5>

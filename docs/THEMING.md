@@ -298,7 +298,7 @@ The owner nav, top to bottom: `nav-list` holds Home and the shared pages (`nav-l
 | `tag-remove` | shared | The x that removes a tag in the sticky modal. | sticky modal |  |  |
 | `tag-suggestions` | shared | The `<datalist>` of tags already in use that the tag field offers. | sticky modal |  |  |
 
-### Unique elements (139)
+### Unique elements (141)
 
 | Tag | Kind | What it is | Where | Variants | States |
 |---|---|---|---|---|---|
@@ -331,6 +331,8 @@ The owner nav, top to bottom: `nav-list` holds Home and the shared pages (`nav-l
 | `day-detail-item` | unique | One thing touched that day. | calendar |  |  |
 | `day-detail-list` | unique | List of things touched. | calendar |  |  |
 | `day-detail-title` | unique | Date of the selected day. | calendar |  |  |
+| `day-journal-dot` | unique | Solid ink dot in a day's corner (beside the number) when its journal page has something written. Also the legend's key for Journal. | calendar, home week, legend |  |  |
+| `day-journal-link` | unique | Line in the day panel linking to that day's journal page. | calendar |  |  |
 | `day-tallies` | unique | The row of badges in a day's cell. | calendar |  |  |
 | `day-tally` | unique | One circle with a number: how many observations, jokes or pitches were written that day, or how many cards moved to a new column (movement). Colour says which: `--sticky-observation`, `--tally-joke`, `--sticky-pitch`, and `--sticky-mixed` for movement. No words; the name is in `title` and `aria-label`. `data-short` holds a letter (O, J, P, M) for a theme without colours to show. Each kind keeps its place in the cell; one with nothing that day is rendered `empty` (unseen, no number). | calendar | observation, joke, pitch, movement | empty |
 | `day-tally-count` | unique | The number in a badge. | calendar |  |  |
