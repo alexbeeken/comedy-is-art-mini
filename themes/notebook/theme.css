@@ -817,3 +817,4 @@
 [data-theme="notebook"] [data-ui="journal-badge"] { font-family: var(--font-hand); background: #B3261E; color: #FFFFFF; }
 [data-theme="notebook"] [data-ui="journal-stamp"] { font-family: var(--font-heading); color: #B3261E; border-color: #B3261E; }
 [data-theme="notebook"] [data-ui="journal-footer"] { font-family: var(--font-hand); }
+[data-theme="notebook"] [data-ui="app"] [data-ui="journal-text"]:focus-visible { outline: none; box-shadow: -14px 0 0 -10px #FFE45E; }

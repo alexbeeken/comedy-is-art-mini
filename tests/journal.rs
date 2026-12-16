@@ -162,6 +162,13 @@ async fn past_pages_are_read_only_and_future_ones_do_not_exist() {
     assert!(blank
         .body
         .contains(&format!("Blank page. Nothing got written down on {mdy}.")));
+    // The INKED stamp marks a page that was written on; a blank day gets none.
+    assert!(page
+        .body
+        .contains("id=\"jr-stamp\" aria-hidden=\"true\" data-ui=\"journal-stamp\""));
+    assert!(blank
+        .body
+        .contains("id=\"jr-stamp\" aria-hidden=\"true\" hidden data-ui=\"journal-stamp\""));
 
     assert_eq!(
         c.get(&format!("/journal/{}", day(1))).await.status,

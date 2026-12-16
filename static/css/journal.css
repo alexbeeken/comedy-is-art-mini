@@ -23,7 +23,8 @@
 .jr-text { display: block; width: 100%; box-sizing: border-box; height: 616px; margin: 0; border: 0; border-radius: 0; resize: none; background: transparent; color: var(--color-ink); font-family: var(--font-hand); font-size: 22px; line-height: 28px; padding: 5px 24px 23px 0; overflow-y: auto; scrollbar-width: thin; outline: none; white-space: pre-wrap; overflow-wrap: anywhere; }
 .jr-text[hidden], .jr-stamp[hidden], .jr-badge[hidden] { display: none; }
 .jr-text::placeholder { color: var(--color-muted); }
-.jr-text:focus-visible { box-shadow: -14px 0 0 -10px var(--color-highlight); }
+/* the page is the journal: no box round it when focused, only a highlighter strip in the margin */
+.app .jr-text:focus-visible { outline: none; box-shadow: -14px 0 0 -10px var(--color-highlight); }
 .jr-text[data-state~="blank"] { color: var(--color-muted); }
 .jr-stamp { position: absolute; top: -48px; right: 30px; rotate: -9deg; border: 3px double var(--color-danger); color: var(--color-danger); font-family: var(--font-heading); font-weight: 700; font-size: 17px; letter-spacing: 0.12em; padding: 3px 12px 1px; opacity: 0.82; pointer-events: none; }
 .jr-foot { margin: 0; height: 56px; box-sizing: border-box; padding-top: 28px; line-height: 28px; font-size: 18px; color: var(--color-muted); font-family: var(--font-hand); }

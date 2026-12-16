@@ -36,7 +36,7 @@
     <textarea class="jr-text" id="jr-text" name="body" spellcheck="true" placeholder="What's rattling around today? Half-thoughts welcome."{% if !is_today %} hidden{% endif %} data-ui="journal-text" data-ui-kind="unique">
 {% if is_today %}{{ body }}{% endif %}</textarea>
     <div class="jr-text jr-past" id="jr-past" tabindex="0" role="document" aria-readonly="true"{% if is_today %} hidden{% endif %} data-ui="journal-text" data-ui-kind="unique" data-state="{% if body.trim().is_empty() %}inked blank{% else %}inked{% endif %}">{% if !is_today %}{% if body.trim().is_empty() %}Blank page. Nothing got written down on {{ short_date }}.{% else %}{{ body }}{% endif %}{% endif %}</div>
-    <div class="jr-stamp" id="jr-stamp" aria-hidden="true"{% if is_today %} hidden{% endif %} data-ui="journal-stamp" data-ui-kind="unique">INKED · {{ short_date }}</div>
+    <div class="jr-stamp" id="jr-stamp" aria-hidden="true"{% if is_today || body.trim().is_empty() %} hidden{% endif %} data-ui="journal-stamp" data-ui-kind="unique">INKED · {{ short_date }}</div>
   </section>
 
   <p class="jr-foot" id="jr-foot" role="status" data-ui="journal-footer" data-ui-kind="unique">{% if is_today %}{% if !saved.is_empty() %}Saved {{ saved }}. {% endif %}This page locks at midnight; after that it's in ink.{% else %}Old pages can be read, not changed.{% endif %}</p>

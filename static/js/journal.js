@@ -176,7 +176,7 @@ if (typeof module === 'object' && module.exports) { module.exports = CIAJournal;
     longEl.textContent = J.longDate(day);
     shortEl.textContent = J.shortDate(day);
     badge.hidden = !tod;
-    stamp.hidden = tod;
+    stamp.hidden = tod || !body.trim();
     stamp.textContent = 'INKED · ' + J.shortDate(day);
     ta.hidden = !tod;
     past.hidden = tod;
