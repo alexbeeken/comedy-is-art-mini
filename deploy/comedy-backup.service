@@ -7,3 +7,27 @@ ExecStart=/usr/local/sbin/comedy-backup
 Nice=10
 IOSchedulingClass=idle
 TimeoutStartSec=15min
+
+# Runs as root (it files snapshots only root may read), with little of root's reach:
+# no network, and the system itself read-only. Not ProtectSystem=strict: the mirror
+# directory is wherever backup.env says, often an automounted disk.
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+PrivateNetwork=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictAddressFamilies=AF_UNIX
+LockPersonality=true
+MemoryDenyWriteExecute=true
+CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER
+SystemCallArchitectures=native

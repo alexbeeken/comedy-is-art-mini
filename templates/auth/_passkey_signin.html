@@ -1,6 +1,7 @@
 {#- "Sign in with a passkey". Hidden until auth.js finds WebAuthn support. -#}
 <div class="passkey-signin" data-passkey-signin hidden data-ui="passkey-signin" data-ui-kind="unique">
-  <button class="btn primary" type="button" data-passkey-signin-btn data-ui="button" data-ui-kind="shared" data-variant="primary">Sign in with a passkey</button>
+  <button class="btn primary" type="button" data-passkey-signin-btn autofocus data-ui="button" data-ui-kind="shared" data-variant="primary">Sign in with a passkey</button>
   <p class="meta" data-passkey-status role="status" aria-live="polite" data-ui="meta" data-ui-kind="shared"></p>
-  <p class="meta" data-ui="meta" data-ui-kind="shared">or</p>
+  <p class="meta" data-ui="meta" data-ui-kind="shared">Your passkey, then your PIN.</p>
+  {% if show_password %}<p class="meta" data-ui="meta" data-ui-kind="shared">or</p>{% endif %}
 </div>

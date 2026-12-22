@@ -83,6 +83,7 @@ fn base_path_comes_from_the_public_url() {
         data_dir: std::env::temp_dir(),
         bind: "127.0.0.1:0".into(),
         public_url: url.into(),
+        android_certs: Vec::new(),
     };
     for (url, base, origin, host) in [
         (
@@ -180,17 +181,10 @@ async fn csrf_and_origin_ignore_the_base_path() {
 #[tokio::test]
 async fn cookies_are_scoped_to_the_base_path() {
     let app = TestApp::with_base(BASE);
-    // Sign in with the long code: the session cookie is path-scoped, flags unchanged.
-    let code = comedy_is_art::features::auth::new_long_code();
-    app.db().with(|c| {
-        c.execute(
-            "UPDATE auth_owner SET code_hash = ?1",
-            [comedy_is_art::core::auth::hash_token(&code)],
-        )
-        .unwrap();
-    });
-    let res = app.anon().post_form("/signin", &[("code", &code)]).await;
-    assert_eq!(res.location(), Some("/writing/"));
+    // Sign in with the password: the session cookie is path-scoped, flags unchanged.
+    let code = comedy_is_art::core::testing::TEST_PASSWORD;
+    let res = app.anon().post_form("/signin", &[("code", code)]).await;
+    assert_eq!(res.location(), Some("/writing/signin/pin"));
     let c = res.header("set-cookie").unwrap();
     assert!(c.starts_with("cia_session="), "{c}");
     assert!(c.contains("Path=/writing/"), "{c}");
@@ -219,6 +213,7 @@ async fn https_with_a_base_keeps_secure_cookies_and_host_only_rp_id() {
         data_dir: std::env::temp_dir(),
         bind: "127.0.0.1:0".into(),
         public_url: "https://example.org/writing".into(),
+        android_certs: Vec::new(),
     };
     assert!(cfg.secure_cookies());
     assert_eq!(cfg.public_origin(), "https://example.org");

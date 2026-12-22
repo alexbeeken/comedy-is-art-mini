@@ -9,3 +9,26 @@ ExecStart=/usr/local/sbin/comedy-update
 Nice=10
 IOSchedulingClass=idle
 TimeoutStartSec=20min
+
+# Runs as root (it replaces the binary and restarts the service), with little of
+# root's reach: only the places it writes are writable.
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/usr/local/bin /var/lib/comedy -/var/lib/comedy-update -/var/lib/comedy-stage -/var/backups/comedy
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+LockPersonality=true
+MemoryDenyWriteExecute=true
+CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER
+SystemCallArchitectures=native

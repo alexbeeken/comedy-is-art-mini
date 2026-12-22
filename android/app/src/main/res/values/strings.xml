@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Comedy is Art</string>
+    <string name="error_certificate">The server’s security certificate is not valid.</string>
+    <string name="offline_detail">%1$s\n%2$s</string>
+    <string name="offline_title">Can’t reach your server</string>
+    <string name="offline_retry">Try again</string>
+    <string name="update_title">Update this app</string>
+    <string name="update_button">Update this app</string>
+    <string name="update_version">This version: %1$s</string>
+    <string name="update_banner">A newer version of this app is ready.</string>
+    <string name="update_banner_go">Update</string>
+    <string name="update_banner_later">Later</string>
+    <string name="update_back">Back to writing</string>
+    <string name="update_checking">Looking for a newer version…</string>
+    <string name="update_current">This is the newest version.</string>
+    <string name="update_downloading">Downloading version %1$s…</string>
+    <string name="update_installing">Installing. Android may ask you to confirm.</string>
+    <string name="update_done">Updated.</string>
+    <string name="update_cancelled">Update cancelled.</string>
+    <string name="update_refused">Android refused the update: %1$s</string>
+    <string name="update_failed">Could not update: %1$s</string>
+    <string name="update_auto">Update automatically</string>
+    <string name="update_auto_detail">Checks about every six hours and installs a newer version while the app is closed.</string>
+    <string name="update_channel">App updates</string>
+    <string name="update_ready_title">Comedy is Art update ready</string>
+    <string name="update_ready_text">Open the app to install it.</string>
+    <string name="update_sign_in">Sign in to Comedy is Art first, then come back here: updates are only given to the signed-in owner.</string>
+</resources>

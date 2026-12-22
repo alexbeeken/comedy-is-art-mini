@@ -15,7 +15,9 @@ use axum::http::{header, HeaderMap, Method, Request, StatusCode};
 use comedy_is_art::app::{same_origin, Config, CSP, YOUTUBE_FRAME};
 use comedy_is_art::core::auth::{rate_client, RateClient};
 use comedy_is_art::core::testing::{TestApp, TestResponse};
-use comedy_is_art::features::auth::{AuthState, FREE_FAILURES, SETUP_MAX_FAILURES};
+use comedy_is_art::features::auth::{
+    AuthState, AUTH_BODY_LIMIT, FREE_FAILURES, SETUP_MAX_FAILURES,
+};
 use serde_json::json;
 
 fn cfg(url: &str) -> Config {
@@ -23,6 +25,7 @@ fn cfg(url: &str) -> Config {
         data_dir: std::env::temp_dir(),
         bind: "127.0.0.1:0".into(),
         public_url: url.into(),
+        android_certs: Vec::new(),
     }
 }
 
@@ -115,9 +118,11 @@ async fn without_forwarded_for_anonymous_guessing_cannot_lock_the_owner_out() {
     let r = anon.request(signin("cia_wrong", None)).await;
     assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS);
     assert!(r.body.contains("Too many attempts"));
-    // ...but the owner's long code still gets in, and so does a passkey start.
-    let r = anon.request(signin("cia_test", None)).await;
-    assert_eq!(r.location(), Some("/writing/"), "{}", r.body);
+    // ...but the owner's password still gets in, and so does a passkey start.
+    let r = anon
+        .request(signin(comedy_is_art::core::testing::TEST_PASSWORD, None))
+        .await;
+    assert_eq!(r.location(), Some("/writing/signin/pin"), "{}", r.body);
     let start = Request::builder()
         .method(Method::POST)
         .uri("/api/auth/passkeys/signin/start")
@@ -134,10 +139,72 @@ async fn without_forwarded_for_anonymous_guessing_cannot_lock_the_owner_out() {
     for _ in 0..FREE_FAILURES {
         anon.request(signin("cia_wrong", Some("203.0.113.9"))).await;
     }
-    let r = anon.request(signin("cia_test", Some("203.0.113.9"))).await;
+    let r = anon
+        .request(signin(
+            comedy_is_art::core::testing::TEST_PASSWORD,
+            Some("203.0.113.9"),
+        ))
+        .await;
     assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS);
-    let r = anon.request(signin("cia_test", Some("203.0.113.10"))).await;
-    assert_eq!(r.location(), Some("/writing/"));
+    let r = anon
+        .request(signin(
+            comedy_is_art::core::testing::TEST_PASSWORD,
+            Some("203.0.113.10"),
+        ))
+        .await;
+    assert_eq!(r.location(), Some("/writing/signin/pin"));
+}
+
+// ------------------------------------------------------------------ request size
+
+#[tokio::test]
+async fn sign_in_routes_refuse_large_bodies() {
+    let app = TestApp::with_public_url("https://example.org/writing");
+    let anon = app.anon();
+    let big = "a".repeat(AUTH_BODY_LIMIT + 1);
+    let form = |uri: &str| {
+        Request::builder()
+            .method(Method::POST)
+            .uri(uri)
+            .header(header::ORIGIN, "https://example.org")
+            .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .body(Body::from(format!("code={big}")))
+            .unwrap()
+    };
+    assert_eq!(
+        anon.request(form("/signin")).await.status,
+        StatusCode::PAYLOAD_TOO_LARGE
+    );
+    assert_eq!(
+        anon.request(form("/setup")).await.status,
+        StatusCode::PAYLOAD_TOO_LARGE
+    );
+    // Signing in is open to anyone; adding a passkey only to the signed-in owner (a stranger is
+    // refused before the body is read at all).
+    let owner = app.owner();
+    for (client, uri) in [
+        (&anon, "/api/auth/passkeys/signin/finish"),
+        (&owner, "/api/auth/passkeys/register/finish"),
+    ] {
+        let req = Request::builder()
+            .method(Method::POST)
+            .uri(uri)
+            .header(header::ORIGIN, "https://example.org")
+            .header(header::CONTENT_TYPE, "application/json")
+            .header("x-cia", "1")
+            .body(Body::from(json!({ "pad": big }).to_string()))
+            .unwrap();
+        assert_eq!(
+            client.request(req).await.status,
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "{uri}"
+        );
+    }
+    // A normal-sized wrong code is still answered as before.
+    assert_eq!(
+        anon.request(signin("cia_wrong", None)).await.status,
+        StatusCode::UNAUTHORIZED
+    );
 }
 
 // ------------------------------------------------------------------ limiter, setup code
@@ -204,7 +271,9 @@ async fn setup_guesses_from_many_addresses_burn_the_code() {
             .header(header::ORIGIN, "https://example.org")
             .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
             .header("x-forwarded-for", ip)
-            .body(Body::from(format!("code={code}")))
+            .body(Body::from(format!(
+                "code={code}&password=long-enough-one&confirm=long-enough-one&pin=2468&pin_confirm=2468"
+            )))
             .unwrap()
     };
     let anon = app.anon();

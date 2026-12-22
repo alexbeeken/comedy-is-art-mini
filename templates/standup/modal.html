@@ -2,6 +2,7 @@
   <div class="mhead" data-ui="modal-head" data-ui-kind="shared"><h4 data-ui="modal-title" data-ui-kind="shared">{{ col_label }}</h4><button type="button" class="star" data-star="/api/standup/stickies/{{ id }}/star" aria-pressed="{{ starred }}" aria-label="Star" title="Star (S)" data-ui="star" data-ui-kind="shared"></button><span class="meta" data-ui="meta" data-ui-kind="shared">{{ date }}</span><span class="meta" data-save-status role="status" data-ui="save-status" data-ui-kind="shared" data-state="saved">Saved</span></div>
   {% if plain %}
   <textarea class="field" id="plain-text" data-max="{{ max }}" aria-label="Edit the text, up to {{ max }} characters" data-ui="field" data-ui-kind="shared">{{ text }}</textarea>
+  {% include "standup/_tag_editor.html" %}
   <div class="ctl" data-ui="layout" data-ui-kind="shared">
     <button type="button" class="btn" id="m-archive" data-ui="button" data-ui-kind="shared">Archive</button>
     <span class="sp" data-ui="layout" data-ui-kind="shared"></span>
@@ -21,6 +22,7 @@
   </div>
   <div class="joke" id="cut-words" aria-label="Joke text. Select a word to cross it out." data-ui="cut-words" data-ui-kind="unique"></div>
   <textarea class="field" id="cut-text" maxlength="1000" hidden aria-label="Edit the joke text, up to 1000 characters" data-ui="field" data-ui-kind="shared"></textarea>
+  {% include "standup/_tag_editor.html" %}
   <div class="ctl" data-ui="layout" data-ui-kind="shared">
     <button type="button" class="btn" id="cut-undo" data-ui="button" data-ui-kind="shared">Undo</button>
     <button type="button" class="btn" id="cut-reset" data-ui="button" data-ui-kind="shared">Start over</button>

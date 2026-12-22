@@ -1,5 +1,6 @@
-//! Auth: first-run setup, sign-in with the long code or a guest code, rate limiting,
-//! sign-out, `reset-code`, and what may (not) be stored.
+//! Auth: first-run setup, sign-in with the password or a guest code, rate limiting,
+//! sign-out, `reset-code`, and what may (not) be stored. The password and PIN lock and
+//! the steps after a first factor are in `tests/credentials.rs`.
 
 use std::net::{IpAddr, SocketAddr};
 use std::time::Duration;
@@ -10,7 +11,7 @@ use axum::http::{header, Method, Request, StatusCode};
 use comedy_is_art::app::{self, AppState, Config};
 use comedy_is_art::core::auth::GuestKind;
 use comedy_is_art::core::db::Db;
-use comedy_is_art::core::testing::{Client, TestApp, TestResponse, TEST_ORIGIN};
+use comedy_is_art::core::testing::{Client, TestApp, TestResponse, TEST_ORIGIN, TEST_PASSWORD};
 use comedy_is_art::core::time;
 use comedy_is_art::features::auth::{
     format_setup_code, reset_long_code, AuthState, BACKOFF_MAX, SETUP_CODE_TTL,
@@ -32,6 +33,26 @@ async fn post_code(c: &Client, path: &str, code: &str, ip: Option<&str>) -> Test
         b = b.header("x-forwarded-for", ip);
     }
     c.request(b.body(Body::from(body)).unwrap()).await
+}
+
+/// The password setup is given in these tests.
+const SETUP_PASSWORD: &str = "a setup password";
+/// And the PIN.
+const SETUP_PIN: &str = "271828";
+
+/// POSTs the setup form: the setup code and a new password, twice.
+async fn post_setup(c: &Client, code: &str) -> TestResponse {
+    c.post_form(
+        "/setup",
+        &[
+            ("code", code),
+            ("password", SETUP_PASSWORD),
+            ("confirm", SETUP_PASSWORD),
+            ("pin", SETUP_PIN),
+            ("pin_confirm", SETUP_PIN),
+        ],
+    )
+    .await
 }
 
 fn urlencode(s: &str) -> String {
@@ -67,12 +88,6 @@ fn with_cookie(app: &TestApp, token: &str) -> Client {
     c
 }
 
-/// The long code shown on the setup success page.
-fn long_code_in(body: &str) -> String {
-    let i = body.find("cia_").expect("long code on page");
-    body[i..i + 47].to_string()
-}
-
 fn future(days: i64) -> String {
     time::fmt_utc(chrono::Utc::now() + chrono::Duration::days(days))
 }
@@ -95,6 +110,9 @@ async fn fresh_db_redirects_every_route_to_setup() {
     let res = anon.get("/setup").await;
     assert_eq!(res.status, StatusCode::OK);
     assert!(res.body.contains("name=\"code\""));
+    assert!(res.body.contains("name=\"password\""));
+    assert!(res.body.contains("name=\"confirm\""));
+    assert!(res.body.contains("name=\"pin\""));
 }
 
 #[tokio::test]
@@ -105,34 +123,67 @@ async fn setup_code_creates_owner_once() {
     assert!(code.bytes().all(|b| b.is_ascii_digit()));
     let anon = app.anon();
 
-    let res = post_code(&anon, "/setup", "0000-0000-0000", None).await;
+    let res = post_setup(&anon, "0000-0000-0000").await;
     assert_eq!(res.status, StatusCode::UNAUTHORIZED);
     assert!(res.body.contains("That setup code did not work."));
     assert!(res.header("set-cookie").is_none());
 
+    // A password that will not do is refused before the setup code is looked at, so
+    // the code is still good afterwards.
+    let fine = "long enough one";
+    for (password, confirm, pin, why) in [
+        ("short", "short", SETUP_PIN, "at least 12"),
+        (
+            "11112222333344",
+            "11112222333344",
+            SETUP_PIN,
+            "harder to guess",
+        ),
+        (fine, "another long one", SETUP_PIN, "not the same"),
+        (
+            "cia_looks-like-a-code",
+            "cia_looks-like-a-code",
+            SETUP_PIN,
+            "cannot start with",
+        ),
+        (fine, fine, "12", "4 to 8 digits"),
+        (fine, fine, "", "4 to 8 digits"),
+    ] {
+        let res = anon
+            .post_form(
+                "/setup",
+                &[
+                    ("code", &code),
+                    ("password", password),
+                    ("confirm", confirm),
+                    ("pin", pin),
+                    ("pin_confirm", pin),
+                ],
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{why}");
+        assert!(res.body.contains(why), "{why}");
+        assert!(res.header("set-cookie").is_none());
+    }
+
     // Formatted as printed, with separators.
-    let res = post_code(&anon, "/setup", &format_setup_code(&code), None).await;
+    let res = post_setup(&anon, &format_setup_code(&code)).await;
     assert_eq!(res.status, StatusCode::OK);
     assert_eq!(res.header("cache-control"), Some("no-store"));
-    assert!(res.body.contains("password manager"));
-    assert!(res.body.contains("data-copy"));
-    let long = long_code_in(&res.body);
-    assert!(long[4..].bytes().all(|b| b.is_ascii_alphanumeric()));
+    assert!(res.body.contains("Your PIN and backup password are set"));
+    assert!(!res.body.contains("cia_"), "no code is shown any more");
     let owner = with_cookie(&app, &session_token(&res));
     assert_eq!(owner.get("/").await.status, StatusCode::OK);
 
     // Gone for good, and the code cannot be reused.
     assert_eq!(anon.get("/setup").await.status, StatusCode::NOT_FOUND);
     assert_eq!(owner.get("/setup").await.status, StatusCode::NOT_FOUND);
-    assert_eq!(
-        post_code(&anon, "/setup", &code, None).await.status,
-        StatusCode::NOT_FOUND
-    );
+    assert_eq!(post_setup(&anon, &code).await.status, StatusCode::NOT_FOUND);
     assert!(!app.state.auth.take_setup_code(&code));
 
-    // The long code signs in.
-    let res = post_code(&app.anon(), "/signin", &long, None).await;
-    assert!(res.redirects_to("/"));
+    // The password signs in, as far as the PIN chosen with it.
+    let res = post_code(&app.anon(), "/signin", SETUP_PASSWORD, None).await;
+    assert!(res.redirects_to("/signin/pin"));
 }
 
 #[test]
@@ -160,7 +211,7 @@ fn setup_code_is_single_use_and_expires() {
 async fn expired_setup_code_fails() {
     let app = TestApp::empty();
     let code = app.state.auth.issue_setup_code(Duration::ZERO);
-    let res = post_code(&app.anon(), "/setup", &code, None).await;
+    let res = post_setup(&app.anon(), &code).await;
     assert_eq!(res.status, StatusCode::UNAUTHORIZED);
     assert!(res.body.contains("That setup code did not work."));
     assert!(app.anon().get("/").await.redirects_to("/setup"));
@@ -172,10 +223,10 @@ async fn setup_is_rate_limited() {
     let code = app.state.auth.issue_setup_code(SETUP_CODE_TTL);
     let anon = app.anon();
     for _ in 0..5 {
-        let res = post_code(&anon, "/setup", "111111111111", None).await;
+        let res = post_setup(&anon, "111111111111").await;
         assert_eq!(res.status, StatusCode::UNAUTHORIZED);
     }
-    let res = post_code(&anon, "/setup", &code, None).await;
+    let res = post_setup(&anon, &code).await;
     assert_eq!(res.status, StatusCode::TOO_MANY_REQUESTS);
     assert!(res.body.contains("Too many attempts"));
     assert!(app.anon().get("/").await.redirects_to("/setup"), "no owner");
@@ -184,8 +235,8 @@ async fn setup_is_rate_limited() {
 // ------------------------------------------------------------------ sign-in
 
 #[tokio::test]
-async fn long_code_signs_in_and_wrong_code_does_not() {
-    let app = TestApp::new(); // owner code is `cia_test`
+async fn password_signs_in_and_wrong_code_does_not() {
+    let app = TestApp::new(); // the owner's password is `TEST_PASSWORD`
     let anon = app.anon();
     assert_eq!(anon.get("/signin").await.status, StatusCode::OK);
 
@@ -194,14 +245,31 @@ async fn long_code_signs_in_and_wrong_code_does_not() {
     assert!(res.body.contains("That code did not work."));
     assert!(res.header("set-cookie").is_none());
 
-    let res = post_code(&anon, "/signin", "  cia_test\n", None).await;
-    assert!(res.redirects_to("/"));
+    // With a password, the old long code is dead.
+    let res = post_code(&anon, "/signin", "cia_test", None).await;
+    assert_eq!(res.status, StatusCode::UNAUTHORIZED);
+    assert!(res.header("set-cookie").is_none());
+
+    // The password is the first half: the PIN follows it, as it follows a passkey.
+    let res = post_code(&anon, "/signin", TEST_PASSWORD, None).await;
+    assert!(res.redirects_to("/signin/pin"));
     let cookie = res.header("set-cookie").unwrap();
     assert!(cookie.contains("HttpOnly"), "{cookie}");
     assert!(cookie.contains("SameSite=Lax"), "{cookie}");
     assert!(cookie.contains("Path=/"), "{cookie}");
     assert!(!cookie.contains("Secure"), "http public URL: {cookie}");
     let owner = with_cookie(&app, &session_token(&res));
+    assert!(
+        owner.get("/").await.redirects_to("/signin"),
+        "PIN still owed"
+    );
+    let res = owner
+        .post_form(
+            "/signin/pin",
+            &[("pin", comedy_is_art::core::testing::TEST_PIN)],
+        )
+        .await;
+    assert!(res.redirects_to("/"), "{:?}", res.location());
     for path in OWNER_ROUTES {
         assert_eq!(owner.get(path).await.status, StatusCode::OK, "{path}");
     }
@@ -262,14 +330,14 @@ async fn sixth_failure_is_blocked_per_ip() {
         let res = post_code(&anon, "/signin", "cia_wrong", Some("203.0.113.7")).await;
         assert_eq!(res.status, StatusCode::UNAUTHORIZED, "attempt {}", i + 1);
     }
-    // Blocked now, even with the right code.
-    let res = post_code(&anon, "/signin", "cia_test", Some("203.0.113.7")).await;
+    // Blocked now, even with the right password.
+    let res = post_code(&anon, "/signin", TEST_PASSWORD, Some("203.0.113.7")).await;
     assert_eq!(res.status, StatusCode::TOO_MANY_REQUESTS);
     assert!(res.body.contains("Too many attempts"));
     assert!(res.header("set-cookie").is_none());
     // Another client IP is unaffected.
-    let res = post_code(&anon, "/signin", "cia_test", Some("203.0.113.8")).await;
-    assert!(res.redirects_to("/"));
+    let res = post_code(&anon, "/signin", TEST_PASSWORD, Some("203.0.113.8")).await;
+    assert!(res.redirects_to("/signin/pin"));
     // Behind the loopback proxy the limit applies to the forwarded client IP.
     assert!(app
         .state
@@ -398,7 +466,7 @@ async fn signout_ends_only_this_session() {
 }
 
 #[tokio::test]
-async fn reset_code_replaces_long_code_and_ends_owner_sessions() {
+async fn reset_code_removes_the_password_and_ends_owner_sessions() {
     let app = TestApp::new();
     let owner = app.owner();
     let guest = app.guest(GuestKind::Tech, None, &[]);
@@ -406,15 +474,35 @@ async fn reset_code_replaces_long_code_and_ends_owner_sessions() {
     assert!(code.starts_with("cia_") && code.len() == 47);
     assert!(owner.get("/").await.redirects_to("/signin"));
     assert_eq!(guest.get("/g").await.status, StatusCode::OK);
-    assert_eq!(
-        post_code(&app.anon(), "/signin", "cia_test", None)
-            .await
-            .status,
-        StatusCode::UNAUTHORIZED
-    );
-    assert!(post_code(&app.anon(), "/signin", &code, None)
+    // Neither the old password nor the old code gets in, and with no password left
+    // a wrong one has nothing to lock.
+    for old in [TEST_PASSWORD, "cia_test"] {
+        let res = post_code(&app.anon(), "/signin", old, None).await;
+        assert_eq!(res.status, StatusCode::UNAUTHORIZED, "{old}");
+        assert!(res.body.contains("That code did not work."));
+    }
+    // The recovery code gets as far as choosing a new password, and no further.
+    let res = post_code(&app.anon(), "/signin", &code, None).await;
+    assert!(res.redirects_to("/signin/finish"));
+    let pending = with_cookie(&app, &session_token(&res));
+    assert!(pending.get("/").await.redirects_to("/signin"));
+    let res = pending
+        .post_form(
+            "/signin/finish",
+            &[
+                ("password", "a brand new one"),
+                ("confirm", "a brand new one"),
+            ],
+        )
+        .await;
+    assert!(res.redirects_to("/"));
+    assert_eq!(pending.get("/").await.status, StatusCode::OK);
+    // From then on the recovery code is spent and the new password works.
+    let res = post_code(&app.anon(), "/signin", &code, None).await;
+    assert_eq!(res.status, StatusCode::UNAUTHORIZED);
+    assert!(post_code(&app.anon(), "/signin", "a brand new one", None)
         .await
-        .redirects_to("/"));
+        .redirects_to("/signin/pin"));
 
     let empty = TestApp::empty();
     assert!(empty.db().with(|c| reset_long_code(c)).unwrap().is_none());
@@ -456,12 +544,11 @@ fn all_stored_values(db: &Db) -> Vec<Vec<u8>> {
 async fn database_never_holds_a_usable_secret() {
     let app = TestApp::empty();
     let setup = app.state.auth.issue_setup_code(SETUP_CODE_TTL);
-    let res = post_code(&app.anon(), "/setup", &setup, None).await;
+    let res = post_setup(&app.anon(), &setup).await;
     assert_eq!(res.status, StatusCode::OK);
-    let long = long_code_in(&res.body);
     let mut tokens = vec![session_token(&res)];
 
-    let res = post_code(&app.anon(), "/signin", &long, None).await;
+    let res = post_code(&app.anon(), "/signin", SETUP_PASSWORD, None).await;
     tokens.push(session_token(&res));
     let (_, guest) = app.guest_code(GuestKind::Cast, None, &[], &future(2));
     let res = post_code(&app.anon(), "/signin", &guest, None).await;
@@ -470,8 +557,8 @@ async fn database_never_holds_a_usable_secret() {
     let mut secrets = vec![
         setup.clone(),
         format_setup_code(&setup),
-        long.clone(),
-        long[4..].to_string(),
+        SETUP_PASSWORD.to_string(),
+        "271828".to_string(),
         guest.clone(),
         guest[3..].to_string(),
     ];
@@ -503,6 +590,7 @@ async fn cookies_are_secure_on_https() {
             data_dir: std::env::temp_dir(),
             bind: "127.0.0.1:0".into(),
             public_url: origin.into(),
+            android_certs: Vec::new(),
         },
     );
     app::startup(&state);
@@ -513,7 +601,10 @@ async fn cookies_are_secure_on_https() {
             .uri(path)
             .header(header::ORIGIN, origin)
             .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
-            .body(Body::from(format!("code={}", urlencode(code))))
+            .body(Body::from(format!(
+                "code={}&password=a+setup+password&confirm=a+setup+password&pin=271828&pin_confirm=271828",
+                urlencode(code)
+            )))
             .unwrap();
         req.extensions_mut()
             .insert(ConnectInfo(SocketAddr::from(([127, 0, 0, 1], 40000))));
@@ -526,11 +617,7 @@ async fn cookies_are_secure_on_https() {
     for attr in ["HttpOnly", "SameSite=Lax", "Secure", "Path=/"] {
         assert!(cookie.contains(attr), "{attr} missing: {cookie}");
     }
-    let body = axum::body::to_bytes(res.into_body(), usize::MAX)
-        .await
-        .unwrap();
-    let long = long_code_in(&String::from_utf8_lossy(&body));
-    let res = send("/signin", &long).await.unwrap();
+    let res = send("/signin", SETUP_PASSWORD).await.unwrap();
     assert!(res.status().is_redirection());
     let cookie = res.headers()[header::SET_COOKIE].to_str().unwrap();
     for attr in ["HttpOnly", "SameSite=Lax", "Secure"] {

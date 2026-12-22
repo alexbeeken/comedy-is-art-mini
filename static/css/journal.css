@@ -1,0 +1,40 @@
+/* Journal: the page is the journal. Every row above the writing area is a whole number of
+   28px lines, so the writing area starts exactly on a rule of the Notebook page (docs/THEMING.md);
+   other themes just get the same grid without the rules. Text sits on the lines: 22px type on
+   a 28px line with 5px above and 23px below. */
+.jr { display: block; max-width: 900px; }
+.jr-row { height: 56px; box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 24px; }
+.jr-head { justify-content: space-between; padding-bottom: 6px; }
+.jr-head .dt { line-height: 1; }
+.jr-head .kicker { margin: 0; }
+.jr-controls { justify-content: space-between; padding-bottom: 6px; }
+.jr-steps { display: flex; flex-wrap: wrap; gap: 12px; }
+.jr-jump { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px 10px; margin: 0; }
+.jr-jump .label { line-height: 28px; padding-bottom: 6px; text-transform: none; letter-spacing: 0; }
+.jr-jump .field { width: 10ch; max-width: none; }
+.jr-jump-error { color: var(--color-danger); line-height: 28px; font-size: 0.9rem; padding-bottom: 6px; }
+.jr .btn[aria-disabled="true"] { opacity: 0.4; cursor: default; pointer-events: none; }
+.jr-date { align-items: flex-start; padding-top: 28px; }
+.jr-long { margin: 0; font-size: 24px; line-height: 28px; font-family: var(--font-heading); }
+.jr-short { font-size: 20px; line-height: 28px; color: var(--color-muted); font-family: var(--font-hand); }
+.jr-badge { display: inline-block; margin-top: 2px; padding: 1px 10px 0; font-size: 16px; line-height: 20px; rotate: 5deg; background: var(--color-danger); color: var(--color-surface); font-family: var(--font-hand); }
+.jr-gap { height: 28px; }
+.jr-area { position: relative; }
+.jr-text { display: block; width: 100%; box-sizing: border-box; height: 616px; margin: 0; border: 0; border-radius: 0; resize: none; background: transparent; color: var(--color-ink); font-family: var(--font-hand); font-size: 22px; line-height: 28px; padding: 5px 24px 23px 0; overflow-y: auto; scrollbar-width: thin; outline: none; white-space: pre-wrap; overflow-wrap: anywhere; }
+.jr-text[hidden], .jr-stamp[hidden], .jr-badge[hidden] { display: none; }
+.jr-text::placeholder { color: var(--color-muted); }
+/* the page is the journal: no box round it when focused, only a highlighter strip in the margin */
+.app .jr-text:focus-visible { outline: none; box-shadow: -14px 0 0 -10px var(--color-highlight); }
+.jr-text[data-state~="blank"] { color: var(--color-muted); }
+.jr-stamp { position: absolute; top: -48px; right: 30px; rotate: -9deg; border: 3px double var(--color-danger); color: var(--color-danger); font-family: var(--font-heading); font-weight: 700; font-size: 17px; letter-spacing: 0.12em; padding: 3px 12px 1px; opacity: 0.82; pointer-events: none; }
+.jr-foot { margin: 0; height: 56px; box-sizing: border-box; padding-top: 28px; line-height: 28px; font-size: 18px; color: var(--color-muted); font-family: var(--font-hand); }
+.jr-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+/* Phones: the controls may wrap, so the rows grow; the rules no longer line up exactly. */
+@media (max-width: 700px) {
+  .jr-row { height: auto; min-height: 56px; }
+  .jr-date { padding-top: 28px; }
+  .jr-text { padding-right: 4px; }
+  .jr-stamp { top: -44px; right: 4px; }
+}
+@media (prefers-reduced-motion: reduce) { .jr-badge, .jr-stamp { transition: none; } }

@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block head %}<link rel="stylesheet" href="{{ page.asset("css/standup.css") }}">{% endblock %}
+{% block scripts %}<script defer src="{{ page.asset("js/standup.js") }}"></script>{% endblock %}
+{% block content %}
+<div class="post" data-ui="layout" data-ui-kind="shared">
+  <h1 class="dt" data-ui="page-header" data-ui-kind="region">Filter by tag</h1>
+  {% include "standup/_filter_form.html" %}
+</div>
+{% endblock %}

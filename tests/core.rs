@@ -63,6 +63,33 @@ fn file_db_is_private_and_reopens() {
 }
 
 #[test]
+fn a_database_from_a_newer_build_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("comedy.db");
+    drop(Db::open(&path).unwrap());
+    // A newer build applied a migration this one has never heard of.
+    let conn = rusqlite::Connection::open(&path).unwrap();
+    conn.execute(
+        "INSERT INTO schema_migrations (name, applied_at) VALUES ('999_from_the_future.sql', 'x')",
+        [],
+    )
+    .unwrap();
+    drop(conn);
+    let err = Db::open(&path)
+        .err()
+        .expect("must refuse to start")
+        .to_string();
+    assert!(err.contains("newer build"), "{err}");
+    assert!(err.contains("999_from_the_future.sql"), "{err}");
+    // Nothing was changed by the refusal, and without that row it opens again.
+    let conn = rusqlite::Connection::open(&path).unwrap();
+    conn.execute("DELETE FROM schema_migrations WHERE name LIKE '999%'", [])
+        .unwrap();
+    drop(conn);
+    assert!(Db::open(&path).is_ok());
+}
+
+#[test]
 fn comment_only_detection() {
     assert!(is_comment_only("-- reserved\n\n  -- more\n"));
     assert!(!is_comment_only("-- x\nCREATE TABLE t (a INTEGER) STRICT;"));

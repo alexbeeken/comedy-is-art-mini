@@ -27,8 +27,13 @@ use crate::app::{self, AppState, Config};
 use crate::core::auth::{self, GuestCtx, GuestKind, Viewer};
 use crate::core::db::Db;
 use crate::core::time;
+use crate::features::auth::credentials::{Hashed, Kind};
 
 pub const TEST_ORIGIN: &str = "http://localhost:8087";
+/// The password of the owner [`TestApp::new`] creates.
+pub const TEST_PASSWORD: &str = "correct-horse-battery";
+/// The PIN of that owner (asked after every passkey).
+pub const TEST_PIN: &str = "4821";
 
 pub struct TestApp {
     pub state: AppState,
@@ -58,6 +63,19 @@ impl TestApp {
     /// `https://example.org/writing`, as behind a TLS proxy). Requests still come from
     /// a loopback peer.
     pub fn with_public_url(url: &str) -> TestApp {
+        let app = TestApp::legacy_with_url(url);
+        app.set_password(TEST_PASSWORD);
+        app.set_pin(TEST_PIN);
+        app
+    }
+
+    /// An app whose owner has neither password nor PIN, as on an install from before
+    /// them: the recovery code `cia_test` signs in, as far as choosing both.
+    pub fn legacy() -> TestApp {
+        TestApp::legacy_with_url(TEST_ORIGIN)
+    }
+
+    fn legacy_with_url(url: &str) -> TestApp {
         let app = TestApp::empty_with_url(url);
         app.db().with(|conn| {
             conn.execute(
@@ -67,6 +85,22 @@ impl TestApp {
             .expect("insert owner");
         });
         app
+    }
+
+    /// Makes `password` the owner's password (hashed at a cheap cost, to keep tests fast).
+    pub fn set_password(&self, password: &str) {
+        let hashed = Hashed::with_cost(password, 16, 1);
+        self.db()
+            .with(|conn| hashed.save(conn, Kind::Password))
+            .expect("set password");
+    }
+
+    /// Makes `pin` the owner's PIN (cheap hash, as [`TestApp::set_password`]).
+    pub fn set_pin(&self, pin: &str) {
+        let hashed = Hashed::with_cost(pin, 16, 1);
+        self.db()
+            .with(|conn| hashed.save(conn, Kind::Pin))
+            .expect("set pin");
     }
 
     /// A fresh app with no owner yet: everything redirects to `/setup`.
@@ -88,6 +122,7 @@ impl TestApp {
             data_dir: std::env::temp_dir(),
             bind: "127.0.0.1:0".into(),
             public_url: url.trim_end_matches('/').to_string(),
+            android_certs: Vec::new(),
         };
         config.validate().expect("valid test public URL");
         let state = AppState::new(db, config);
@@ -112,6 +147,7 @@ impl TestApp {
             origin: self.state.config.public_origin().to_string(),
             cookie: None,
             guest: None,
+            user_agent: None,
         }
     }
 
@@ -258,6 +294,8 @@ pub struct Client {
     pub cookie: Option<String>,
     /// The guest context for clients made by [`TestApp::guest`].
     pub guest: Option<GuestCtx>,
+    /// A `User-Agent` to send ([`Client::in_app`]).
+    pub user_agent: Option<String>,
 }
 
 impl Client {
@@ -318,8 +356,22 @@ impl Client {
         self.request(req).await
     }
 
-    /// Sends a hand-built request, adding only the session cookie and peer address.
+    /// The same client as the Android app sends its requests: with the app's
+    /// `User-Agent` marker.
+    pub fn in_app(mut self) -> Client {
+        self.user_agent = Some("Mozilla/5.0 (Linux; Android 16) ComedyIsArtApp/1.0".into());
+        self
+    }
+
+    /// Sends a hand-built request, adding only the session cookie, the app's
+    /// `User-Agent` (for [`Client::in_app`]) and the peer address.
     pub async fn request(&self, mut req: Request<Body>) -> TestResponse {
+        if let Some(ua) = &self.user_agent {
+            req.headers_mut().insert(
+                header::USER_AGENT,
+                HeaderValue::from_str(ua).expect("user agent"),
+            );
+        }
         if let Some(token) = &self.cookie {
             let v = format!("{}={token}", auth::SESSION_COOKIE);
             req.headers_mut()

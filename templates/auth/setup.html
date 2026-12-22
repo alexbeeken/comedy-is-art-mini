@@ -9,6 +9,20 @@
     <label class="label" for="code" data-ui="label" data-ui-kind="shared">Setup code</label>
     <input class="field" id="code" name="code" type="text" required maxlength="40"
            inputmode="numeric" autocomplete="one-time-code" placeholder="0000-0000-0000" autofocus data-ui="field" data-ui-kind="shared">
+    <label class="label" for="pin" data-ui="label" data-ui-kind="shared">Choose a PIN</label>
+    <input class="field pin" id="pin" name="pin" type="password" required minlength="4" maxlength="8"
+           inputmode="numeric" pattern="[0-9]*" autocomplete="off" data-ui="field" data-ui-kind="shared">
+    <label class="label" for="pin_confirm" data-ui="label" data-ui-kind="shared">The PIN again</label>
+    <input class="field pin" id="pin_confirm" name="pin_confirm" type="password" required minlength="4" maxlength="8"
+           inputmode="numeric" pattern="[0-9]*" autocomplete="off" data-ui="field" data-ui-kind="shared">
+    <p class="meta" data-ui="meta" data-ui-kind="shared">4 to 8 digits. Signing in is a passkey, then this PIN.</p>
+    <label class="label" for="password" data-ui="label" data-ui-kind="shared">Choose a backup password</label>
+    <input class="field" id="password" name="password" type="password" required minlength="12" maxlength="200"
+           autocomplete="new-password" autocapitalize="off" spellcheck="false" data-ui="field" data-ui-kind="shared">
+    <label class="label" for="confirm" data-ui="label" data-ui-kind="shared">The password again</label>
+    <input class="field" id="confirm" name="confirm" type="password" required minlength="12" maxlength="200"
+           autocomplete="new-password" autocapitalize="off" spellcheck="false" data-ui="field" data-ui-kind="shared">
+    <p class="meta" data-ui="meta" data-ui-kind="shared">At least 12 characters. It signs you in, with the PIN, when no passkey is at hand. Keep it in a password manager: the app stores only a fingerprint of it. You add your first passkey next.</p>
     <button class="btn primary" type="submit" data-ui="button" data-ui-kind="shared" data-variant="primary">Continue</button>
   </form>
 </section>

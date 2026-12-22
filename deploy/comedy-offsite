@@ -1,0 +1,324 @@
+#!/bin/bash
+# comedy-offsite: an encrypted, add-only copy of the daily snapshots in a Backblaze B2 bucket.
+#
+#   comedy-offsite                  upload (run nightly by comedy-offsite.timer, after comedy-backup)
+#   comedy-offsite setup            connect Backblaze once: makes a private bucket and a key that
+#                                   can add files but never delete them, from a master key that is
+#                                   used once and not kept
+#   comedy-offsite setup --local DIR   a folder instead of a bucket, for trying it out
+#   comedy-offsite secrets          what you need to restore from the bucket on another machine
+#
+# Each run takes the snapshots comedy-backup filed in COMEDY_BACKUP_DIR, re-checks their
+# checksums, uploads the ones that pass (with their .sha256 and secret.key), then downloads
+# them back and compares. Nothing is ever deleted from the bucket: the key cannot, and the
+# bucket keeps every version, so a file sent again is a new version beside the old one.
+# Snapshots are a few hundred KB, so a run takes seconds.
+#
+# Everything is encrypted on the Pi first (rclone crypt). The two passwords are in
+# /etc/comedy/offsite.env: keep a copy elsewhere (`comedy-offsite secrets`), or the copy
+# in the bucket cannot be read.
+#
+# Also, if COMEDY_OFFSITE_VAULTWARDEN names Vaultwarden's data folder (setup fills it in
+# when /mnt/dietpi_userdata/vaultwarden exists): a consistent snapshot of its database,
+# checked, plus its keys and settings, under vaultwarden/ in the same bucket. That is one
+# copy, replaced each night; the bucket drops the replaced versions after 7 days.
+#
+# The result goes to /var/lib/comedy-stage/offsite-status; the next comedy-backup run
+# reads it, so a failed upload shows up as "Backups need attention" on Home.
+#
+# Needs rclone (apt install rclone) and, for setup, python3.
+set -uo pipefail
+
+ENV=${COMEDY_OFFSITE_ENV:-/etc/comedy/offsite.env}
+STAGE=/var/lib/comedy-stage
+STATUS=$STAGE/offsite-status
+[ -r /etc/comedy/backup.env ] && . /etc/comedy/backup.env
+DIR=${COMEDY_BACKUP_DIR:-/var/backups/comedy/daily}
+
+die() { echo "comedy-offsite: $*" >&2; exit 1; }
+[ "$(id -u)" = 0 ] || die "run as root"
+command -v rclone >/dev/null || die "rclone is missing (apt install rclone)"
+
+load() {
+	[ -r "$ENV" ] || return 1
+	[ "$(stat -c '%u %a' "$ENV")" = "0 600" ] || die "$ENV must be owned by root with mode 0600"
+	. "$ENV"
+}
+
+# rclone's remotes come from the environment, so no config file holds the secrets twice.
+remote_env() {
+	export RCLONE_CONFIG=/dev/null
+	if [ "$COMEDY_OFFSITE_KIND" = b2 ]; then
+		export RCLONE_CONFIG_B2_TYPE=b2
+		export RCLONE_CONFIG_B2_ACCOUNT=$COMEDY_OFFSITE_KEY_ID
+		export RCLONE_CONFIG_B2_KEY=$COMEDY_OFFSITE_KEY
+		base="b2:$COMEDY_OFFSITE_BUCKET"
+	else
+		base=$COMEDY_OFFSITE_BUCKET
+	fi
+	local p1 p2
+	p1=$(printf '%s' "$COMEDY_OFFSITE_PASSWORD" | rclone obscure -) || return 1
+	p2=$(printf '%s' "$COMEDY_OFFSITE_SALT" | rclone obscure -) || return 1
+	# off: the comedy snapshots; vw: Vaultwarden. Same passwords, separate folders.
+	export RCLONE_CONFIG_OFF_TYPE=crypt RCLONE_CONFIG_OFF_REMOTE="$base/comedy"
+	export RCLONE_CONFIG_OFF_PASSWORD=$p1 RCLONE_CONFIG_OFF_PASSWORD2=$p2
+	export RCLONE_CONFIG_VW_TYPE=crypt RCLONE_CONFIG_VW_REMOTE="$base/vaultwarden"
+	export RCLONE_CONFIG_VW_PASSWORD=$p1 RCLONE_CONFIG_VW_PASSWORD2=$p2
+}
+
+# A Pi Zero: one file at a time, small buffers. The Pi has Debian's rclone 1.60: keep flags old.
+rc() {
+	rclone --cache-dir "$STAGE/offsite-cache" --transfers 1 --checkers 2 --buffer-size 4M \
+		--use-mmap --retries 3 --low-level-retries 10 --contimeout 30s --timeout 2m "$@"
+}
+
+secrets() {
+	cat <<EOF
+To restore on another machine, with rclone installed, make an rclone.conf like this:
+
+EOF
+	if [ "$COMEDY_OFFSITE_KIND" = b2 ]; then
+		cat <<EOF
+[b2]
+type = b2
+account = $COMEDY_OFFSITE_KEY_ID
+key = $COMEDY_OFFSITE_KEY
+
+EOF
+		base="b2:$COMEDY_OFFSITE_BUCKET"
+	else
+		base=$COMEDY_OFFSITE_BUCKET
+	fi
+	local r
+	for r in comedy vaultwarden; do
+		cat <<EOF
+
+[$r]
+type = crypt
+remote = $base/$r
+password = <rclone obscure $COMEDY_OFFSITE_PASSWORD>
+password2 = <rclone obscure $COMEDY_OFFSITE_SALT>
+EOF
+	done
+	cat <<EOF
+
+(Replace each <rclone obscure X> with the output of running that command.) Then:
+  rclone ls comedy:
+  rclone copy comedy:comedy-2026-12-01.db .
+and restore it as docs/INSTALL.md says, with secret.key from the same place.
+Vaultwarden: rclone copy vaultwarden: ./vaultwarden  (db.sqlite3, rsa_key.pem, config.json,
+vaultwarden.env and certificates: put them back in its data folder with it stopped).
+
+Keep these two passwords somewhere other than this Pi (a password manager):
+  password  $COMEDY_OFFSITE_PASSWORD
+  password2 $COMEDY_OFFSITE_SALT
+Without them the copy in the bucket cannot be read. The Backblaze key above can be
+made again from the Backblaze site; the passwords cannot.
+EOF
+}
+
+# ---------------------------------------------------------------------------
+setup() {
+	command -v python3 >/dev/null || die "python3 is missing (apt install python3)"
+	local kind=b2 bucket='' password salt base
+	case "${1:-}" in
+		--local) [ -n "${2:-}" ] || die "usage: comedy-offsite setup [--local DIR]"; kind=local; bucket=$2; mkdir -p "$bucket" ;;
+		'') ;;
+		*) die "usage: comedy-offsite setup [--local DIR]" ;;
+	esac
+	# Keep the passwords of an earlier set-up: new ones would make what was sent unreadable.
+	if load; then
+		password=$COMEDY_OFFSITE_PASSWORD salt=$COMEDY_OFFSITE_SALT
+		[ "$kind" = b2 ] && [ "$COMEDY_OFFSITE_KIND" = b2 ] && bucket=$COMEDY_OFFSITE_BUCKET
+		old_key_id=${COMEDY_OFFSITE_KEY_ID:-}
+	else
+		password=$(head -c 24 /dev/urandom | base64 | tr -d '+/=') salt=$(head -c 24 /dev/urandom | base64 | tr -d '+/=')
+		old_key_id=''
+	fi
+	local key_id='' key='' vw=${COMEDY_OFFSITE_VAULTWARDEN-}
+	[ -n "${COMEDY_OFFSITE_VAULTWARDEN+set}" ] || { [ -d /mnt/dietpi_userdata/vaultwarden ] && vw=/mnt/dietpi_userdata/vaultwarden; }
+	if [ "$kind" = b2 ]; then
+		[ -n "$bucket" ] || bucket=comedy-backups-$(head -c 32 /dev/urandom | base64 | tr -dc 'a-z0-9' | head -c 8)
+		cat <<EOF
+
+In Backblaze: Account → Application Keys → "Generate New Master Application Key" (or a key
+that may make buckets and keys). Paste its keyID and applicationKey here. They are used once,
+to make the private bucket $bucket and a key that can add files to it but never delete
+them, and are not kept. (Generating a new master key ends the old one: anything else using
+the master key would need the new one. Pookie Pics uses its own key, not the master.)
+
+EOF
+		local out
+		out=$(BUCKET=$bucket OLD_KEY_ID=$old_key_id HOST=$(hostname) python3 -I - <<'PY'
+import base64, getpass, json, os, sys, time, urllib.request, urllib.error
+def call(url, auth, body=None):
+    req = urllib.request.Request(url, headers={"Authorization": auth},
+                                 data=None if body is None else json.dumps(body).encode())
+    try:
+        return json.load(urllib.request.urlopen(req, timeout=60))
+    except urllib.error.HTTPError as e:
+        try: msg = json.load(e).get("message", "")
+        except Exception: msg = ""
+        sys.exit(f"Backblaze said: {msg or 'no reason given'} ({e.code})")
+    except OSError as e:
+        sys.exit(f"cannot reach Backblaze: {e}")
+tty_in, tty_out = open("/dev/tty"), open("/dev/tty", "w")
+tty_out.write("keyID: "); tty_out.flush()
+kid = tty_in.readline().strip()
+key = getpass.getpass("applicationKey (not shown): ", stream=tty_out).strip()
+if not kid or not key: sys.exit("nothing typed; nothing changed")
+a = call("https://api.backblazeb2.com/b2api/v2/b2_authorize_account",
+         "Basic " + base64.b64encode(f"{kid}:{key}".encode()).decode())
+caps = a.get("allowed", {}).get("capabilities", [])
+for need in ("writeKeys", "listBuckets", "writeBuckets"):
+    if need not in caps:
+        sys.exit(f"that key lacks {need}. Use the master application key; it is only used now")
+api, tok, acct = a["apiUrl"] + "/b2api/v2/", a["authorizationToken"], a["accountId"]
+name = os.environ["BUCKET"]
+found = [b for b in call(api + "b2_list_buckets", tok, {"accountId": acct, "bucketName": name})["buckets"]
+         if b["bucketName"] == name]
+if found:
+    bid, note = found[0]["bucketId"], "already there"
+else:
+    bid, note = call(api + "b2_create_bucket", tok,
+                     {"accountId": acct, "bucketName": name, "bucketType": "allPrivate"})["bucketId"], "made now, private"
+# Every version is kept, except that a replaced Vaultwarden copy goes 7 days after it was replaced.
+call(api + "b2_update_bucket", tok, {"accountId": acct, "bucketId": bid, "lifecycleRules": [
+     {"fileNamePrefix": "vaultwarden/", "daysFromHidingToDeleting": 7, "daysFromUploadingToHiding": None}]})
+print(f"  Bucket {name} ({note}; keeps every version, replaced Vaultwarden copies for 7 days)", file=sys.stderr)
+kname = f"comedy-{os.environ['HOST']}-{time.strftime('%Y%m%d%H%M')}"
+k = call(api + "b2_create_key", tok, {"accountId": acct, "keyName": kname, "bucketId": bid,
+         "capabilities": ["listBuckets", "listFiles", "readFiles", "writeFiles"]})
+print(f"  Key {kname}: may list, read and add files in that bucket only; may not delete", file=sys.stderr)
+old = os.environ.get("OLD_KEY_ID")
+if old and old != k["applicationKeyId"]:
+    try:
+        call(api + "b2_delete_key", tok, {"applicationKeyId": old})
+        print("  The key from the earlier set-up was removed", file=sys.stderr)
+    except SystemExit as e:
+        print(f"  The key from the earlier set-up could not be removed ({e}); remove it in Backblaze", file=sys.stderr)
+print(k["applicationKeyId"]); print(k["applicationKey"])
+PY
+		) || die "setup stopped; nothing changed"
+		key_id=$(sed -n 1p <<<"$out") key=$(sed -n 2p <<<"$out")
+	fi
+	local v
+	for v in "$bucket" "$key_id" "$key" "$password" "$salt" "$vw"; do
+		[[ $v =~ ^[A-Za-z0-9/._+-]*$ ]] || die "unexpected characters in a setting; nothing changed"
+	done
+	local tmp
+	tmp=$(mktemp "$ENV.XXXXXX") || die "cannot write $ENV"
+	chmod 0600 "$tmp"
+	cat >"$tmp" <<EOF
+# Written by comedy-offsite setup. Keep the two passwords elsewhere too (comedy-offsite secrets).
+COMEDY_OFFSITE_KIND=$kind
+COMEDY_OFFSITE_BUCKET=$bucket
+COMEDY_OFFSITE_KEY_ID=$key_id
+COMEDY_OFFSITE_KEY=$key
+COMEDY_OFFSITE_PASSWORD=$password
+COMEDY_OFFSITE_SALT=$salt
+# Vaultwarden's data folder, copied too; empty for none.
+COMEDY_OFFSITE_VAULTWARDEN=$vw
+EOF
+	mv -fT "$tmp" "$ENV" || die "cannot write $ENV"
+	load
+	echo
+	echo "Trying it: upload, read back, and a delete that should be refused..."
+	remote_env || die "rclone obscure failed"
+	local probe=$STAGE/offsite-probe.txt name
+	name=setup-check-$(date +%Y%m%d%H%M%S).txt
+	install -d -m 0711 "$STAGE"
+	echo "comedy-offsite setup check $(date)" >"$probe"
+	rc copyto "$probe" "off:$name" || die "could not upload a test file"
+	[ "$(rc cat "off:$name")" = "$(cat "$probe")" ] || die "the test file did not read back the same"
+	rm -f "$probe"
+	if [ "$kind" = b2 ]; then
+		if rc --b2-hard-delete deletefile "off:$name" 2>/dev/null; then
+			echo "  WARNING: the key could delete a file. It should not; check its capabilities in Backblaze."
+		else
+			echo "  Upload and read-back work; deleting is refused, as it should be."
+		fi
+	fi
+	echo
+	secrets
+	echo
+	echo "Now the first upload:"
+	upload
+}
+
+# ---------------------------------------------------------------------------
+write_status() {
+	local ok=$1 msg=$2 last_ok=0 tmp
+	[ -f "$STATUS" ] && last_ok=$(sed -n 's/^last_ok=\([0-9]*\)$/\1/p' "$STATUS")
+	[ "$ok" = 1 ] && last_ok=$(date +%s)
+	tmp=$(mktemp "$STAGE/offsite-status.XXXXXX") || return
+	printf 'checked=%s\nok=%s\nlast_ok=%s\nmessage=%s\n' "$(date +%s)" "$ok" "${last_ok:-0}" "${msg//$'\n'/ }" >"$tmp"
+	mv -fT "$tmp" "$STATUS"
+}
+
+fail() { echo "comedy-offsite: $1" >&2; write_status 0 "$1"; exit 1; }
+
+upload() {
+	install -d -m 0711 -o root -g root "$STAGE"
+	# Never while comedy-backup or comedy-update is working on the snapshots.
+	exec 9>"$STAGE/lock"
+	flock -w 900 9 || fail "comedy-backup or comedy-update held the lock for 15 minutes"
+	remote_env || fail "rclone obscure failed"
+
+	# Only snapshots whose checksum still matches are sent.
+	local list f n=0
+	list=$(mktemp "$STAGE/offsite-list.XXXXXX") || fail "cannot write in $STAGE"
+	for f in $(ls -1 "$DIR"/comedy-????-??-??.db 2>/dev/null); do
+		if [ -f "$f.sha256" ] && (cd "$DIR" && sha256sum -c --quiet "$(basename "$f").sha256" >/dev/null 2>&1); then
+			printf '%s\n%s\n' "$(basename "$f")" "$(basename "$f").sha256" >>"$list"
+			n=$((n + 1))
+		fi
+	done
+	[ -f "$DIR/secret.key" ] && echo secret.key >>"$list"
+	[ "$n" -gt 0 ] || { rm -f "$list"; fail "no verified snapshot in $DIR to send"; }
+
+	local out
+	if ! out=$(rc copy "$DIR" off: --files-from "$list" --no-traverse 2>&1); then
+		rm -f "$list"
+		fail "upload failed: $(tail -n 2 <<<"$out" | tr '\n' ' ' | cut -c1-200)"
+	fi
+	# Read everything back and compare byte for byte (a few MB).
+	if ! out=$(rc check "$DIR" off: --files-from "$list" --one-way --download 2>&1); then
+		rm -f "$list"
+		fail "the copy in the bucket does not match: $(tail -n 2 <<<"$out" | tr '\n' ' ' | cut -c1-200)"
+	fi
+	rm -f "$list"
+	local vwnote=''
+	if [ -n "${COMEDY_OFFSITE_VAULTWARDEN:-}" ]; then
+		out=$(vaultwarden 2>&1) || fail "comedy snapshots sent, but Vaultwarden was not: $(tail -n 2 <<<"$out" | tr '\n' ' ' | cut -c1-200)"
+		vwnote=" and Vaultwarden"
+	fi
+	write_status 1 ""
+	echo "offsite ok: $n verified snapshot(s)$vwnote in ${COMEDY_OFFSITE_BUCKET}, read back and matched"
+}
+
+# One copy of Vaultwarden, replaced each night: a consistent snapshot of the live database
+# (read-only; Vaultwarden keeps running), checked, with its keys and settings.
+vaultwarden() {
+	local vw=$COMEDY_OFFSITE_VAULTWARDEN out=$STAGE/vaultwarden f
+	command -v sqlite3 >/dev/null || { echo "the sqlite3 command is missing"; return 1; }
+	[ -f "$vw/db.sqlite3" ] || { echo "no db.sqlite3 in $vw"; return 1; }
+	rm -rf "$out" && install -d -m 0700 -o root -g root "$out" || return 1
+	sqlite3 "file:$vw/db.sqlite3?mode=ro" ".timeout 10000" ".backup '$out/db.sqlite3'" \
+		|| { echo "sqlite3 could not copy $vw/db.sqlite3"; return 1; }
+	f=$(sqlite3 "file:$out/db.sqlite3?immutable=1" "PRAGMA integrity_check" 2>&1)
+	[ "$f" = ok ] || { echo "the snapshot failed its integrity check: ${f:0:100}"; return 1; }
+	for f in rsa_key.pem rsa_key.pub.pem config.json vaultwarden.env cert.pem privkey.pem; do
+		if [ -f "$vw/$f" ] && [ ! -L "$vw/$f" ]; then cp --no-dereference "$vw/$f" "$out/" || return 1; fi
+	done
+	if [ -d "$vw/attachments" ]; then cp -R --no-dereference "$vw/attachments" "$out/" || return 1; fi
+	rc copy "$out" vw: && rc check "$out" vw: --one-way --download || return 1
+	rm -rf "$out"
+}
+
+case "${1:-}" in
+	setup) shift; setup "$@" ;;
+	secrets) load || die "not set up (comedy-offsite setup)"; secrets ;;
+	'') load || { echo "comedy-offsite: not set up yet (comedy-offsite setup); nothing to do"; exit 0; }; upload ;;
+	*) die "usage: comedy-offsite [setup [--local DIR] | secrets]" ;;
+esac

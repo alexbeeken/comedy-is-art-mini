@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block head %}<link rel="stylesheet" href="{{ page.asset("css/journal.css") }}">{% endblock %}
+{% block scripts %}<script defer src="{{ page.asset("js/journal.js") }}"></script>{% endblock %}
+{% block content %}
+<div class="jr" id="jr" data-day="{{ day }}" data-today="{{ today }}" data-ui="journal" data-ui-kind="unique">
+  <div class="jr-row jr-head" data-ui="layout" data-ui-kind="shared">
+    <h1 class="dt" data-ui="page-header" data-ui-kind="region">Journal</h1>
+    <p class="kicker" data-ui="kicker" data-ui-kind="shared">Loose thoughts, before they're a bit. One page a day, in pen.</p>
+  </div>
+
+  <div class="jr-row jr-controls" data-ui="layout" data-ui-kind="shared">
+    <nav class="jr-steps" aria-label="Journal pages" data-ui="layout" data-ui-kind="shared">
+      <a class="btn" id="jr-earlier" href="/journal/{{ earlier }}" data-ui="button" data-ui-kind="shared">‹ Earlier</a>
+      {% if is_today %}<a class="btn" id="jr-today-link" aria-disabled="true" data-ui="button" data-ui-kind="shared" data-state="disabled">Today</a>{% else %}<a class="btn" id="jr-today-link" href="/journal" data-ui="button" data-ui-kind="shared">Today</a>{% endif %}
+      {% if is_today %}<a class="btn" id="jr-later" aria-disabled="true" data-ui="button" data-ui-kind="shared" data-state="disabled">Later ›</a>{% else %}<a class="btn" id="jr-later" href="/journal/{{ later }}" data-ui="button" data-ui-kind="shared">Later ›</a>{% endif %}
+    </nav>
+    <form class="jr-jump" id="jr-jump-form" action="/journal" method="get" data-ui="form" data-ui-kind="shared">
+      <span class="jr-jump-error" id="jr-jump-error" role="status" data-ui="form-error" data-ui-kind="shared">{{ jump_error }}</span>
+      <label class="label" for="jr-jump" data-ui="label" data-ui-kind="shared">Go to</label>
+      <input class="field" id="jr-jump" name="go" type="text" inputmode="numeric" autocomplete="off" placeholder="MM/DD/YY" value="{{ jump_text }}" aria-describedby="jr-jump-error" data-ui="field" data-ui-kind="shared">
+      <input type="hidden" name="from" value="{{ day }}" id="jr-from" data-ui="layout" data-ui-kind="shared">
+      <button class="btn" type="submit" data-ui="button" data-ui-kind="shared">Go</button>
+    </form>
+  </div>
+
+  <div class="jr-row jr-date" data-ui="layout" data-ui-kind="shared">
+    <h2 class="jr-long" id="jr-long" data-ui="journal-date" data-ui-kind="unique">{{ long_date }}</h2>
+    <span class="jr-short" id="jr-short" data-ui="journal-short-date" data-ui-kind="unique">{{ short_date }}</span>
+    <span class="jr-badge" id="jr-badge"{% if !is_today %} hidden{% endif %} data-ui="journal-badge" data-ui-kind="unique">today</span>
+  </div>
+
+  <div class="jr-gap" aria-hidden="true" data-ui="layout" data-ui-kind="shared"></div>
+
+  <section class="jr-area" aria-label="Journal page" data-ui="layout" data-ui-kind="shared">
+    <label class="jr-sr" for="jr-text" data-ui="label" data-ui-kind="shared">Today's journal entry</label>
+    <textarea class="jr-text" id="jr-text" name="body" spellcheck="true" placeholder="What's rattling around today? Half-thoughts welcome."{% if !is_today %} hidden{% endif %} data-ui="journal-text" data-ui-kind="unique">
+{% if is_today %}{{ body }}{% endif %}</textarea>
+    <div class="jr-text jr-past" id="jr-past" tabindex="0" role="document" aria-readonly="true"{% if is_today %} hidden{% endif %} data-ui="journal-text" data-ui-kind="unique" data-state="{% if body.trim().is_empty() %}inked blank{% else %}inked{% endif %}">{% if !is_today %}{% if body.trim().is_empty() %}Blank page. Nothing got written down on {{ short_date }}.{% else %}{{ body }}{% endif %}{% endif %}</div>
+    <div class="jr-stamp" id="jr-stamp" aria-hidden="true"{% if is_today || body.trim().is_empty() %} hidden{% endif %} data-ui="journal-stamp" data-ui-kind="unique">INKED · {{ short_date }}</div>
+  </section>
+
+  <p class="jr-foot" id="jr-foot" role="status" data-ui="journal-footer" data-ui-kind="unique">{% if is_today %}{% if !saved.is_empty() %}Saved {{ saved }}. {% endif %}This page locks at midnight; after that it's in ink.{% else %}Old pages can be read, not changed.{% endif %}</p>
+</div>
+{% endblock %}

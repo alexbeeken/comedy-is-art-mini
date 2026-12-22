@@ -1,7 +1,7 @@
 //! Command-line entry points. `src/main.rs` only dispatches here.
 //!
 //! - `comedy` / `comedy serve`: run the web app.
-//! - `comedy reset-code`: see [`reset_code`] (owned by the auth issue).
+//! - `comedy reset-code`: see [`reset_code`] (lost password, lifted locks; owned by auth).
 //! - `comedy backup <file>`: see [`backup`] (owned by the deploy issue).
 
 pub mod backup;

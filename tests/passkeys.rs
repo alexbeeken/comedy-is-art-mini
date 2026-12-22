@@ -10,7 +10,7 @@ use base64::Engine;
 use ciborium::value::Value;
 use comedy_is_art::core::auth::GuestKind;
 use comedy_is_art::core::testing::{Client, TestApp, TestResponse, TEST_ORIGIN};
-use comedy_is_art::features::auth::passkeys::{Ceremony, USER_HANDLE};
+use comedy_is_art::features::auth::passkeys::{Ceremony, PHONE_USER_HANDLE, USER_HANDLE};
 use p256::ecdsa::signature::Signer;
 use p256::ecdsa::{Signature, SigningKey};
 use serde_json::{json, Value as Json};
@@ -128,13 +128,37 @@ async fn post(c: &Client, path: &str, body: Option<Json>, ip: Option<&str>) -> T
     if let Some(ip) = ip {
         b = b.header("x-forwarded-for", ip);
     }
+    // As a browser does: the sign-in finish carries the `cia_challenge` cookie that the
+    // last sign-in start on this "browser" (this test's thread) set.
+    if path.ends_with("/signin/finish") {
+        if let Some(cookie) = CHALLENGE_COOKIE.with(|c| c.borrow().clone()) {
+            b = b.header(header::COOKIE, format!("cia_challenge={cookie}"));
+        }
+    }
     let body = body.map(|v| v.to_string()).unwrap_or_default();
     c.request(b.body(Body::from(body)).unwrap()).await
+}
+
+thread_local! {
+    /// The `cia_challenge` cookie of the last sign-in start (see [`post`]).
+    static CHALLENGE_COOKIE: std::cell::RefCell<Option<String>> =
+        const { std::cell::RefCell::new(None) };
 }
 
 async fn start_challenge(c: &Client, path: &str) -> String {
     let res = post(c, path, None, None).await;
     assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+    if path.ends_with("/signin/start") {
+        let cookie = res
+            .headers
+            .get_all(header::SET_COOKIE)
+            .iter()
+            .filter_map(|v| v.to_str().ok())
+            .find_map(|v| v.strip_prefix("cia_challenge="))
+            .map(|v| v.split(';').next().unwrap_or("").to_string());
+        assert!(cookie.is_some(), "sign-in start sets cia_challenge");
+        CHALLENGE_COOKIE.with(|c| *c.borrow_mut() = cookie);
+    }
     res.json()["publicKey"]["challenge"]
         .as_str()
         .expect("challenge")
@@ -363,10 +387,19 @@ async fn register_then_sign_in() {
     a.counter = 1;
     let res = signin(&app, &a).await;
     assert_eq!(res.status, StatusCode::OK, "{}", res.body);
-    assert_eq!(res.json()["redirect"], "/");
+    // The passkey is the first half: the PIN comes next, and nothing opens before it.
+    assert_eq!(res.json()["redirect"], "/signin/pin");
     let token = session_token(&res).expect("session cookie");
     let mut c = app.anon();
     c.cookie = Some(token);
+    assert!(c.get("/settings").await.redirects_to("/signin"));
+    let res = c
+        .post_form(
+            "/signin/pin",
+            &[("pin", comedy_is_art::core::testing::TEST_PIN)],
+        )
+        .await;
+    assert!(res.redirects_to("/"), "{:?}", res.location());
     assert_eq!(c.get("/settings").await.status, StatusCode::OK);
     assert_eq!(stored_counter(&app), 1);
     let last_used: Option<String> = app
@@ -412,14 +445,17 @@ async fn signin_without_user_handle_works_and_wrong_handle_fails() {
 }
 
 #[tokio::test]
-async fn long_code_still_works_with_passkeys() {
+async fn password_still_works_with_passkeys() {
     let app = TestApp::new();
     register(&app.owner(), &Authenticator::new()).await;
     let res = app
         .anon()
-        .post_form("/signin", &[("code", "cia_test")])
+        .post_form(
+            "/signin",
+            &[("code", comedy_is_art::core::testing::TEST_PASSWORD)],
+        )
         .await;
-    assert!(res.redirects_to("/"), "{:?}", res.status);
+    assert!(res.redirects_to("/signin/pin"), "{:?}", res.status);
 }
 
 // ------------------------------------------------------------------ sign-in rejections
@@ -553,11 +589,22 @@ async fn expired_challenge_is_rejected() {
     let mut a = Authenticator::new();
     register(&app.owner(), &a).await;
     a.counter = 1;
-    let ch = app
-        .state
-        .auth
-        .issue_challenge(Ceremony::Signin, Duration::ZERO);
+    let (ch, cookie) = app.state.auth.issue_signin_challenge(Duration::ZERO);
+    CHALLENGE_COOKIE.with(|c| *c.borrow_mut() = Some(cookie));
     let body = sign_body(&a, &B64.encode(ch), &SignOpts::default());
+    assert_rejected(
+        &post(
+            &app.anon(),
+            "/api/auth/passkeys/signin/finish",
+            Some(body),
+            None,
+        )
+        .await,
+    );
+    // A live challenge without its cookie (another browser's sign-in) is refused too.
+    let ch = start_challenge(&app.anon(), "/api/auth/passkeys/signin/start").await;
+    CHALLENGE_COOKIE.with(|c| *c.borrow_mut() = None);
+    let body = sign_body(&a, &ch, &SignOpts::default());
     assert_rejected(
         &post(
             &app.anon(),
@@ -732,7 +779,10 @@ async fn passkey_failures_share_the_code_rate_limiter() {
         .header(header::ORIGIN, TEST_ORIGIN)
         .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
         .header("x-forwarded-for", "203.0.113.9")
-        .body(Body::from("code=cia_test"))
+        .body(Body::from(format!(
+            "code={}",
+            comedy_is_art::core::testing::TEST_PASSWORD
+        )))
         .unwrap();
     assert_eq!(c.request(req).await.status, StatusCode::TOO_MANY_REQUESTS);
 
@@ -1023,7 +1073,8 @@ async fn signin_page_offers_a_passkey() {
     assert!(res.body.contains("Sign in with a passkey"));
     assert!(res.body.contains("data-passkey-signin hidden"));
     assert!(res.body.contains("js/auth.js"));
-    assert!(res.body.contains("Sign in with code"));
+    assert!(res.body.contains("Your passkey, then your PIN."));
+    assert!(res.body.contains("Backup password or guest code"));
     assert!(!res.body.contains("style="));
     assert!(!res.body.contains("<script>"));
 }
@@ -1064,8 +1115,662 @@ async fn settings_lists_passkeys() {
 async fn setup_offers_a_passkey() {
     let app = TestApp::empty();
     let code = app.state.auth.issue_setup_code(Duration::from_secs(60));
-    let res = app.anon().post_form("/setup", &[("code", &code)]).await;
+    let res = app
+        .anon()
+        .post_form(
+            "/setup",
+            &[
+                ("code", code.as_str()),
+                ("password", "long-enough-one"),
+                ("confirm", "long-enough-one"),
+                ("pin", "2468"),
+                ("pin_confirm", "2468"),
+            ],
+        )
+        .await;
     assert_eq!(res.status, StatusCode::OK);
     assert!(res.body.contains("data-passkey-register"));
     assert!(res.body.contains("Add a passkey"));
+}
+
+// ------------------------------------------------------------------ passkey, then PIN
+
+use comedy_is_art::core::testing::{TEST_PASSWORD, TEST_PIN};
+
+/// Registers `a` as the phone's passkey, the way the Android app's Settings does.
+async fn register_phone(owner: &Client, a: &Authenticator) -> TestResponse {
+    let ch = start_challenge(owner, "/api/auth/passkeys/register/start?phone=1").await;
+    let mut body = reg_body(
+        a,
+        &ch,
+        &RegOpts {
+            label: "Phone".into(),
+            ..RegOpts::default()
+        },
+    );
+    body["phone"] = json!(true);
+    post(
+        owner,
+        "/api/auth/passkeys/register/finish",
+        Some(body),
+        None,
+    )
+    .await
+}
+
+fn phone_passkeys(app: &TestApp) -> Vec<Vec<u8>> {
+    app.db().with(|c| {
+        c.prepare("SELECT credential_id FROM passkeys WHERE phone = 1")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect()
+    })
+}
+
+/// The client holding the session a sign-in response started.
+fn signed_in_as(c: &Client, res: &TestResponse) -> Client {
+    let mut c = c.clone();
+    c.cookie = Some(session_token(res).expect("session cookie"));
+    c
+}
+
+/// Signs in with `a` from client `c` as far as the PIN step.
+async fn passkey_step(c: &Client, a: &Authenticator, o: &SignOpts) -> Client {
+    let ch = start_challenge(c, "/api/auth/passkeys/signin/start").await;
+    let res = post(
+        c,
+        "/api/auth/passkeys/signin/finish",
+        Some(sign_body(a, &ch, o)),
+        None,
+    )
+    .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+    assert_eq!(res.json()["redirect"], "/signin/pin");
+    signed_in_as(c, &res)
+}
+
+fn pin_lock_runs_out(app: &TestApp) {
+    app.db().with(|conn| {
+        conn.execute(
+            "UPDATE auth_secrets SET locked_until = '2000-01-01T00:00:00Z' WHERE kind = 'pin'",
+            [],
+        )
+        .unwrap()
+    });
+}
+
+#[tokio::test]
+async fn every_passkey_goes_on_to_the_pin_in_a_browser_and_in_the_app() {
+    let app = TestApp::new();
+    let mut laptop = Authenticator::new();
+    register(&app.owner(), &laptop).await;
+    let mut phone = Authenticator::new();
+    assert_eq!(
+        register_phone(&app.owner(), &phone).await.status,
+        StatusCode::CREATED
+    );
+    let phone_opts = SignOpts {
+        user_handle: Some(PHONE_USER_HANDLE.to_vec()),
+        ..SignOpts::default()
+    };
+
+    let mut n = 0;
+    for client in [app.anon(), app.anon().in_app()] {
+        n += 1;
+        laptop.counter = n;
+        phone.counter = n;
+        for (a, o) in [(&laptop, &SignOpts::default()), (&phone, &phone_opts)] {
+            let c = passkey_step(&client, a, o).await;
+            assert!(c.get("/").await.redirects_to("/signin"), "not in yet");
+            assert_eq!(
+                c.api(Method::PUT, "/api/scripts/1", Some(json!({})))
+                    .await
+                    .status,
+                StatusCode::UNAUTHORIZED
+            );
+            let res = c.post_form("/signin/pin", &[("pin", TEST_PIN)]).await;
+            assert!(res.redirects_to("/"), "{:?}", res.location());
+            assert_eq!(c.get("/").await.status, StatusCode::OK);
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_wrong_pin_keeps_a_passkey_out_for_an_hour() {
+    let app = TestApp::new();
+    let mut a = Authenticator::new();
+    register(&app.owner(), &a).await;
+
+    a.counter = 1;
+    let c = passkey_step(&app.anon(), &a, &SignOpts::default()).await;
+    let res = c.post_form("/signin/pin", &[("pin", "0000")]).await;
+    assert_eq!(res.status, StatusCode::UNAUTHORIZED);
+    assert!(res.body.contains("locked for 1 hour"));
+
+    // The passkey still verifies, but it never gets past the locked PIN.
+    a.counter = 2;
+    let c = passkey_step(&app.anon(), &a, &SignOpts::default()).await;
+    let res = c.post_form("/signin/pin", &[("pin", TEST_PIN)]).await;
+    assert_eq!(res.status, StatusCode::TOO_MANY_REQUESTS, "still locked");
+    assert!(c.get("/").await.redirects_to("/signin"));
+
+    // The backup password owes the same PIN, so it is no way round the lock.
+    let res = app
+        .anon()
+        .post_form("/signin", &[("code", TEST_PASSWORD)])
+        .await;
+    assert!(res.redirects_to("/signin/pin"));
+    let by_password = signed_in_as(&app.anon(), &res);
+    let res = by_password
+        .post_form("/signin/pin", &[("pin", TEST_PIN)])
+        .await;
+    assert_eq!(res.status, StatusCode::TOO_MANY_REQUESTS, "still locked");
+    assert!(by_password.get("/").await.redirects_to("/signin"));
+
+    // After the hour: passkey, then PIN, and in.
+    pin_lock_runs_out(&app);
+    let res = c.post_form("/signin/pin", &[("pin", TEST_PIN)]).await;
+    assert!(res.redirects_to("/"), "{:?}", res.location());
+    assert_eq!(c.get("/").await.status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn the_phone_passkey_needs_a_pin_first_and_there_is_only_one() {
+    // An owner from before PINs, signed in already: no phone passkey without a PIN.
+    let app = TestApp::legacy();
+    app.set_password(TEST_PASSWORD);
+    let owner = app.owner();
+    let first = Authenticator::new();
+    let res = register_phone(&owner, &first).await;
+    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.body);
+    assert_eq!(res.json()["error"], "Set a PIN first.");
+    assert_eq!(passkey_count(&app), 0);
+
+    app.set_pin(TEST_PIN);
+    // A browser passkey beside it is left alone.
+    let laptop = Authenticator::new();
+    register(&owner, &laptop).await;
+    assert_eq!(
+        register_phone(&owner, &first).await.status,
+        StatusCode::CREATED
+    );
+    assert_eq!(phone_passkeys(&app), vec![first.cred_id.clone()]);
+
+    // A new phone passkey replaces the old one.
+    let second = Authenticator::new();
+    assert_eq!(
+        register_phone(&owner, &second).await.status,
+        StatusCode::CREATED
+    );
+    assert_eq!(phone_passkeys(&app), vec![second.cred_id.clone()]);
+    assert_eq!(passkey_count(&app), 2, "laptop + one phone");
+    assert_rejected(&signin(&app, &first).await);
+    let settings = owner.get("/settings").await.body;
+    assert!(settings.contains("Android app · Added"));
+}
+
+#[tokio::test]
+async fn phone_passkey_options_use_their_own_handle_and_exclude_nothing() {
+    let app = TestApp::new();
+    let owner = app.owner();
+    register(&owner, &Authenticator::new()).await;
+    let phone = Authenticator::new();
+    assert_eq!(
+        register_phone(&owner, &phone).await.status,
+        StatusCode::CREATED
+    );
+
+    let res = post(
+        &owner,
+        "/api/auth/passkeys/register/start?phone=1",
+        None,
+        None,
+    )
+    .await;
+    let pk = &res.json()["publicKey"];
+    assert_eq!(pk["user"]["id"], B64.encode(PHONE_USER_HANDLE));
+    assert_eq!(pk["excludeCredentials"], json!([]));
+    assert_eq!(
+        pk["authenticatorSelection"]["authenticatorAttachment"],
+        "platform"
+    );
+    // A browser passkey keeps the owner handle and excludes only browser passkeys.
+    let res = post(&owner, "/api/auth/passkeys/register/start", None, None).await;
+    let pk = &res.json()["publicKey"];
+    assert_eq!(pk["user"]["id"], B64.encode(USER_HANDLE));
+    assert_eq!(pk["excludeCredentials"].as_array().unwrap().len(), 1);
+
+    // Sign-in options name the phone's passkey only for the app.
+    let res = post(&app.anon(), "/api/auth/passkeys/signin/start", None, None).await;
+    assert_eq!(res.json()["publicKey"]["allowCredentials"], json!([]));
+    let res = post(
+        &app.anon().in_app(),
+        "/api/auth/passkeys/signin/start",
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(
+        res.json()["publicKey"]["allowCredentials"],
+        json!([{ "type": "public-key", "id": B64.encode(&phone.cred_id) }])
+    );
+}
+
+#[tokio::test]
+async fn a_passkey_and_pin_sign_in_while_the_password_is_locked() {
+    let app = TestApp::new();
+    let mut a = Authenticator::new();
+    register(&app.owner(), &a).await;
+    let res = app
+        .anon()
+        .post_form("/signin", &[("code", "not-the-password")])
+        .await;
+    assert!(res.body.contains("your passkey keeps working"));
+    // Keep trying the locked form: it must not get in the passkey's way.
+    for _ in 0..8 {
+        let res = app
+            .anon()
+            .post_form("/signin", &[("code", TEST_PASSWORD)])
+            .await;
+        assert_eq!(res.status, StatusCode::TOO_MANY_REQUESTS);
+    }
+    a.counter = 1;
+    let c = passkey_step(&app.anon(), &a, &SignOpts::default()).await;
+    let res = c.post_form("/signin/pin", &[("pin", TEST_PIN)]).await;
+    assert!(res.redirects_to("/"));
+    assert_eq!(c.get("/").await.status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn a_passkey_cannot_skip_finishing_setup() {
+    // An owner from before passwords and PINs: a passkey gets as far as choosing both.
+    let app = TestApp::legacy();
+    let mut a = Authenticator::new();
+    register(&app.owner(), &a).await;
+    a.counter = 1;
+    let res = signin(&app, &a).await;
+    assert_eq!(res.json()["redirect"], "/signin/finish");
+    let c = signed_in_as(&app.anon(), &res);
+    assert!(c.get("/").await.redirects_to("/signin"));
+    let res = c
+        .post_form(
+            "/signin/finish",
+            &[
+                ("password", "chosen by passkey"),
+                ("confirm", "chosen by passkey"),
+                ("pin", "8642"),
+                ("pin_confirm", "8642"),
+            ],
+        )
+        .await;
+    assert!(res.redirects_to("/"));
+    assert_eq!(c.get("/").await.status, StatusCode::OK);
+
+    // After `comedy reset-code` (no password, PIN kept): passkey, PIN, then a password.
+    app.db()
+        .with(|conn| comedy_is_art::features::auth::reset_long_code(conn))
+        .unwrap();
+    a.counter = 2;
+    let c = passkey_step(&app.anon(), &a, &SignOpts::default()).await;
+    let res = c.post_form("/signin/pin", &[("pin", "8642")]).await;
+    assert!(res.redirects_to("/signin/finish"), "{:?}", res.location());
+    assert!(c.get("/").await.redirects_to("/signin"));
+    let page = c.get("/signin/finish").await;
+    assert!(page.body.contains("name=\"password\"") && !page.body.contains("name=\"pin\""));
+    let res = c
+        .post_form(
+            "/signin/finish",
+            &[
+                ("password", "another new one"),
+                ("confirm", "another new one"),
+            ],
+        )
+        .await;
+    assert!(res.redirects_to("/"));
+    assert_eq!(c.get("/").await.status, StatusCode::OK);
+}
+
+// ------------------------------------------------------------------ the PIN once a day
+
+/// The value of the `name` cookie a response sets, with its attributes.
+fn set_cookie(res: &TestResponse, name: &str) -> Option<String> {
+    res.headers
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .find(|v| v.starts_with(&format!("{name}=")))
+        .map(str::to_string)
+}
+
+fn cookie_value(set_cookie: &str) -> String {
+    let (_, rest) = set_cookie.split_once('=').unwrap();
+    rest.split(';').next().unwrap().to_string()
+}
+
+/// A device that kept `pin` as its `cia_pin` cookie and has no session.
+fn device_with(app: &TestApp, pin: &str) -> Client {
+    let mut c = app.anon();
+    // `Client` sends its cookie as `cia_session=<this>`: a dead session, then `cia_pin`.
+    c.cookie = Some(format!("none; cia_pin={pin}"));
+    c
+}
+
+/// Passkey, then the PIN, from a fresh device. Returns the device's `cia_pin` value.
+async fn sign_in_with_pin(app: &TestApp, a: &mut Authenticator) -> String {
+    a.counter += 1;
+    let c = passkey_step(&app.anon(), a, &SignOpts::default()).await;
+    let res = c.post_form("/signin/pin", &[("pin", TEST_PIN)]).await;
+    assert!(res.redirects_to("/"), "{:?}", res.location());
+    cookie_value(&set_cookie(&res, "cia_pin").expect("a PIN grant cookie"))
+}
+
+/// A passkey sign-in from `device`: where it is sent, and the client it leaves.
+async fn passkey_from(device: &Client, a: &mut Authenticator, o: &SignOpts) -> (String, Client) {
+    a.counter += 1;
+    let ch = start_challenge(device, "/api/auth/passkeys/signin/start").await;
+    let res = post(
+        device,
+        "/api/auth/passkeys/signin/finish",
+        Some(sign_body(a, &ch, o)),
+        None,
+    )
+    .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+    let to = res.json()["redirect"].as_str().unwrap().to_string();
+    (to, signed_in_as(device, &res))
+}
+
+fn grants(app: &TestApp) -> i64 {
+    app.db().with(|c| {
+        c.query_row("SELECT COUNT(*) FROM pin_grants", [], |r| r.get(0))
+            .unwrap()
+    })
+}
+
+#[tokio::test]
+async fn the_pin_is_asked_once_a_day_on_a_device() {
+    let app = TestApp::new();
+    let mut a = Authenticator::new();
+    register(&app.owner(), &a).await;
+
+    // Passkey, then the PIN: the device gets a grant for 24 hours.
+    a.counter = 1;
+    let c = passkey_step(&app.anon(), &a, &SignOpts::default()).await;
+    let res = c.post_form("/signin/pin", &[("pin", TEST_PIN)]).await;
+    assert!(res.redirects_to("/"));
+    let set = set_cookie(&res, "cia_pin").expect("a PIN grant cookie");
+    assert!(
+        set.contains("HttpOnly") && set.contains("SameSite=Strict"),
+        "{set}"
+    );
+    assert!(
+        set.contains("Max-Age=86400") && set.contains("Path=/"),
+        "{set}"
+    );
+    let pin = cookie_value(&set);
+    assert!(pin.len() >= 43, "32 random bytes");
+    // Only its hash is stored, with the passkey and a fixed end.
+    let (stored, minutes): (Vec<u8>, i64) = app.db().with(|c| {
+        c.query_row(
+            "SELECT token_hash, (unixepoch(expires_at) - unixepoch(created_at)) / 60 FROM pin_grants",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap()
+    });
+    assert_eq!(stored, Sha256::digest(pin.as_bytes()).to_vec());
+    assert_eq!(minutes, 24 * 60);
+
+    // The same passkey on that device, in a browser and in the app: straight in.
+    let expires = |app: &TestApp| -> String {
+        app.db().with(|c| {
+            c.query_row("SELECT expires_at FROM pin_grants", [], |r| r.get(0))
+                .unwrap()
+        })
+    };
+    let before = expires(&app);
+    // (The app lands on its own setup in Settings until the phone has its passkey.)
+    for (device, lands) in [
+        (device_with(&app, &pin), "/"),
+        (device_with(&app, &pin).in_app(), "/settings#phone"),
+    ] {
+        let (to, c) = passkey_from(&device, &mut a, &SignOpts::default()).await;
+        assert_eq!(to, lands);
+        assert_eq!(c.get("/").await.status, StatusCode::OK);
+    }
+    // Using it does not move its end: 24 hours from when the PIN was typed.
+    assert_eq!(expires(&app), before);
+    assert_eq!(grants(&app), 1);
+
+    // Once the day is over the PIN is asked again, and typing it starts a new day.
+    app.db().with(|c| {
+        c.execute(
+            "UPDATE pin_grants SET expires_at = '2000-01-01T00:00:00Z'",
+            [],
+        )
+        .unwrap()
+    });
+    let (to, c) = passkey_from(&device_with(&app, &pin), &mut a, &SignOpts::default()).await;
+    assert_eq!(to, "/signin/pin");
+    assert!(c.get("/").await.redirects_to("/signin"));
+    let res = c.post_form("/signin/pin", &[("pin", TEST_PIN)]).await;
+    assert!(res.redirects_to("/"));
+    let renewed = cookie_value(&set_cookie(&res, "cia_pin").unwrap());
+    assert_ne!(renewed, pin);
+    assert_eq!(grants(&app), 1, "the old grant is gone");
+    let (to, _) = passkey_from(&device_with(&app, &pin), &mut a, &SignOpts::default()).await;
+    assert_eq!(to, "/signin/pin", "the old cookie is worth nothing");
+    let (to, _) = passkey_from(&device_with(&app, &renewed), &mut a, &SignOpts::default()).await;
+    assert_eq!(to, "/");
+}
+
+#[tokio::test]
+async fn the_pin_is_skipped_only_for_that_device_passkey_and_a_verified_user() {
+    let app = TestApp::new();
+    let mut a = Authenticator::new();
+    register(&app.owner(), &a).await;
+    let mut other = Authenticator::new();
+    register(&app.owner(), &other).await;
+    let pin = sign_in_with_pin(&app, &mut a).await;
+
+    // Another device (no cookie), a made-up cookie, another passkey: the PIN.
+    let (to, _) = passkey_from(&app.anon(), &mut a, &SignOpts::default()).await;
+    assert_eq!(to, "/signin/pin");
+    let (to, _) = passkey_from(&device_with(&app, "made-up"), &mut a, &SignOpts::default()).await;
+    assert_eq!(to, "/signin/pin");
+    let (to, _) = passkey_from(&device_with(&app, &pin), &mut other, &SignOpts::default()).await;
+    assert_eq!(to, "/signin/pin");
+    // The passkey did not verify the user (no fingerprint, face or screen lock): the PIN.
+    let no_uv = SignOpts {
+        flags: UP,
+        ..SignOpts::default()
+    };
+    let (to, _) = passkey_from(&device_with(&app, &pin), &mut a, &no_uv).await;
+    assert_eq!(to, "/signin/pin");
+    // The grant alone opens nothing: it is no session.
+    assert!(device_with(&app, &pin)
+        .get("/")
+        .await
+        .redirects_to("/signin"));
+    assert_eq!(
+        device_with(&app, &pin)
+            .api(Method::GET, "/api/sets", None)
+            .await
+            .status,
+        StatusCode::UNAUTHORIZED
+    );
+    // None of that used it up.
+    let (to, _) = passkey_from(&device_with(&app, &pin), &mut a, &SignOpts::default()).await;
+    assert_eq!(to, "/");
+
+    // The backup password is followed by the PIN every time: it starts no day.
+    let n = grants(&app);
+    let res = app
+        .anon()
+        .post_form("/signin", &[("code", TEST_PASSWORD)])
+        .await;
+    assert!(res.redirects_to("/signin/pin"));
+    let res = signed_in_as(&app.anon(), &res)
+        .post_form("/signin/pin", &[("pin", TEST_PIN)])
+        .await;
+    assert!(res.redirects_to("/"), "{:?}", res.location());
+    assert!(set_cookie(&res, "cia_pin").is_none());
+    assert_eq!(grants(&app), n);
+}
+
+#[tokio::test]
+async fn a_wrong_pin_ends_every_devices_day_and_the_lock_stands() {
+    let app = TestApp::new();
+    let mut a = Authenticator::new();
+    register(&app.owner(), &a).await;
+    let pin = sign_in_with_pin(&app, &mut a).await;
+
+    // Someone with the passkey guesses at the PIN on another device.
+    let (to, c) = passkey_from(&app.anon(), &mut a, &SignOpts::default()).await;
+    assert_eq!(to, "/signin/pin");
+    let res = c.post_form("/signin/pin", &[("pin", "0000")]).await;
+    assert_eq!(res.status, StatusCode::UNAUTHORIZED);
+    assert!(res.body.contains("locked for 1 hour"));
+    assert_eq!(grants(&app), 0);
+
+    // The first device owes the PIN again, and the PIN is locked as ever.
+    let (to, c) = passkey_from(&device_with(&app, &pin), &mut a, &SignOpts::default()).await;
+    assert_eq!(to, "/signin/pin");
+    let res = c.post_form("/signin/pin", &[("pin", TEST_PIN)]).await;
+    assert_eq!(res.status, StatusCode::TOO_MANY_REQUESTS);
+    pin_lock_runs_out(&app);
+    let res = c.post_form("/signin/pin", &[("pin", TEST_PIN)]).await;
+    assert!(res.redirects_to("/"));
+
+    // A grant never gets past a locked PIN, however the lock came about.
+    let pin = cookie_value(&set_cookie(&res, "cia_pin").unwrap());
+    app.db().with(|c| {
+        c.execute(
+            "UPDATE auth_secrets SET locked_until = '2999-01-01T00:00:00Z' WHERE kind = 'pin'",
+            [],
+        )
+        .unwrap()
+    });
+    let (to, _) = passkey_from(&device_with(&app, &pin), &mut a, &SignOpts::default()).await;
+    assert_eq!(to, "/signin/pin");
+}
+
+#[tokio::test]
+async fn signing_out_a_new_pin_or_password_and_removing_the_passkey_end_the_day() {
+    let app = TestApp::new();
+    let mut a = Authenticator::new();
+    register(&app.owner(), &a).await;
+
+    // Sign out: that device's grant, not another's.
+    let pin = sign_in_with_pin(&app, &mut a).await;
+    let elsewhere = sign_in_with_pin(&app, &mut a).await;
+    assert_eq!(grants(&app), 2);
+    let (to, c) = passkey_from(&device_with(&app, &pin), &mut a, &SignOpts::default()).await;
+    assert_eq!(to, "/");
+    let mut c = c;
+    c.cookie = Some(format!("{}; cia_pin={pin}", c.cookie.unwrap()));
+    let res = c.post_form("/signout", &[]).await;
+    assert!(res.redirects_to("/signin"));
+    assert!(set_cookie(&res, "cia_pin").is_some_and(|v| v.contains("Max-Age=0")));
+    assert_eq!(grants(&app), 1);
+    let (to, _) = passkey_from(&device_with(&app, &pin), &mut a, &SignOpts::default()).await;
+    assert_eq!(to, "/signin/pin");
+    let (to, _) = passkey_from(&device_with(&app, &elsewhere), &mut a, &SignOpts::default()).await;
+    assert_eq!(to, "/");
+
+    // Sign out everywhere: all of them.
+    let res = app
+        .owner()
+        .post_form("/settings/sign-out-everywhere", &[])
+        .await;
+    assert!(res.redirects_to("/signin"));
+    assert_eq!(grants(&app), 0);
+    let (to, _) = passkey_from(&device_with(&app, &elsewhere), &mut a, &SignOpts::default()).await;
+    assert_eq!(to, "/signin/pin");
+
+    // A new PIN.
+    let pin = sign_in_with_pin(&app, &mut a).await;
+    let res = app
+        .owner()
+        .post_form(
+            "/settings/pin",
+            &[
+                ("current", TEST_PASSWORD),
+                ("pin", "8642"),
+                ("confirm", "8642"),
+            ],
+        )
+        .await;
+    assert!(res.redirects_to("/settings#pin"), "{:?}", res.location());
+    assert_eq!(grants(&app), 0);
+    let (to, c) = passkey_from(&device_with(&app, &pin), &mut a, &SignOpts::default()).await;
+    assert_eq!(to, "/signin/pin");
+    let res = c.post_form("/signin/pin", &[("pin", "8642")]).await;
+    assert!(res.redirects_to("/"));
+    assert_eq!(grants(&app), 1);
+
+    // A new password.
+    let res = app
+        .owner()
+        .post_form(
+            "/settings/password",
+            &[
+                ("current", TEST_PASSWORD),
+                ("password", "a brand new one"),
+                ("confirm", "a brand new one"),
+            ],
+        )
+        .await;
+    assert!(res.redirects_to("/settings"), "{:?}", res.location());
+    assert_eq!(grants(&app), 0);
+
+    // `comedy reset-code`.
+    a.counter += 1;
+    let c = passkey_step(&app.anon(), &a, &SignOpts::default()).await;
+    assert!(c
+        .post_form("/signin/pin", &[("pin", "8642")])
+        .await
+        .redirects_to("/"));
+    assert_eq!(grants(&app), 1);
+    app.db()
+        .with(|conn| comedy_is_art::features::auth::reset_long_code(conn))
+        .unwrap();
+    assert_eq!(grants(&app), 0);
+}
+
+#[tokio::test]
+async fn removing_a_passkey_ends_its_day() {
+    let app = TestApp::new();
+    let mut a = Authenticator::new();
+    register(&app.owner(), &a).await;
+    let mut kept = Authenticator::new();
+    register(&app.owner(), &kept).await;
+    let pin = sign_in_with_pin(&app, &mut a).await;
+    let kept_pin = sign_in_with_pin(&app, &mut kept).await;
+    assert_eq!(grants(&app), 2);
+
+    let id: i64 = app.db().with(|c| {
+        c.query_row(
+            "SELECT id FROM passkeys WHERE credential_id = ?1",
+            [&a.cred_id],
+            |r| r.get(0),
+        )
+        .unwrap()
+    });
+    let res = app
+        .owner()
+        .api(Method::DELETE, &format!("/api/auth/passkeys/{id}"), None)
+        .await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT);
+    assert_eq!(grants(&app), 1);
+    let _ = pin;
+    let (to, _) = passkey_from(
+        &device_with(&app, &kept_pin),
+        &mut kept,
+        &SignOpts::default(),
+    )
+    .await;
+    assert_eq!(to, "/");
 }

@@ -1,11 +1,14 @@
-//! First-run setup, sign-in with the long code, a guest code or a passkey, sign-out,
+//! First-run setup, sign-in with a passkey and then the PIN (or the backup password, or
+//! a guest code), sign-out,
 //! and the in-memory state behind them (setup-code hash, per-IP rate limiter, WebAuthn
-//! challenges). SPEC section 7.
+//! challenges). The PIN, the backup password and their lock are in [`credentials`].
+//! SPEC section 7.
 //!
 //! Secrets never touch the database or the log in usable form: the setup code lives
-//! only as a SHA-256 in memory, and the long code, guest codes and session tokens are
-//! stored as SHA-256 only.
+//! only as a SHA-256 in memory, the recovery code, guest codes and session tokens are
+//! stored as SHA-256 only, and the password and PIN as salted Argon2id hashes.
 
+pub mod credentials;
 pub mod passkeys;
 
 use std::collections::HashMap;
@@ -14,7 +17,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use askama::Template;
-use axum::extract::{ConnectInfo, State};
+use axum::extract::{ConnectInfo, DefaultBodyLimit, Query, State};
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::routing::{get, post};
@@ -32,6 +35,7 @@ use crate::core::auth::{
 use crate::core::error::{PageError, PageResult};
 use crate::core::page::Page;
 use crate::core::time;
+use credentials::{Hashed, Kind, Outcome};
 
 /// How long a setup code stays valid.
 pub const SETUP_CODE_TTL: Duration = Duration::from_secs(15 * 60);
@@ -70,6 +74,9 @@ pub struct AuthState {
     setup_failures: Mutex<u32>,
     limiter: Mutex<HashMap<IpAddr, Failures>>,
     challenges: Mutex<passkeys::Challenges>,
+    /// The key sign-in challenges are derived with, and the spent ones (`passkeys`).
+    challenge_key: passkeys::ChallengeKey,
+    spent_challenges: Mutex<passkeys::Spent>,
 }
 
 impl std::fmt::Debug for AuthState {
@@ -292,13 +299,16 @@ pub fn startup(state: &AppState) {
 
 // ------------------------------------------------------------------ codes
 
-/// A new owner long code: `cia_` + 43 base62 characters (256 bits).
+/// A new recovery code: `cia_` + 43 base62 characters (256 bits). It signs the owner in
+/// only while there is no password (after `comedy reset-code`, or on an install from
+/// before passwords), and only as far as choosing one.
 pub fn new_long_code() -> String {
     new_token("cia_", 43)
 }
 
-/// Replaces the owner's long code and deletes all owner sessions, in one transaction.
-/// Returns the new code, or `None` if there is no owner yet.
+/// `comedy reset-code`: removes the password (and with it its lock), unlocks the PIN,
+/// issues a new recovery code and deletes all owner sessions, in one transaction.
+/// Returns the code, or `None` if there is no owner yet. Passkeys and the PIN stay.
 pub fn reset_long_code(conn: &Connection) -> rusqlite::Result<Option<String>> {
     let code = new_long_code();
     let tx = conn.unchecked_transaction()?;
@@ -309,6 +319,11 @@ pub fn reset_long_code(conn: &Connection) -> rusqlite::Result<Option<String>> {
     if n == 0 {
         return Ok(None);
     }
+    tx.execute("DELETE FROM auth_secrets WHERE kind = 'password'", [])?;
+    tx.execute(
+        "UPDATE auth_secrets SET failures = 0, locked_until = NULL",
+        [],
+    )?;
     auth::delete_sessions(&tx, SessionScope::AllOwner)?;
     tx.commit()?;
     Ok(Some(code))
@@ -316,9 +331,11 @@ pub fn reset_long_code(conn: &Connection) -> rusqlite::Result<Option<String>> {
 
 /// Who a sign-in code belongs to. Every candidate hash is compared in constant time and
 /// the loop never exits early, so the work done does not depend on which (if any) matched.
+/// The owner's recovery code counts only while there is no password.
 fn check_code(conn: &Connection, input: &str) -> rusqlite::Result<Option<Viewer>> {
     let input = input.trim();
     let given = hash_token(input);
+    let has_password = credentials::is_set(conn, Kind::Password)?;
     let owner_hash: Option<Vec<u8>> = conn
         .query_row("SELECT code_hash FROM auth_owner WHERE id = 1", [], |r| {
             r.get(0)
@@ -339,7 +356,7 @@ fn check_code(conn: &Connection, input: &str) -> rusqlite::Result<Option<Viewer>
         .collect::<rusqlite::Result<Vec<_>>>()?;
 
     let mut found: Option<Viewer> = None;
-    if owner_hash.is_some_and(|h| hashes_equal(&h, &given)) {
+    if owner_hash.is_some_and(|h| hashes_equal(&h, &given)) && !has_password {
         found = Some(Viewer::Owner);
     }
     for (id, kind, hash) in &guests {
@@ -356,12 +373,19 @@ fn check_code(conn: &Connection, input: &str) -> rusqlite::Result<Option<Viewer>
 
 // ------------------------------------------------------------------ routes
 
+/// Largest request body the sign-in, setup and passkey routes read. Their forms are a few
+/// fields and a passkey response is a few KB; axum's default would read 2 MiB per request, and
+/// a couple of dozen such requests at once would push the service past its 64 MB memory cap.
+pub const AUTH_BODY_LIMIT: usize = 64 * 1024;
+
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/signin", get(signin_page).post(signin))
         .route("/setup", get(setup_page).post(setup))
         .route("/signout", post(signout))
+        .merge(credentials::router())
         .merge(passkeys::router())
+        .layer(DefaultBodyLimit::max(AUTH_BODY_LIMIT))
 }
 
 #[derive(Deserialize)]
@@ -370,11 +394,32 @@ struct CodeForm {
     code: String,
 }
 
+#[derive(Deserialize)]
+struct SetupForm {
+    #[serde(default)]
+    code: String,
+    #[serde(default)]
+    password: String,
+    #[serde(default)]
+    confirm: String,
+    #[serde(default)]
+    pin: String,
+    #[serde(default)]
+    pin_confirm: String,
+}
+
+#[derive(Deserialize)]
+struct SigninQuery {
+    /// `?password=1`: show the password field in the Android app too.
+    #[serde(default)]
+    password: Option<String>,
+}
+
 fn guest_page(state: &AppState, title: &str) -> Page {
     Page::guest(state, title)
 }
 
-fn no_store(mut res: Response) -> Response {
+pub(super) fn no_store(mut res: Response) -> Response {
     res.headers_mut().insert(
         header::CACHE_CONTROL,
         header::HeaderValue::from_static("no-store"),
@@ -382,7 +427,7 @@ fn no_store(mut res: Response) -> Response {
     res
 }
 
-fn with_status(status: StatusCode, res: PageResult) -> PageResult {
+pub(super) fn with_status(status: StatusCode, res: PageResult) -> PageResult {
     res.map(|mut r| {
         *r.status_mut() = status;
         r
@@ -419,19 +464,43 @@ fn drop_current_session(state: &AppState, jar: &CookieJar) -> rusqlite::Result<(
 struct SigninTpl {
     page: Page,
     error: Option<String>,
+    /// The password field is offered. The Android app leaves it out once the phone
+    /// has its passkey, unless asked for with `?password=1`.
+    show_password: bool,
 }
 
-fn render_signin(state: &AppState, error: Option<String>) -> PageResult {
+fn render_signin(state: &AppState, error: Option<String>, show_password: bool) -> PageResult {
     let html = SigninTpl {
         page: guest_page(state, "Sign in"),
         error,
+        show_password,
     }
     .render()?;
     Ok(no_store(Html(html).into_response()))
 }
 
-async fn signin_page(_: Public, State(state): State<AppState>) -> PageResult {
-    render_signin(&state, None)
+async fn signin_page(
+    _: Public,
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(q): Query<SigninQuery>,
+) -> PageResult {
+    let passkey_only = q.password.is_none()
+        && credentials::is_app(&headers)
+        && state.db.with(|conn| credentials::phone_ready(conn))?;
+    render_signin(&state, None, !passkey_only)
+}
+
+/// What the sign-in field held.
+enum Entered {
+    Guest(GuestCtx),
+    /// The password, or the recovery code while there is no password.
+    Owner(credentials::First),
+    /// Wrong: counts against the client's address like any wrong code.
+    Refused(StatusCode, String),
+    /// The password is locked. Nothing was checked, so nothing counts: trying again
+    /// must not slow this address down for its passkey.
+    Locked(String),
 }
 
 async fn signin(
@@ -446,33 +515,74 @@ async fn signin(
     if let Some(wait) = state.auth.gate(client) {
         return with_status(
             StatusCode::TOO_MANY_REQUESTS,
-            render_signin(&state, Some(wait_message(wait))),
+            render_signin(&state, Some(wait_message(wait)), true),
         );
     }
-    let who = state.db.with(|conn| check_code(conn, &form.code))?;
-    let Some(who) = who else {
-        let (status, msg) = match state.auth.fail(client) {
-            Some(wait) => (StatusCode::TOO_MANY_REQUESTS, wait_message(wait)),
-            None => (StatusCode::UNAUTHORIZED, BAD_CODE.into()),
-        };
-        return with_status(status, render_signin(&state, Some(msg)));
+    let entered = match state.db.with(|conn| check_code(conn, &form.code))? {
+        Some(Viewer::Guest(g)) => Entered::Guest(g),
+        Some(Viewer::Owner) => Entered::Owner(credentials::First::RecoveryCode),
+        None => try_password(&state, &form.code, credentials::device_of(&jar))?,
+    };
+    let mut first = credentials::First::RecoveryCode;
+    let who = match entered {
+        Entered::Guest(g) => Viewer::Guest(g),
+        Entered::Owner(by) => {
+            first = by;
+            Viewer::Owner
+        }
+        Entered::Refused(status, msg) => {
+            let (status, msg) = match state.auth.fail(client) {
+                Some(wait) => (StatusCode::TOO_MANY_REQUESTS, wait_message(wait)),
+                None => (status, msg),
+            };
+            return with_status(status, render_signin(&state, Some(msg), true));
+        }
+        Entered::Locked(msg) => {
+            return with_status(
+                StatusCode::TOO_MANY_REQUESTS,
+                render_signin(&state, Some(msg), true),
+            );
+        }
     };
     state.auth.succeed(client);
     drop_current_session(&state, &jar)?;
-    let token = state.db.with(|conn| -> rusqlite::Result<String> {
-        if let Viewer::Guest(g) = who {
-            conn.execute(
-                "UPDATE guest_codes SET last_used_at = ?1 WHERE id = ?2",
-                (time::now_utc(), g.code_id),
-            )?;
-        }
-        auth::create_session(conn, who)
-    })?;
-    let to = match who {
-        Viewer::Owner => "/",
-        Viewer::Guest(_) => "/g",
-    };
+    let (token, to) = state
+        .db
+        .with(|conn| -> rusqlite::Result<(String, &'static str)> {
+            match who {
+                Viewer::Guest(g) => {
+                    conn.execute(
+                        "UPDATE guest_codes SET last_used_at = ?1 WHERE id = ?2",
+                        (time::now_utc(), g.code_id),
+                    )?;
+                    Ok((auth::create_session(conn, who)?, "/g"))
+                }
+                Viewer::Owner => credentials::begin_owner_session(conn, &headers, first),
+            }
+        })?;
     Ok((jar.add(session_cookie(&state, token)), Redirect::to(to)).into_response())
+}
+
+/// Tries a sign-in input that matched no code as the owner's password. Input shaped
+/// like a code (`cia_…`, `cg_…`) is never tried, so a mistyped guest code cannot lock
+/// the owner's password.
+fn try_password(state: &AppState, input: &str, device: Option<&str>) -> rusqlite::Result<Entered> {
+    let bad = || Entered::Refused(StatusCode::UNAUTHORIZED, BAD_CODE.into());
+    if input.is_empty() || input.len() > MAX_CODE_LEN || credentials::looks_like_code(input.trim())
+    {
+        return Ok(bad());
+    }
+    Ok(
+        match credentials::check_from(&state.db, Kind::Password, input, device)? {
+            Outcome::Ok => Entered::Owner(credentials::First::Password),
+            Outcome::Unset => bad(),
+            refused @ Outcome::Wrong(_) => Entered::Refused(
+                StatusCode::UNAUTHORIZED,
+                credentials::password_refusal(refused),
+            ),
+            refused @ Outcome::Locked(_) => Entered::Locked(credentials::password_refusal(refused)),
+        },
+    )
 }
 
 // ---------------------------------------------------------------- setup
@@ -485,10 +595,9 @@ struct SetupTpl {
 }
 
 #[derive(Template)]
-#[template(path = "auth/long_code.html")]
-struct LongCodeTpl {
+#[template(path = "auth/welcome.html")]
+struct WelcomeTpl {
     page: Page,
-    code: String,
 }
 
 fn render_setup(state: &AppState, error: Option<String>) -> PageResult {
@@ -513,7 +622,7 @@ async fn setup(
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     jar: CookieJar,
-    Form(form): Form<CodeForm>,
+    Form(form): Form<SetupForm>,
 ) -> PageResult {
     if state.owner_exists() {
         return Err(PageError::not_found());
@@ -523,6 +632,16 @@ async fn setup(
         return with_status(
             StatusCode::TOO_MANY_REQUESTS,
             render_setup(&state, Some(wait_message(wait))),
+        );
+    }
+    // The password and PIN are looked at first: a bad one must not use up the setup code.
+    let pin = form.pin.trim();
+    if let Some(problem) = credentials::password_problem(&form.password, &form.confirm)
+        .or_else(|| credentials::pin_problem(pin, form.pin_confirm.trim()))
+    {
+        return with_status(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            render_setup(&state, Some(problem)),
         );
     }
     if !state.auth.take_setup_code(&form.code) {
@@ -537,7 +656,11 @@ async fn setup(
         return with_status(status, render_setup(&state, Some(msg)));
     }
     state.auth.succeed(client);
+    // Nobody is shown this code: the password is the way in. `comedy reset-code`
+    // issues a usable one.
     let code = new_long_code();
+    let hashed = Hashed::new(&form.password);
+    let hashed_pin = Hashed::new(pin);
     let token = state.db.with(|conn| -> rusqlite::Result<Option<String>> {
         let tx = conn.unchecked_transaction()?;
         let now = time::now_utc();
@@ -553,6 +676,8 @@ async fn setup(
              ON CONFLICT (key) DO UPDATE SET value = excluded.value",
             [&now],
         )?;
+        hashed.save(&tx, Kind::Password)?;
+        hashed_pin.save(&tx, Kind::Pin)?;
         let token = auth::create_session(&tx, Viewer::Owner)?;
         tx.commit()?;
         Ok(Some(token))
@@ -563,9 +688,8 @@ async fn setup(
     };
     state.auth.clear_setup_code();
     state.owner_exists();
-    let html = LongCodeTpl {
-        page: guest_page(&state, "Your long code"),
-        code,
+    let html = WelcomeTpl {
+        page: guest_page(&state, "You are the owner"),
     }
     .render()?;
     Ok(no_store(
@@ -577,8 +701,13 @@ async fn setup(
 
 async fn signout(_: Public, State(state): State<AppState>, jar: CookieJar) -> PageResult {
     drop_current_session(&state, &jar)?;
+    // Signing out also ends this device's day without the PIN.
+    state
+        .db
+        .with(|conn| credentials::forget_pin_grant(conn, &jar))?;
     Ok((
-        jar.remove(auth::clear_session_cookie()),
+        jar.remove(auth::clear_session_cookie())
+            .remove(credentials::clear_pin_cookie()),
         Redirect::to("/signin"),
     )
         .into_response())

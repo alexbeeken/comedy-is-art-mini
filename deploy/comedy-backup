@@ -17,7 +17,12 @@
 # <data dir>/backup-status and <data dir>/backup-list, which the app reads to warn on
 # its Home page and to list the snapshots in Settings.
 #
-# Needs the sqlite3 command (apt install sqlite3).
+# Root never follows a name the app user could have planted: the snapshot is taken by
+# comedy-snapshot.service into a root-owned staging directory, the status files are
+# written there and renamed into the data directory, and the mirror is used only if it
+# is a real directory owned by root that nobody else can enter.
+#
+# Needs the sqlite3 command (apt install sqlite3) and comedy-snapshot.service.
 #
 # Optional settings, in /etc/comedy/backup.env (KEY=value lines):
 #   COMEDY_BACKUP_KEEP     snapshots to keep, one per day            (default 5)
@@ -33,14 +38,56 @@ KEEP=${COMEDY_BACKUP_KEEP:-5}
 DIR=${COMEDY_BACKUP_DIR:-/var/backups/comedy/daily}
 MIRROR=${COMEDY_BACKUP_MIRROR:-}
 MIRROR_MOUNT=${COMEDY_BACKUP_MIRROR_MOUNT:-}
-BIN=/usr/local/bin/comedy
 RUN_AS=comedy
+STAGE=/var/lib/comedy-stage     # root-owned; see snapshot_to
 
 set -a
 . /etc/comedy/env
 set +a
 DATA=${COMEDY_DATA_DIR:?COMEDY_DATA_DIR is not set in /etc/comedy/env}
-STATUS=$DATA/backup-status
+
+# One run at a time, and never while comedy-update is taking its own snapshot.
+install -d -m 0711 -o root -g root "$STAGE"
+exec 9>"$STAGE/lock"
+flock -w 600 9 || { echo "comedy-backup: another run holds $STAGE/lock" >&2; exit 1; }
+
+# Takes a snapshot of the live database into $1, a path only root can write.
+#
+# The app user's data directory is never trusted as a place for root to write or read
+# by name: whoever controls the app could leave a symlink there. So `comedy backup`
+# runs as comedy-snapshot.service (the app's own user and sandbox, no network) and
+# writes into a staging directory under root-owned $STAGE, which the app's service
+# cannot write to (its ProtectSystem=strict leaves only its data directory writable).
+snapshot_to() {
+	local dest=$1 f=$STAGE/snapshot/snapshot.db
+	install -d -m 0711 -o root -g root "$STAGE" || return 1
+	if [ -L "$STAGE/snapshot" ] || { [ -e "$STAGE/snapshot" ] && [ ! -d "$STAGE/snapshot" ]; }; then
+		rm -f "$STAGE/snapshot" || return 1
+	fi
+	install -d -m 0700 -o "$RUN_AS" -g "$RUN_AS" "$STAGE/snapshot" || return 1
+	rm -f "$f" "$f"-* || return 1
+	systemctl start comedy-snapshot.service || {
+		journalctl -u comedy-snapshot.service -n 3 --no-pager -o cat 2>/dev/null
+		rm -f "$f"
+		return 1
+	}
+	if [ -L "$f" ] || [ ! -f "$f" ] || [ "$(stat -c %h "$f")" != 1 ]; then
+		echo "the snapshot is not a plain file"
+		rm -f "$f"
+		return 1
+	fi
+	mv -fT "$f" "$dest" && chown -h root:root "$dest" && chmod 0600 "$dest"
+}
+
+# Puts stdin in the app's data directory as $1, for the app to read. Written where only
+# root can write, then renamed into place: a rename replaces a symlink, it does not
+# follow one.
+publish() {
+	local tmp
+	tmp=$(mktemp "$STAGE/publish.XXXXXX") || return 1
+	cat >"$tmp" && chown "$RUN_AS:$RUN_AS" "$tmp" && chmod 0600 "$tmp" \
+		&& mv -fT "$tmp" "$DATA/$1" || { rm -f "$tmp"; return 1; }
+}
 
 problems=()
 problem() { problems+=("$1"); echo "comedy-backup: $1" >&2; }
@@ -53,6 +100,8 @@ sum_of() { sha256sum "$1" | cut -d' ' -f1; }
 count_rows() {
 	local t n total=0
 	for t in $(sql "$1" "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT IN ('schema_migrations','sessions','comment_sessions')"); do
+		# The name goes into SQL that root runs: nothing but a plain identifier will do.
+		[[ $t =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || return 1
 		n=$(sql "$1" "SELECT count(*) FROM \"$t\"") || return 1
 		[[ $n =~ ^[0-9]+$ ]] || return 1
 		total=$((total + n))
@@ -74,24 +123,19 @@ check_db() {
 snapshots() { ls -1 "$1"/comedy-????-??-??.db 2>/dev/null | sort -r; }
 
 write_status() {
-	local msg last tmp
+	local msg last
 	msg=$(IFS=';'; echo "${problems[*]:-}")
 	last=$(snapshots "$DIR" | head -1)
-	tmp=$DATA/backup-status.tmp
 	{
 		echo "checked=$(date +%s)"
 		echo "ok=$([ ${#problems[@]} -eq 0 ] && echo 1 || echo 0)"
 		echo "last_good=$([ -n "$last" ] && stat -c %Y "$last" || echo 0)"
 		echo "kept=$(snapshots "$DIR" | wc -l)"
 		echo "message=${msg//$'\n'/ }"
-	} >"$tmp"
-	chown "$RUN_AS:$RUN_AS" "$tmp"
-	chmod 0600 "$tmp"
-	mv -f "$tmp" "$STATUS"
+	} | publish backup-status
 
 	# One line per file for the list in Settings: state, name, modified (Unix time), bytes.
 	local f state
-	tmp=$DATA/backup-list.tmp
 	for f in $(ls -1 "$DIR"/comedy-????-??-??.db "$DIR"/*.corrupt "$DIR"/rejected-*.db 2>/dev/null | sort -r); do
 		case $f in
 			*.corrupt) state=corrupt ;;
@@ -99,10 +143,7 @@ write_status() {
 			*) state=ok ;;
 		esac
 		printf '%s\t%s\t%s\t%s\n' "$state" "$(basename "$f")" "$(stat -c %Y "$f")" "$(stat -c %s "$f")"
-	done >"$tmp"
-	chown "$RUN_AS:$RUN_AS" "$tmp"
-	chmod 0600 "$tmp"
-	mv -f "$tmp" "$DATA/backup-list"
+	done | publish backup-list
 }
 
 finish() {
@@ -138,15 +179,13 @@ recheck "$DIR" "stored"
 # --- 2. New snapshot -------------------------------------------------------
 day=$(date +%F)
 new=$DIR/new.tmp
-rm -f "$new" "$DATA/backup.tmp"
-if ! out=$(runuser -u "$RUN_AS" -- env COMEDY_DATA_DIR="$DATA" "$BIN" backup "$DATA/backup.tmp" 2>&1); then
-	rm -f "$DATA/backup.tmp"
+rm -f "$new"
+if ! out=$(snapshot_to "$new" 2>&1); then
+	rm -f "$new"
+	out=${out//$'\n'/ }
 	problem "could not take a snapshot: ${out:0:160}"
 	finish
 fi
-mv "$DATA/backup.tmp" "$new"
-chown root:root "$new"
-chmod 0600 "$new"
 
 # --- 3. Is it good? --------------------------------------------------------
 reject() {
@@ -171,7 +210,11 @@ mv -f "$new" "$final"
 (cd "$DIR" && sha256sum "comedy-$day.db" >"comedy-$day.db.sha256")
 echo "$rows" >"$final.rows"
 # The key that saved Google connections need. It never changes.
-[ -f "$DATA/secret.key" ] && install -m 0600 "$DATA/secret.key" "$DIR/secret.key"
+# Copied only if it is the plain 32-byte file the app wrote, never through a link.
+if [ -f "$DATA/secret.key" ] && [ ! -L "$DATA/secret.key" ] \
+	&& [ "$(stat -c '%U %h %s' "$DATA/secret.key")" = "$RUN_AS 1 32" ]; then
+	install -m 0600 "$DATA/secret.key" "$DIR/secret.key"
+fi
 
 prune() {
 	local f
@@ -180,13 +223,40 @@ prune() {
 	done
 }
 
+# "ok", or why the mirror directory cannot be trusted. Its parent may be writable by
+# others (a shared disk), so anyone could put a link or a directory of their own under
+# that name: the mirror is used only if it is a real directory, owned by root, that
+# nobody else can enter. Then nothing in it can be anyone else's doing.
+mirror_state() {
+	if [ ! -e "$MIRROR" ] && [ ! -L "$MIRROR" ]; then
+		mkdir -m 0700 "$MIRROR" 2>/dev/null || { echo "it could not be created"; return; }
+	fi
+	[ -L "$MIRROR" ] && { echo "it is a symlink"; return; }
+	[ -d "$MIRROR" ] || { echo "it is not a directory"; return; }
+	[ "$(stat -c '%u %a' "$MIRROR")" = "0 700" ] \
+		|| { echo "it must be owned by root with mode 0700"; return; }
+	# The setting must be the real path, with no link anywhere along it.
+	[ "$(cd -P "$MIRROR" 2>/dev/null && pwd -P)" = "${MIRROR%/}" ] \
+		|| { echo "its path goes through a symlink (set COMEDY_BACKUP_MIRROR to the real path)"; return; }
+	echo ok
+}
+
+# Copies $1 into the mirror as a new file, never through a link left under that name.
+mirror_put() {
+	local to
+	to=$MIRROR/$(basename "$1")
+	rm -f "$to.part" && cp --no-dereference "$1" "$to.part" && chmod 0600 "$to.part" \
+		&& mv -fT "$to.part" "$to"
+}
+
 if [ -n "$MIRROR" ]; then
 	[ -n "$MIRROR_MOUNT" ] && ls "$MIRROR_MOUNT" >/dev/null 2>&1   # wakes an automount
 	if [ -n "$MIRROR_MOUNT" ] && ! mountpoint -q "$MIRROR_MOUNT"; then
 		problem "the mirror disk at $MIRROR_MOUNT is not mounted; today's snapshot is only in $DIR"
-	elif ! { install -d -m 0700 "$MIRROR" \
-		&& cp -f "$final" "$final.sha256" "$final.rows" "$MIRROR/" \
-		&& { [ ! -f "$DIR/secret.key" ] || install -m 0600 "$DIR/secret.key" "$MIRROR/secret.key"; } \
+	elif m=$(mirror_state); [ "$m" != ok ]; then
+		problem "the mirror directory $MIRROR is not used: $m; today's snapshot is only in $DIR"
+	elif ! { mirror_put "$final" && mirror_put "$final.sha256" && mirror_put "$final.rows" \
+		&& { [ ! -f "$DIR/secret.key" ] || mirror_put "$DIR/secret.key"; } \
 		&& (cd "$MIRROR" && sha256sum -c --quiet "comedy-$day.db.sha256"); }; then
 		problem "could not copy today's snapshot to $MIRROR"
 	else
@@ -197,6 +267,19 @@ fi
 
 # --- 5. Only now let go of the oldest --------------------------------------
 prune "$DIR"
+
+# The off-site copy (comedy-offsite) runs after this and leaves its result in $STAGE,
+# which only root can write: a failed or missing upload is reported here, the next night.
+if [ -f /etc/comedy/offsite.env ] && [ -f "$STAGE/offsite-status" ]; then
+	off_ok=$(sed -n 's/^ok=//p' "$STAGE/offsite-status")
+	off_last=$(sed -n 's/^last_ok=//p' "$STAGE/offsite-status")
+	off_msg=$(sed -n 's/^message=//p' "$STAGE/offsite-status")
+	if [ "$off_ok" != 1 ]; then
+		problem "the last off-site copy failed: ${off_msg:0:200} (journalctl -u comedy-offsite)"
+	elif [[ $off_last =~ ^[0-9]+$ ]] && [ $(($(date +%s) - off_last)) -gt $((3 * 86400)) ]; then
+		problem "no off-site copy has succeeded for more than 3 days (journalctl -u comedy-offsite)"
+	fi
+fi
 
 # Files set aside on an earlier day keep the warning up until someone has looked.
 if [ ${#problems[@]} -eq 0 ]; then

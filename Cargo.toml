@@ -6,6 +6,7 @@ license = "AGPL-3.0-or-later"
 publish = false
 
 [dependencies]
+argon2 = { version = "0.6.0", default-features = false, features = ["alloc"] }
 askama = "0.16.1"
 axum = "0.8.9"
 axum-extra = { version = "0.12.6", features = ["cookie"] }
@@ -15,7 +16,7 @@ chrono = "0.4.45"
 ciborium = "0.2.2"
 p256 = { version = "0.14.0", features = ["ecdsa"] }
 rand = "0.10.4"
-rusqlite = { version = "0.43.0", features = ["bundled"] }
+rusqlite = { version = "0.44.0", features = ["bundled"] }
 rust-embed = "8.14.0"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
@@ -35,6 +36,12 @@ path = "src/lib.rs"
 [[bin]]
 name = "comedy"
 path = "src/main.rs"
+
+# Password hashing is deliberately heavy; unoptimised it makes sign-in tests crawl.
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3
 
 [profile.release]
 opt-level = "s"

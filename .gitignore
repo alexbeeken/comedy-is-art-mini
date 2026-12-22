@@ -6,3 +6,7 @@
 secret.key
 .DS_Store
 .claude/
+# Signing keys never go in the repository, wherever they are put.
+*.jks
+*.keystore
+keystore.properties

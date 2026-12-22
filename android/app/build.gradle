@@ -1,0 +1,70 @@
+plugins {
+    id "com.android.application"
+}
+
+// Release signing: put the keystore's details in android/keystore.properties (not in
+// git; see docs/ANDROID.md). Without that file a release build is left unsigned.
+def keystoreFile = rootProject.file("keystore.properties")
+def keystore = new Properties()
+if (keystoreFile.exists()) {
+    keystoreFile.withInputStream { keystore.load(it) }
+}
+
+android {
+    // Also the package name in the server's asset links (ANDROID_PACKAGE in src/app.rs).
+    namespace "org.comedyisart.app"
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
+
+    defaultConfig {
+        applicationId "org.comedyisart.app"
+        // Android 9: the oldest version with passkeys.
+        minSdk 28
+        targetSdk 36
+        // Every build is newer than the last: the version is the build time in minutes.
+        // publish.sh passes both so the number it announces matches the package.
+        versionCode((findProperty("versionCode") ?: (System.currentTimeMillis() / 60000 as long)) as int)
+        versionName(findProperty("versionName") ?: new Date().format("yyyy-MM-dd HH:mm"))
+    }
+
+    signingConfigs {
+        if (keystoreFile.exists()) {
+            release {
+                storeFile rootProject.file(keystore["storeFile"])
+                storePassword keystore["storePassword"]
+                keyAlias keystore["keyAlias"]
+                keyPassword keystore["keyPassword"]
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (keystoreFile.exists()) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation "androidx.activity:activity:1.13.1"
+    implementation "androidx.core:core:1.20.0"
+    // WebAuthn (passkeys) for pages inside the WebView, through Credential Manager.
+    implementation "androidx.webkit:webkit:1.18.0"
+    implementation "androidx.credentials:credentials:1.6.0"
+    implementation "androidx.credentials:credentials-play-services-auth:1.6.0"
+}

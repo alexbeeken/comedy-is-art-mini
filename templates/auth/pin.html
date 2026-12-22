@@ -1,0 +1,20 @@
+{% extends "guest_base.html" %}
+{% block head %}<link rel="stylesheet" href="{{ page.asset("css/auth.css") }}">{% endblock %}
+{% block content %}
+<section class="auth" data-ui="auth-panel" data-ui-kind="unique">
+  <h1 class="dt" data-ui="page-header" data-ui-kind="region">Enter your PIN</h1>
+  {% if let Some(e) = error %}<p class="banner" role="alert" data-ui="banner" data-ui-kind="shared" data-variant="error">{{ e }}</p>{% endif %}
+  {% if locked %}
+  <p class="meta" data-ui="meta" data-ui-kind="shared">Forgot it, or cannot wait? On the server, run <code data-ui="code" data-ui-kind="shared">comedy reset-code</code>: its recovery code signs you in without the PIN, and you can then save a new one in Settings.</p>
+  {% else %}
+  <form method="post" action="/signin/pin" class="auth-form" data-ui="form" data-ui-kind="shared">
+    <label class="label" for="pin" data-ui="label" data-ui-kind="shared">PIN</label>
+    <input class="field pin" id="pin" name="pin" type="password" required minlength="4" maxlength="8"
+           inputmode="numeric" pattern="[0-9]*" autocomplete="off" autofocus data-ui="field" data-ui-kind="shared">
+    <button class="btn primary" type="submit" data-ui="button" data-ui-kind="shared" data-variant="primary">Continue</button>
+    <p class="meta" data-ui="meta" data-ui-kind="shared">A wrong PIN locks it for an hour, and an hour longer each time after that.</p>
+  </form>
+  {% endif %}
+  <form method="post" action="/signout" data-ui="form" data-ui-kind="shared"><button class="btn" type="submit" data-ui="button" data-ui-kind="shared">Cancel</button></form>
+</section>
+{% endblock %}

@@ -1,0 +1,51 @@
+[Unit]
+Description=Comedy is Art: encrypted off-site copy of the daily snapshots (Backblaze B2, add-only)
+Wants=network-online.target
+# After the night's snapshot; if comedy-backup is still running, wait for it.
+After=network-online.target comedy-backup.service
+# Not set up yet (comedy-offsite setup): nothing to do, and not a failure.
+ConditionPathExists=/etc/comedy/offsite.env
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/comedy-offsite
+Nice=15
+IOSchedulingClass=idle
+TimeoutStartSec=30min
+# rclone is written in Go: return memory early. Past the ceiling only rclone is stopped,
+# never the Pi.
+Environment=GOGC=50 GOMEMLIMIT=60MiB
+MemoryHigh=96M
+MemoryMax=128M
+MemorySwapMax=0
+OOMScoreAdjust=900
+
+# Runs as root (the snapshots are root's), with little of root's reach: it reads the
+# snapshots, writes only its status in the staging directory, and talks to the internet.
+# Vaultwarden's folder is writable only because SQLite must update the -shm file of a
+# database in WAL mode even to read it; nothing else there is written.
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/comedy-stage -/mnt/dietpi_userdata/vaultwarden
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+ProtectProc=invisible
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+LockPersonality=true
+MemoryDenyWriteExecute=true
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_DAC_OVERRIDE
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+# Not ~@privileged: SQLite, run as root, keeps Vaultwarden's files owned by Vaultwarden (fchown).
+SystemCallFilter=~@clock @cpu-emulation @debug @module @mount @obsolete @raw-io @reboot @swap
+UMask=0077

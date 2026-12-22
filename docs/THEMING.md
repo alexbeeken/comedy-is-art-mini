@@ -196,7 +196,7 @@ The owner nav, top to bottom: `nav-list` holds Home and the shared pages (`nav-l
 | `site` | region | The `<body>` of every page. | every page | owner, guest, print, stage, error |  |
 | `skip-link` | region | "Skip to content" link, shown on keyboard focus. | owner layout |  |  |
 
-### Shared components (90)
+### Shared components (97)
 
 | Tag | Kind | What it is | Where | Variants | States |
 |---|---|---|---|---|---|
@@ -213,7 +213,7 @@ The owner nav, top to bottom: `nav-list` holds Home and the shared pages (`nav-l
 | `bundle-meta` | shared | Small line under a month pile's band ("5 days"). | stand-up board, sketch board |  |  |
 | `bundle-sheet` | shared | A tilted sheet behind a pile's face (decoration). | stand-up board, sketch board |  |  |
 | `bundle-today` | shared | "Today" line above today's cards in a bundled column. | stand-up board, sketch board |  |  |
-| `button` | shared | Button or button-styled link. | unbuilt modals, archive, comments, any page (core.js), memorizer, questions, sets, tape view, sign-in, long code, setup, calendar, routine, cowriter comments, owner comments, script editor, Google settings, guest home, guest codes, guest script, home, games, warm-ups, suggestions, portfolio, portfolio reader, manage questions, random words, sketch board, note modal, settings, shows, tech view, sticky modal, tape | primary, small, large, danger (space separated, use `~=`) | disabled via `:disabled` |
+| `button` | shared | Button or button-styled link. | unbuilt modals, archive, comments, any page (core.js), memorizer, questions, sets, tape view, sign-in, long code, setup, calendar, routine, cowriter comments, owner comments, script editor, Google settings, guest home, guest codes, guest script, home, games, warm-ups, suggestions, portfolio, portfolio reader, manage questions, random words, sketch board, note modal, settings, shows, tech view, sticky modal, tape, journal | primary, small, large, danger (space separated, use `~=`) | disabled via `:disabled` |
 | `caption` | shared | Small caption next to controls. | games, warm-ups |  |  |
 | `checkbox` | shared | A checkbox. | calendar, guest codes, memorizer, sketch board |  |  |
 | `checkbox-label` | shared | A `<label>` around a checkbox. | calendar, guest codes, memorizer, sketch board |  |  |
@@ -233,18 +233,18 @@ The owner nav, top to bottom: `nav-list` holds Home and the shared pages (`nav-l
 | `dropdown-menu` | shared | The opened list of a dropdown. | script editor, inspiration |  |  |
 | `dropdown-toggle` | shared | The visible box of a dropdown (`summary`). | inspiration |  |  |
 | `empty-state` | shared | "Nothing here yet" text. Gets the `--deco-empty` slot. | sets, archive, calendar, owner comments, guest home, guest codes, portfolio, questions, settings, tech view, tape, tape view |  |  |
-| `field` | shared | Text input, textarea or select. | comments, any page (core.js), memorizer, sets, tape view, archive, long code, setup, sign-in, calendar, routine, cowriter comments, Google settings, guest codes, games, warm-ups, questions, manage questions, random words, sketch board, note modal, settings, shows, ideas, sticky modal, tape | search, date, shorthand, slot, note |  |
+| `field` | shared | Text input, textarea or select. | comments, any page (core.js), memorizer, sets, tape view, archive, long code, setup, sign-in, calendar, routine, cowriter comments, Google settings, guest codes, games, warm-ups, questions, manage questions, random words, sketch board, note modal, settings, shows, ideas, sticky modal, tape, journal | search, date, shorthand, slot, note |  |
 | `field-label` | shared | A `<label>` that names or wraps a field. | any page (core.js), sets, calendar, routine, guest codes, games, warm-ups |  |  |
-| `form` | shared | A form. | long code, setup, sign-in, Google settings, guest home, guest codes, manage questions, random words, sketch board, sets, settings, shows, ideas, tape, tape view |  |  |
-| `form-error` | shared | Error or alert line under a form. | memorizer, sketch board, note modal, calendar, routine, owner comments, Google settings, guest codes, shows, ideas, tape, tape view |  |  |
+| `form` | shared | A form. | long code, setup, sign-in, Google settings, guest home, guest codes, manage questions, random words, sketch board, sets, settings, shows, ideas, tape, tape view, journal |  |  |
+| `form-error` | shared | Error or alert line under a form. | memorizer, sketch board, note modal, calendar, routine, owner comments, Google settings, guest codes, shows, ideas, tape, tape view, journal |  |  |
 | `group-filter` | shared | The Bundles grouping at the top of a board: one stack icon link, an outline for Show all and filled while the board is grouped into bundles. Its name is in `aria-label` and `title`, not in page text. | stand-up board, sketch board |  | on |
 | `inline-confirm` | shared | "Are you sure" row that replaces browser dialogs. | any page (core.js) |  |  |
 | `inline-confirm-text` | shared | Question text of an inline confirm. | archive, any page (core.js) |  |  |
 | `inline-prompt` | shared | One-field inline form (rename and similar). | any page (core.js) |  |  |
 | `key-hint` | shared | Keyboard shortcut hint inside a button. | random words |  |  |
-| `kicker` | shared | Small line above or under a title. | setup, calendar, routine, Google settings, guest stub, guest home, home, games, suggestions, warm-ups, portfolio, questions, manage questions, shows, ideas, stub, tape |  |  |
-| `label` | shared | Small uppercase caption above a field. | long code, setup, sign-in, Google settings, suggestions, settings, tape, tape view |  |  |
-| `layout` | shared | Purely structural wrapper (rows, grids, spacers, hidden data holders). Leave it alone. | memorizer, sets, archive, long code, calendar, routine, cowriter comments, script editor, Google settings, guest home, guest codes, guest script, home, games, suggestions, warm-ups, portfolio, portfolio reader, inspiration, questions, manage questions, random words, sketch board, note modal, settings, shows, tech view, board, ideas, sticky modal, tape |  |  |
+| `kicker` | shared | Small line above or under a title. | setup, calendar, routine, Google settings, guest stub, guest home, home, games, suggestions, warm-ups, portfolio, questions, manage questions, shows, ideas, stub, tape, journal |  |  |
+| `label` | shared | Small uppercase caption above a field. | long code, setup, sign-in, Google settings, suggestions, settings, tape, tape view, journal |  |  |
+| `layout` | shared | Purely structural wrapper (rows, grids, spacers, hidden data holders). Leave it alone. | memorizer, sets, archive, long code, calendar, routine, cowriter comments, script editor, Google settings, guest home, guest codes, guest script, home, games, suggestions, warm-ups, portfolio, portfolio reader, inspiration, questions, manage questions, random words, sketch board, note modal, settings, shows, tech view, board, ideas, sticky modal, tape, journal |  |  |
 | `link` | shared | Plain text link. | error pages, calendar, routine, owner comments, print, Google settings, guest home, portfolio reader, questions, manage questions, random words, settings, ideas, tape, tape view |  |  |
 | `link-button` | shared | Button styled as a small underlined link. | shows |  |  |
 | `log-entry` | shared | One entry in a log (answer, question, comment, archived item). | archive, questions, owner comments, manage questions | answer, question, comment, archive | open, retired, resolved, pending (an answer not confirmed by the server yet) |
@@ -287,11 +287,18 @@ The owner nav, top to bottom: `nav-list` holds Home and the shared pages (`nav-l
 | `sticky-actions` | shared | Row of actions on a sticky. | sketch board |  |  |
 | `sticky-meta` | shared | Date and counts at the bottom of a sticky. | ideas, stand-up board, sketch board |  |  |
 | `sticky-excerpt` | shared | A short excerpt of a sketch idea under its first line. | sketch board |  |  |
+| `sticky-tag` | shared | One tag on a sticky: quiet `#tag` text that links to the board filtered by it, or "+N" for the ones past the third (variant more). In the sticky modal's tag editor it is a chip with a remove button (variant editable). | stand-up board, sticky modal | editable, more |  |
+| `sticky-tags` | shared | The row of tags under a sticky's meta line, or the editable row in the sticky modal. | stand-up board, sticky modal |  |  |
 | `sticky-text` | shared | Main text of a sticky. | ideas, stand-up board, sketch board |  |  |
 | `strong` | shared | Emphasised words in prose. | long code, Google settings |  |  |
 | `tag` | shared | Small label chip. | memorizer, questions, manage questions, shows | observation, idea, log, builtin, yours, new, not-ready (a show script moved back out of Ready) |  |
+| `tag-chip` | shared | A picked tag in the board's filter line: a link, `#tag ×`, that drops it from the filter. | stand-up board |  |  |
+| `tag-editor` | shared | The Tags part of the sticky modal: label, tag row, field, suggestions. | sticky modal |  |  |
+| `tag-filter` | shared | The line above the stand-up board: the Filter button ("Filter · 2" while two tags are picked), the picked tags and Clear. The tags are picked in the filter modal or page, a form of checkboxes; they combine with AND. | stand-up board |  |  |
+| `tag-remove` | shared | The x that removes a tag in the sticky modal. | sticky modal |  |  |
+| `tag-suggestions` | shared | The `<datalist>` of tags already in use that the tag field offers. | sticky modal |  |  |
 
-### Unique elements (132)
+### Unique elements (141)
 
 | Tag | Kind | What it is | Where | Variants | States |
 |---|---|---|---|---|---|
@@ -325,6 +332,8 @@ The owner nav, top to bottom: `nav-list` holds Home and the shared pages (`nav-l
 | `day-detail-item` | unique | One thing touched that day. | calendar |  |  |
 | `day-detail-list` | unique | List of things touched. | calendar |  |  |
 | `day-detail-title` | unique | Date of the selected day. | calendar |  |  |
+| `day-journal-dot` | unique | Solid ink dot in a day's corner (beside the number) when its journal page has something written. Also the legend's key for Journal. | calendar, home week, legend |  |  |
+| `day-journal-link` | unique | Line in the day panel linking to that day's journal page. | calendar |  |  |
 | `day-tallies` | unique | The row of badges in a day's cell. | calendar |  |  |
 | `day-tally` | unique | One circle with a number: how many observations, jokes or pitches were written that day, or how many cards moved to a new column (movement). Colour says which: `--sticky-observation`, `--tally-joke`, `--sticky-pitch`, and `--sticky-mixed` for movement. No words; the name is in `title` and `aria-label`. `data-short` holds a letter (O, J, P, M) for a theme without colours to show. Each kind keeps its place in the cell; one with nothing that day is rendered `empty` (unseen, no number). | calendar | observation, joke, pitch, movement | empty |
 | `day-tally-count` | unique | The number in a badge. | calendar |  |  |
@@ -338,6 +347,13 @@ The owner nav, top to bottom: `nav-list` holds Home and the shared pages (`nav-l
 | `idea-count-number` | unique | "n of 100". | ideas |  |  |
 | `idea-wall` | unique | Grid of today's idea stickies. | ideas |  |  |
 | `inspiration-mode-picker` | unique | Questions / Random words dropdown. | inspiration |  | `[open]` |
+| `journal` | unique | The journal page's wrapper (its rows sit on whole 28px lines). | journal |  |  |
+| `journal-badge` | unique | Small tilted "today" badge in the date line of today's page. | journal |  |  |
+| `journal-date` | unique | The day's long date (heading). | journal |  |  |
+| `journal-footer` | unique | Line under the page: when it was saved, and that it locks at midnight. | journal |  |  |
+| `journal-short-date` | unique | The day as MM/DD/YY. | journal |  |  |
+| `journal-stamp` | unique | Tilted double-bordered "INKED · MM/DD/YY" stamp on a past page. | journal |  |  |
+| `journal-text` | unique | The page's writing area: a textarea for today, read-only text for a past day (including the "Blank page" line). Transparent, so it sits on the page's own rules; 22px type on a 28px line, 5px above and 23px below. | journal |  | inked, blank |
 | `line-type` | unique | A line type button in the editor toolbar. | script editor | scene, action, character, dialogue, parenthetical, transition | `aria-pressed` |
 | `line-type-bar` | unique | Editor toolbar of line types. | script editor |  |  |
 | `log-form` | unique | Collapsible "Log writing / Log performing" form. | calendar | performing, writing | `[open]` |

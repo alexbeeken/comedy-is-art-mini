@@ -273,6 +273,80 @@ async fn cells_show_what_was_written_and_moved() {
         .contains(">Movement: 3 cards moved to a new column</li>"));
 }
 
+/// A journal page for `day` with `body` (the row the journal page writes).
+fn journal_row(app: &TestApp, day: &str, body: &str) {
+    app.db().with(|c| {
+        c.execute(
+            "INSERT INTO journal_entries (day, body, updated_at) VALUES (?1, ?2, ?3)",
+            [day, body, "2026-11-01T09:00:00Z"],
+        )
+        .unwrap()
+    });
+}
+
+#[tokio::test]
+async fn journal_dot_marks_days_with_something_written() {
+    let app = TestApp::new();
+    let today = time::today();
+    journal_row(&app, "2026-11-03", "Wrote a bit about the bus.");
+    journal_row(&app, "2026-11-04", "   \n\t ");
+    journal_row(&app, "2026-11-05", "");
+    journal_row(&app, "2026-11-07", "\n");
+    journal_row(&app, &today, "Today's page.");
+
+    let h = month(&app, "2026-11").await;
+    let dot = "data-ui=\"day-journal-dot\"";
+    assert!(
+        cell(&h, "2026-11-03").contains(dot),
+        "{}",
+        cell(&h, "2026-11-03")
+    );
+    assert!(cell(&h, "2026-11-03").contains("aria-label=\"Journal written\""));
+    // blank, whitespace-only and no-row days have no dot
+    for day in ["2026-11-04", "2026-11-05", "2026-11-06", "2026-11-07"] {
+        assert!(!cell(&h, day).contains(dot), "{day}");
+    }
+    // the dot sits beside the number, not in the tallies grid
+    let c = cell(&h, "2026-11-03");
+    assert!(c.find(dot).unwrap() < c.find("<div class=\"ev").unwrap_or(c.len()));
+    // today's page shows too, in the month that holds today
+    let h = month(&app, &today[..7]).await;
+    assert!(cell(&h, &today).contains(dot));
+}
+
+#[tokio::test]
+async fn journal_legend_lists_journal_first_and_the_day_panel_links_the_page() {
+    let app = TestApp::new();
+    journal_row(&app, "2026-11-03", "Wrote a bit about the bus.");
+    journal_row(&app, "2026-11-04", "  ");
+
+    let h = month(&app, "2026-11").await;
+    let at = h.find("data-ui=\"tally-legend\"").unwrap();
+    let legend = &h[at..h[at..]
+        .find("data-ui=\"calendar\"")
+        .map_or(h.len(), |i| at + i)];
+    let journal = legend
+        .find(">Journal</span>")
+        .expect("Journal in the legend");
+    assert!(journal < legend.find(">Jokes</span>").unwrap_or(usize::MAX));
+    assert!(legend[..=journal].ends_with("class=\"jdot\" aria-hidden=\"true\" data-ui=\"day-journal-dot\" data-ui-kind=\"unique\"></span>"));
+
+    let owner = app.owner();
+    let day = owner.get("/calendar/day/2026-11-03").await;
+    assert_eq!(day.status, StatusCode::OK);
+    assert!(
+        day.body.contains(
+            "<a href=\"/journal/2026-11-03\" data-ui=\"link\" data-ui-kind=\"shared\">Journal</a>"
+        ),
+        "{}",
+        day.body
+    );
+    // a blank page has no link
+    let day = owner.get("/calendar/day/2026-11-04").await;
+    assert!(!day.body.contains("/journal/2026-11-04"));
+    assert!(!day.body.contains("day-journal-link"));
+}
+
 #[tokio::test]
 async fn moves_recorded_before_the_table_existed_are_seeded() {
     // The migration copies the three moves the activity log knew about; a fresh database

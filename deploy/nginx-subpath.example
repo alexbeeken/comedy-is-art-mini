@@ -35,7 +35,7 @@ location = /writing {
 # }
 
 # Optional: keep first-run setup reachable from your home network only. Setup is over
-# once you have your long code (the page then answers 404), but until then anyone who
+# once you have chosen your password (the page then answers 404), but until then anyone who
 # has the setup code can claim the site.
 # location = /writing/setup {
 #     allow 192.168.0.0/16;

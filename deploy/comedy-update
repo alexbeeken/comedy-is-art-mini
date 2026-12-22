@@ -4,9 +4,16 @@
 # Run as root, normally by comedy-update.timer. Each run:
 #   1. reads SHA256SUMS from the release named by COMEDY_UPDATE_CHANNEL;
 #   2. stops there if that build is already installed (or already failed here);
-#   3. downloads the build, checks it against SHA256SUMS, backs up the database;
+#   3. checks the signature on SHA256SUMS against the key pinned on this machine,
+#      downloads the build, checks it against SHA256SUMS, backs up the database;
 #   4. swaps the binary, restarts the service and waits for /healthz;
 #   5. if the app does not come up, puts the old binary and the backup back.
+#
+# Nothing is installed unless SHA256SUMS.sig, published beside SHA256SUMS, is a valid
+# Ed25519 signature of it by the key in /etc/comedy/update.pub. That file is put on this
+# machine by hand, once (see INSTALL.md): being able to publish a release, or to answer
+# for GitHub, is then not enough to run code here as the app. Without the key file this
+# script installs nothing.
 #
 # Optional settings, in /etc/comedy/update.env (KEY=value lines):
 #   COMEDY_UPDATE_REPO      GitHub owner/name       (default alexbeeken/comedy-is-art-mini)
@@ -22,6 +29,9 @@ SERVICE=comedy
 RUN_AS=comedy
 STATE=/var/lib/comedy-update
 BACKUPS=/var/backups/comedy
+STAGE=/var/lib/comedy-stage     # root-owned; see snapshot_to
+PUBKEY=/etc/comedy/update.pub   # PEM, Ed25519: the only key whose releases are installed
+MAX_BYTES=$((64 * 1024 * 1024)) # no build is anywhere near this
 KEEP=5                 # pre-update backups to keep
 WAIT=${COMEDY_UPDATE_WAIT:-60}     # seconds to wait for the app after a restart
 # COMEDY_UPDATE_BASE points the check somewhere else, for rehearsing an update.
@@ -46,8 +56,36 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 install -d -m 0755 "$STATE"
 
+# Takes a snapshot of the live database into $1, a path only root can write.
+#
+# The app user's data directory is never trusted as a place for root to write or read
+# by name: whoever controls the app could leave a symlink there. So `comedy backup`
+# runs as comedy-snapshot.service (the app's own user and sandbox, no network) and
+# writes into a staging directory under root-owned $STAGE, which the app's service
+# cannot write to (its ProtectSystem=strict leaves only its data directory writable).
+snapshot_to() {
+	local dest=$1 f=$STAGE/snapshot/snapshot.db
+	install -d -m 0711 -o root -g root "$STAGE" || return 1
+	if [ -L "$STAGE/snapshot" ] || { [ -e "$STAGE/snapshot" ] && [ ! -d "$STAGE/snapshot" ]; }; then
+		rm -f "$STAGE/snapshot" || return 1
+	fi
+	install -d -m 0700 -o "$RUN_AS" -g "$RUN_AS" "$STAGE/snapshot" || return 1
+	rm -f "$f" "$f"-* || return 1
+	systemctl start comedy-snapshot.service || {
+		journalctl -u comedy-snapshot.service -n 3 --no-pager -o cat 2>/dev/null
+		rm -f "$f"
+		return 1
+	}
+	if [ -L "$f" ] || [ ! -f "$f" ] || [ "$(stat -c %h "$f")" != 1 ]; then
+		echo "the snapshot is not a plain file"
+		rm -f "$f"
+		return 1
+	fi
+	mv -fT "$f" "$dest" && chown -h root:root "$dest" && chmod 0600 "$dest"
+}
+
 # --- 1. What is published? -------------------------------------------------
-code=$(curl -sSL --max-time 60 -o "$work/SHA256SUMS" -w '%{http_code}' "$BASE/SHA256SUMS") || {
+code=$(curl -sSL --max-time 60 --max-filesize 65536 -o "$work/SHA256SUMS" -w '%{http_code}' "$BASE/SHA256SUMS") || {
 	echo "could not reach $BASE; will try again next run"
 	exit 0
 }
@@ -71,8 +109,22 @@ if [ "$want" = "$(cat "$STATE/failed" 2>/dev/null || true)" ]; then
 	exit 0
 fi
 
-# --- 3. Download, check, back up -------------------------------------------
-curl -fsSL --max-time 600 -o "$work/$NAME.tar.gz" "$BASE/$NAME.tar.gz" || {
+# --- 3. Signature, download, check, back up --------------------------------
+if [ ! -f "$PUBKEY" ] || [ -L "$PUBKEY" ] || [ "$(stat -c '%u' "$PUBKEY")" != 0 ]; then
+	echo "comedy-update: a newer build is published, but there is no release key at $PUBKEY" >&2
+	echo "comedy-update: nothing is installed without one (see INSTALL.md, \"Signed updates\")" >&2
+	exit 1
+fi
+curl -fsSL --max-time 60 --max-filesize 4096 -o "$work/SHA256SUMS.sig" "$BASE/SHA256SUMS.sig" || {
+	echo "comedy-update: the published build has no SHA256SUMS.sig; not installing it" >&2
+	exit 1
+}
+if ! openssl pkeyutl -verify -pubin -inkey "$PUBKEY" -rawin \
+	-in "$work/SHA256SUMS" -sigfile "$work/SHA256SUMS.sig" >/dev/null 2>&1; then
+	echo "comedy-update: SHA256SUMS is NOT signed by the key in $PUBKEY; not installing it" >&2
+	exit 1
+fi
+curl -fsSL --max-time 600 --max-filesize "$MAX_BYTES" -o "$work/$NAME.tar.gz" "$BASE/$NAME.tar.gz" || {
 	echo "download failed; will try again next run"
 	exit 0
 }
@@ -95,10 +147,12 @@ echo "new build $version found; installing"
 stamp=$(date +%Y%m%d-%H%M%S)
 backup=$BACKUPS/pre-update-$stamp-$version.db
 install -d -m 0700 "$BACKUPS"
-# The app user writes the snapshot inside its own data directory; root then files it.
-rm -f "$DATA/pre-update.tmp"
-runuser -u "$RUN_AS" -- env COMEDY_DATA_DIR="$DATA" "$BIN" backup "$DATA/pre-update.tmp" >/dev/null
-mv "$DATA/pre-update.tmp" "$backup"
+# One snapshot at a time: comedy-backup uses the same staging directory.
+install -d -m 0711 -o root -g root "$STAGE"
+exec 9>"$STAGE/lock"
+flock -w 600 9
+snapshot_to "$backup"
+flock -u 9
 ls -1t "$BACKUPS"/pre-update-*.db | tail -n +$((KEEP + 1)) | xargs -r rm --
 
 # --- 4. Swap and restart ---------------------------------------------------
@@ -136,9 +190,13 @@ mv -f "$BIN.prev" "$BIN"
 aside=$BACKUPS/failed-$stamp-$version
 install -d -m 0700 "$aside"
 for f in comedy.db comedy.db-wal comedy.db-shm; do
-	[ -e "$DATA/$f" ] && mv "$DATA/$f" "$aside/"
+	if [ -e "$DATA/$f" ] || [ -L "$DATA/$f" ]; then mv -T "$DATA/$f" "$aside/$f"; fi
 done
-install -m 0600 -o "$RUN_AS" -g "$RUN_AS" "$backup" "$DATA/comedy.db"
+# Made where only root can write, then renamed into place: never written through
+# whatever name the app user may have left behind.
+restore=$(mktemp "$STAGE/restore.XXXXXX")
+install -m 0600 -o "$RUN_AS" -g "$RUN_AS" "$backup" "$restore"
+mv -fT "$restore" "$DATA/comedy.db"
 systemctl start "$SERVICE" || true
 echo "$want" >"$STATE/failed"
 if healthy; then

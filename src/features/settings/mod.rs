@@ -1,4 +1,4 @@
-//! Settings page: passkeys, sign out everywhere, Google link, theme.
+//! Settings page: password, passkeys, phone, sign out everywhere, Google link, theme.
 //! The passkey APIs live in `features::auth::passkeys`.
 
 use askama::Template;
@@ -14,6 +14,7 @@ use crate::core::auth::{self, Owner, SessionScope};
 use crate::core::error::{PageError, PageResult};
 use crate::core::page::{render, Page};
 use crate::core::theme::{self, ActiveTheme, ThemeInfo};
+use crate::features::auth::credentials::{self, Summary};
 use crate::features::auth::passkeys::{self, PasskeyRow};
 
 pub fn router() -> Router<AppState> {
@@ -28,16 +29,29 @@ pub fn router() -> Router<AppState> {
 struct SettingsTpl {
     page: Page,
     passkeys: Vec<PasskeyRow>,
+    /// Password, PIN and phone passkey: what exists and what is locked.
+    creds: Summary,
+    /// The page is open in the Android app, where the phone's passkey is made.
+    app: bool,
     themes: Vec<ThemeInfo>,
     /// What the backup script last reported; `None` when it is not installed.
     backups: Option<crate::core::backup_status::Report>,
 }
 
-async fn settings(_: Owner, State(state): State<AppState>, page: Page) -> PageResult {
-    let passkeys = state.db.with(|conn| passkeys::list(conn))?;
+async fn settings(
+    _: Owner,
+    State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
+    page: Page,
+) -> PageResult {
+    let (passkeys, creds) = state.db.with(|conn| -> rusqlite::Result<_> {
+        Ok((passkeys::list(conn)?, credentials::summary(conn)?))
+    })?;
     render(&SettingsTpl {
         page: page.at("/settings", "Settings"),
         passkeys,
+        creds,
+        app: credentials::is_app(&headers),
         themes: theme::list(),
         backups: crate::core::backup_status::report(&state.config.data_dir, chrono::Utc::now()),
     })
