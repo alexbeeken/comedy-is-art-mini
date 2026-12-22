@@ -321,6 +321,7 @@ The owner nav, top to bottom: `nav-list` holds Home and the shared pages (`nav-l
 | `cue-drop-marker` | unique | Line showing where a dragged cue lands. | script editor |  |  |
 | `cue-input` | unique | Cue description box in the editor. | script editor |  |  |
 | `cut-count` | unique | Big word count in cut mode. | sticky modal |  | goal |
+| `cut-break` | unique | A line break (`.para`: a paragraph break) between cut words. | sticky modal |  |  |
 | `cut-score` | unique | Cut statistics row. | sticky modal |  |  |
 | `cut-stat` | unique | One statistic. | sticky modal |  |  |
 | `cut-stat-value` | unique | Its number. | sticky modal |  |  |
