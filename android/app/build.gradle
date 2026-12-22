@@ -61,8 +61,8 @@ android {
 }
 
 dependencies {
-    implementation "androidx.activity:activity:1.13.0"
-    implementation "androidx.core:core:1.19.1"
+    implementation "androidx.activity:activity:1.13.1"
+    implementation "androidx.core:core:1.20.0"
     // WebAuthn (passkeys) for pages inside the WebView, through Credential Manager.
     implementation "androidx.webkit:webkit:1.18.0"
     implementation "androidx.credentials:credentials:1.6.0"
