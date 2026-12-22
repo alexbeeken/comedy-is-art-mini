@@ -246,11 +246,33 @@
     }
 
     /* cut and edit */
-    function tokens(s) { return s.trim().split(/\s+/).filter(Boolean).map(function (t) { return { t: t, cut: false }; }); }
-    var list = tokens(original), base = list.length, goal = Math.ceil(base / 2);
+    /* words, plus line breaks between them ({ br: 1 } a new line, { br: 2 } a new paragraph) */
+    function tokens(s) {
+      var out = [];
+      s.trim().split(/(\s+)/).forEach(function (part, i) {
+        if (!part) { return; }
+        if (i % 2 === 0) { out.push({ t: part, cut: false }); return; }
+        var n = (part.match(/\n/g) || []).length;
+        if (n) { out.push({ br: Math.min(n, 2) }); }
+      });
+      return out;
+    }
+    function words(l) { return l.filter(function (w) { return !w.br && !w.cut; }).length; }
+    var list = tokens(original), base = words(list), goal = Math.ceil(base / 2);
     var history = [], editing = false;
     var box = $('cut-words'), area = $('cut-text');
-    function kept() { return list.filter(function (w) { return !w.cut; }).map(function (w) { return w.t; }).join(' '); }
+    /* the kept words, with the line breaks between them (a cut paragraph leaves one break, not two) */
+    function kept() {
+      var out = '', gap = 0;
+      list.forEach(function (w) {
+        if (w.br) { gap = Math.max(gap, w.br); return; }
+        if (w.cut) { return; }
+        if (out) { out += gap ? '\n'.repeat(gap) : ' '; }
+        out += w.t;
+        gap = 0;
+      });
+      return out;
+    }
     current = function () { return editing ? area.value : kept(); };
     function changed() {
       updateSticky(id, current().trim() || original);
@@ -260,6 +282,11 @@
 
     function render() {
       box.replaceChildren.apply(box, list.map(function (w, i) {
+        if (w.br) {
+          var r = ui(el('span', w.br > 1 ? 'para' : ''), 'cut-break', 'unique');
+          r.setAttribute('aria-hidden', 'true');
+          return r;
+        }
         var b = ui(el('button', '', w.t), 'cut-word', 'unique');
         b.type = 'button';
         b.setAttribute('aria-pressed', String(w.cut));
@@ -273,7 +300,7 @@
         });
         return b;
       }));
-      var n = list.filter(function (w) { return !w.cut; }).length, gonen = Math.max(0, base - n);
+      var n = words(list), gonen = Math.max(0, base - n);
       $('cut-n').textContent = n;
       $('cut-n').classList.toggle('hit', n <= goal);
       CIA.state($('cut-n'), 'goal', n <= goal);
